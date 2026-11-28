@@ -62,34 +62,12 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
   }
 
   Future<void> _sendCurrentLocation(IsmChatPageController controller) async {
-    IsmChatUtility.showLoader();
-    final addresses =
-        await GeocodingPlatform.instance?.placemarkFromCoordinates(
-      latLng?.latitude ?? 0,
-      latLng?.longitude ?? 0,
-    );
-    if (addresses == null) return;
-    if (addresses.isEmpty) return;
-    controller.sendLocation(
-      conversationId: controller.conversation?.conversationId ?? '',
-      userId: controller.conversation?.opponentDetails?.userId ?? '',
-      latitude: latLng!.latitude,
-      longitude: latLng!.longitude,
-      placeId: '',
-      locationName: '${addresses.first.name}',
-      locationSubName:
-          '${addresses.first.subLocality} ${addresses.first.subAdministrativeArea}',
-    );
-
-    IsmChatUtility.closeLoader();
-    IsmChatRoute.goBack<void>();
-    await IsmChatProperties.chatPageProperties.messageAllowedConfig
-        .shouldAllowOutboundSend(
-      context:
-          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
-      conversation: controller.conversation,
-      customType: IsmChatCustomMessageType.location,
-      messageText: controller.chatInputController.text.trim(),
+    final pin = latLng;
+    if (pin == null) return;
+    await ismChatSendPinnedLocation(
+      controller: controller,
+      latitude: pin.latitude,
+      longitude: pin.longitude,
     );
   }
 
@@ -346,4 +324,65 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
           ).withUnfocusGestureDetctor(context);
         },
       );
+}
+
+/// Reverse geocoder for [ismChatSendPinnedLocation]; tests inject a fake.
+typedef IsmChatReverseGeocoder = Future<List<Placemark>> Function(
+  double latitude,
+  double longitude,
+);
+
+/// "Send your current location" flow of [IsmChatLocationWidget].
+///
+/// Same order as picking a nearby place: resolve the address, close the
+/// picker, then run the host's [MessageAllowedConfig] check and send only
+/// when it allows. The loader always closes; when no address resolves the
+/// user stays on the picker and sees a toast. Returns whether a message was
+/// sent.
+@visibleForTesting
+Future<bool> ismChatSendPinnedLocation({
+  required IsmChatPageController controller,
+  required double latitude,
+  required double longitude,
+  IsmChatReverseGeocoder? reverseGeocode,
+}) async {
+  IsmChatUtility.showLoader();
+  List<Placemark>? addresses;
+  try {
+    addresses = await (reverseGeocode?.call(latitude, longitude) ??
+        GeocodingPlatform.instance
+            ?.placemarkFromCoordinates(latitude, longitude));
+  } catch (error, stackTrace) {
+    IsmChatLog.error(error, stackTrace);
+  } finally {
+    IsmChatUtility.closeLoader();
+  }
+  if (addresses == null || addresses.isEmpty) {
+    IsmChatUtility.showToast(IsmChatStrings.errorGeneric);
+    return false;
+  }
+  final place = addresses.first;
+
+  IsmChatRoute.goBack<void>();
+  final allowed = await IsmChatProperties
+      .chatPageProperties.messageAllowedConfig
+      .shouldAllowOutboundSend(
+    context:
+        IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+    conversation: controller.conversation,
+    customType: IsmChatCustomMessageType.location,
+    messageText: controller.chatInputController.text.trim(),
+  );
+  if (!allowed) return false;
+
+  controller.sendLocation(
+    conversationId: controller.conversation?.conversationId ?? '',
+    userId: controller.conversation?.opponentDetails?.userId ?? '',
+    latitude: latitude,
+    longitude: longitude,
+    placeId: '',
+    locationName: '${place.name}',
+    locationSubName: '${place.subLocality} ${place.subAdministrativeArea}',
+  );
+  return true;
 }
