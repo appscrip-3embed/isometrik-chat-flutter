@@ -37,6 +37,8 @@ Future<void> initialize() async {
   dbWrapper = await DBWrapper.create();
   Get.put(DeviceConfig()).init();
   await AppConfig.getUserData();
+  // No-op unless built with --dart-define=TEST_USER=... TEST_PASS=...
+  await TestAutoLogin.run();
   await LocalNoticeService().setup();
   // Await so MaterialApp / SDK never mount with an unapplied locale after async init.
   // [applyLocale] normalizes [AppConfig.appLocale] (from Constants / future prefs).

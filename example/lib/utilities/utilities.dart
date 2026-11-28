@@ -4,3 +4,4 @@ export 'utility.dart';
 export 'validator.dart';
 export 'config.dart';
 export 'device_config.dart';
+export 'test_auto_login.dart';
