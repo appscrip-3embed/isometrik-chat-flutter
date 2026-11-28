@@ -160,7 +160,11 @@ class _ImsChatShowUserReactionState extends State<ImsChatShowUserReaction>
     final reaction = widget._controller.reactions
         .firstWhere((e) => e.name == reactionValue.emojiKeyword);
 
-    final tile = ListTile(
+    return ListTile(
+      contentPadding:
+          const EdgeInsets.symmetric(horizontal: IsmChatDesignTokens.gutter),
+      minVerticalPadding: 10,
+      onTap: showOwnUser ? onOwnReactionTap : null,
       title: _buildUserTitle(
         context,
         user,
@@ -177,175 +181,224 @@ class _ImsChatShowUserReactionState extends State<ImsChatShowUserReaction>
           ? SizedBox(
               height: IsmChatDimens.thirtyTwo,
               width: IsmChatDimens.thirtyTwo,
-              child: EmojiCell.fromConfig(
-                emojiBoxSize: 20,
-                emoji: reaction,
-                emojiSize: IsmChatDimens.twenty,
-                onEmojiSelected: (_, emoji) {},
-                config: Config(
-                  categoryViewConfig: CategoryViewConfig(
-                    indicatorColor: IsmChatConfig.chatTheme.primaryColor!,
-                  ),
-                  emojiViewConfig: EmojiViewConfig(
-                    emojiSizeMax: IsmChatDimens.twentyFour,
-                    backgroundColor: emojiBackgroundColor,
-                  ),
-                ),
+              child: _emojiCell(
+                reaction,
+                emojiBackgroundColor,
+                boxSize: 28,
+                emojiSize: 20,
               ),
             )
           : null,
     );
-
-    if (!showOwnUser) {
-      return tile;
-    }
-
-    return IsmChatTapHandler(
-      onTap: onOwnReactionTap,
-      child: tile,
-    );
   }
+
+  Widget _emojiCell(
+    Emoji reaction,
+    Color background, {
+    required double boxSize,
+    required double emojiSize,
+  }) =>
+      AbsorbPointer(
+        child: EmojiCell.fromConfig(
+          emojiBoxSize: boxSize,
+          emoji: reaction,
+          emojiSize: emojiSize,
+          onEmojiSelected: (_, emoji) {},
+          config: Config(
+            categoryViewConfig: CategoryViewConfig(
+              indicatorColor: IsmChatConfig.chatTheme.primaryColor!,
+            ),
+            emojiViewConfig: EmojiViewConfig(
+              emojiSizeMax: IsmChatDimens.twentyFour,
+              backgroundColor: background,
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final reactionTheme = IsmChatThemeResolver.reactionFromConfig(context);
+    final reactionTheme = IsmChatThemeResolver.reactionSheetFromConfig(context);
+    final tokens = IsmChatDesignTokens.of(context);
     var reactionLength = widget.message.reactions?.length ?? 0;
     var allReactions = getAllReaction(widget.message.reactions!);
     final emojiBackgroundColor = reactionTheme.emojiBackgroundColor ??
         IsmChatConfig.chatTheme.backgroundColor!;
+    final pillTextStyle = reactionTheme.tabLabelTextStyle;
 
-    return Container(
-      color: reactionTheme.backgroundColor,
-      height: IsmChatDimens.percentHeight(.38),
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          Container(
-            alignment: Alignment.topLeft,
-            height: IsmChatDimens.sixty,
-            child: TabBar(
-                padding: IsmChatDimens.edgeInsets10_05,
-                tabAlignment: reactionLength > 3 ? TabAlignment.start : null,
-                controller: _tabController,
-                isScrollable: reactionLength > 3 ? true : false,
-                indicatorColor: IsmChatConfig.chatTheme.primaryColor,
-                labelColor: reactionTheme.tabLabelTextStyle.color,
-                unselectedLabelColor: reactionTheme.tabLabelTextStyle.color,
-                tabs: [
-                  Text(
-                    '${IsmChatStrings.all} ${allReactions.length} ',
-                    style: reactionTheme.tabLabelTextStyle,
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      // Material (not a coloured Container) so row ink splashes stay visible.
+      child: Material(
+        color: reactionTheme.backgroundColor,
+        child: SizedBox(
+          height: IsmChatDimens.percentHeight(.42),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                const SizedBox(height: 8),
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: tokens.textTertiary.withValues(alpha: .4),
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  ...List.generate(reactionLength, (index) {
-                    var reactionValue = getIsmChatEmoji(
-                        reaction: widget.message.reactions![index]);
-                    var reaction = widget._controller.reactions.firstWhere(
-                        (e) => e.name == reactionValue.emojiKeyword);
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        AbsorbPointer(
-                          absorbing: true,
-                          child: EmojiCell.fromConfig(
-                            emojiBoxSize: IsmChatDimens.forty,
-                            emoji: reaction,
-                            emojiSize: IsmChatDimens.thirty,
-                            onEmojiSelected: (_, emoji) {},
-                            config: Config(
-                              categoryViewConfig: CategoryViewConfig(
-                                  indicatorColor:
-                                      IsmChatConfig.chatTheme.primaryColor!),
-                              emojiViewConfig: EmojiViewConfig(
-                                emojiSizeMax: IsmChatDimens.twentyFour,
-                                backgroundColor: emojiBackgroundColor,
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 44,
+                  child: TabBar(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: IsmChatDesignTokens.gutter - 4,
+                    ),
+                    tabAlignment:
+                        reactionLength > 3 ? TabAlignment.start : null,
+                    controller: _tabController,
+                    isScrollable: reactionLength > 3 ? true : false,
+                    dividerColor: Colors.transparent,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicatorPadding: const EdgeInsets.symmetric(vertical: 4),
+                    indicator: BoxDecoration(
+                      color: tokens.accentSoft,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    overlayColor:
+                        const WidgetStatePropertyAll(Colors.transparent),
+                    splashBorderRadius: BorderRadius.circular(18),
+                    labelColor: pillTextStyle.color,
+                    unselectedLabelColor: pillTextStyle.color,
+                    tabs: [
+                      _ReactionPill(
+                        child: Text(
+                          '${IsmChatStrings.all} ${allReactions.length}',
+                          style: pillTextStyle,
+                        ),
+                      ),
+                      ...List.generate(reactionLength, (index) {
+                        var reactionValue = getIsmChatEmoji(
+                            reaction: widget.message.reactions![index]);
+                        var reaction = widget._controller.reactions.firstWhere(
+                            (e) => e.name == reactionValue.emojiKeyword);
+                        return _ReactionPill(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox.square(
+                                dimension: 26,
+                                child: _emojiCell(
+                                  reaction,
+                                  Colors.transparent,
+                                  boxSize: 26,
+                                  emojiSize: 18,
+                                ),
                               ),
-                            ),
+                              IsmChatDimens.boxWidth4,
+                              Text(
+                                '${widget.message.reactions?[index].userIds.length}',
+                                style: reactionTheme.tabCountTextStyle,
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Divider(height: 1, thickness: .5, color: tokens.hairline),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      ListView.builder(
+                        itemCount: allReactions.length,
+                        itemBuilder: (context, index) {
+                          final userId = allReactions[index].userIds.first;
+                          return _buildReactionUserTile(
+                            context: context,
+                            userId: userId,
+                            reactionEntry: allReactions[index],
+                            reactionTheme: reactionTheme,
+                            emojiBackgroundColor: emojiBackgroundColor,
+                            showTrailingEmoji: true,
+                            onOwnReactionTap: () async {
+                              IsmChatRoute.goBack();
+                              ismChatEmoji = getIsmChatEmoji(
+                                  reaction: allReactions[index]);
+                              await widget._controller.deleteReacton(
+                                reaction: Reaction(
+                                  reactionType: ismChatEmoji,
+                                  messageId: widget.message.messageId ?? '',
+                                  conversationId:
+                                      widget.message.conversationId ?? '',
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      ...List.generate(
+                        reactionLength,
+                        (index) => ListView(
+                          children: List.generate(
+                            widget.message.reactions?[index].userIds.length ??
+                                0,
+                            (indexUserId) {
+                              final userId = widget.message.reactions?[index]
+                                  .userIds[indexUserId];
+                              if (userId == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return _buildReactionUserTile(
+                                context: context,
+                                userId: userId,
+                                reactionEntry: widget.message.reactions![index],
+                                reactionTheme: reactionTheme,
+                                emojiBackgroundColor: emojiBackgroundColor,
+                                showTrailingEmoji: false,
+                                onOwnReactionTap: () async {
+                                  IsmChatRoute.goBack();
+                                  await widget._controller.deleteReacton(
+                                    reaction: Reaction(
+                                      reactionType: getIsmChatEmoji(
+                                        reaction:
+                                            widget.message.reactions![index],
+                                      ),
+                                      messageId: widget.message.messageId ?? '',
+                                      conversationId:
+                                          widget.message.conversationId ?? '',
+                                    ),
+                                  );
+                                },
+                              );
+                            },
                           ),
                         ),
-                        IsmChatDimens.boxWidth8,
-                        Text(
-                          '${widget.message.reactions?[index].userIds.length}',
-                          style: reactionTheme.tabCountTextStyle,
-                        )
-                      ],
-                    );
-                  }),
-                ]),
-          ),
-          SizedBox(
-            height: IsmChatDimens.percentHeight(.3),
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                ListView.builder(
-                  itemCount: allReactions.length,
-                  itemBuilder: (context, index) {
-                    final userId = allReactions[index].userIds.first;
-                    return _buildReactionUserTile(
-                      context: context,
-                      userId: userId,
-                      reactionEntry: allReactions[index],
-                      reactionTheme: reactionTheme,
-                      emojiBackgroundColor: emojiBackgroundColor,
-                      showTrailingEmoji: true,
-                      onOwnReactionTap: () async {
-                        IsmChatRoute.goBack();
-                        ismChatEmoji =
-                            getIsmChatEmoji(reaction: allReactions[index]);
-                        await widget._controller.deleteReacton(
-                          reaction: Reaction(
-                            reactionType: ismChatEmoji,
-                            messageId: widget.message.messageId ?? '',
-                            conversationId: widget.message.conversationId ?? '',
-                          ),
-                        );
-                      },
-                    );
-                  },
-                ),
-                ...List.generate(
-                  reactionLength,
-                  (index) => ListView(
-                    children: List.generate(
-                      widget.message.reactions?[index].userIds.length ?? 0,
-                      (indexUserId) {
-                        final userId = widget
-                            .message.reactions?[index].userIds[indexUserId];
-                        if (userId == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return _buildReactionUserTile(
-                          context: context,
-                          userId: userId,
-                          reactionEntry: widget.message.reactions![index],
-                          reactionTheme: reactionTheme,
-                          emojiBackgroundColor: emojiBackgroundColor,
-                          showTrailingEmoji: false,
-                          onOwnReactionTap: () async {
-                            IsmChatRoute.goBack();
-                            await widget._controller.deleteReacton(
-                              reaction: Reaction(
-                                reactionType: getIsmChatEmoji(
-                                  reaction: widget.message.reactions![index],
-                                ),
-                                messageId: widget.message.messageId ?? '',
-                                conversationId:
-                                    widget.message.conversationId ?? '',
-                              ),
-                            );
-                          },
-                        );
-                      },
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// Padding for one emoji filter pill in the reactions sheet.
+class _ReactionPill extends StatelessWidget {
+  const _ReactionPill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Center(child: child),
+      );
 }
