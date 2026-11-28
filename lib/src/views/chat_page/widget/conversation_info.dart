@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
@@ -104,23 +103,6 @@ class _IsmChatConverstaionInfoViewState
     }
   }
 
-  /// Flat action-row style for Clear chat / Exit group / Delete / Block.
-  ///
-  /// Host apps often set [ThemeData.textButtonTheme] with a filled
-  /// `backgroundColor` (seen as a tan/orange pill). Force transparent so
-  /// Group Info actions stay text-only. Reuse this for any similar action
-  /// rows on this page instead of leaving TextButton unstyled.
-  static final ButtonStyle _flatActionButtonStyle = TextButton.styleFrom(
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    shadowColor: Colors.transparent,
-    surfaceTintColor: Colors.transparent,
-    // Keep left-aligned icon+label flush with the card padding.
-    alignment: Alignment.centerLeft,
-    padding: EdgeInsets.zero,
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-  );
-
   /// Same popup styling as [chat_page_header.dart] search / clear chat menu.
   Color _popupMenuBackground(IsmChatGroupInfoTheme groupTheme) =>
       IsmChatConfig.chatTheme.chatPageHeaderTheme?.popupBackgroundColor ??
@@ -135,6 +117,196 @@ class _IsmChatConverstaionInfoViewState
       color: header?.popupLableColor ?? groupTheme.bodyTextStyle.color,
       fontWeight: FontWeight.w400,
     );
+  }
+
+  bool _isGroup(IsmChatPageController controller) =>
+      controller.conversation?.isGroup ?? false;
+
+  bool _isAdmin(IsmChatPageController controller) =>
+      controller.conversation?.usersOwnDetails?.isAdmin ?? false;
+
+  /// Opens the full-screen avatar, or the host's 1:1 profile callback.
+  void _onAvatarTap(BuildContext context, IsmChatPageController controller) {
+    // Let host app handle 1-1 user profile taps if provided.
+    if (controller.conversation?.isGroup != true) {
+      final cb = IsmChatProperties.chatPageProperties.onUserConversationInfoTap;
+      if (cb != null) {
+        cb.call(context, controller.conversation);
+        return;
+      }
+    }
+    // Names/URLs come from server conversation data.
+    // [IsmChatProfilePicView] validates the image URL
+    // before NetworkImage; [Text] is display-safe (no HTML).
+    final isGroup = controller.conversation?.isGroup == true;
+    final resolvedName = isGroup
+        ? controller.conversation?.conversationTitle?.capitalizeFirst ?? ''
+        : (() {
+            final opponent = controller.conversation?.opponentDetails;
+            final first = opponent?.metaData?.firstName ?? '';
+            final last = opponent?.metaData?.lastName ?? '';
+            final fullName = '$first $last'.trim();
+            return (fullName.isNotEmpty ? fullName : (opponent?.userName ?? ''))
+                    .capitalizeFirst ??
+                '';
+          })();
+    final resolvedImageUrl = isGroup
+        ? controller.conversation?.conversationImageUrl ?? ''
+        : controller.conversation?.opponentDetails?.profileUrl ?? '';
+    IsmChatRoute.goToRoute(
+      IsmChatProfilePicView(
+        userName: resolvedName.trim(),
+        imageUrl: resolvedImageUrl.trim(),
+      ),
+    );
+  }
+
+  void _onTitleTap(BuildContext context, IsmChatPageController controller) {
+    if (controller.conversation?.isGroup ?? false) {
+      controller.groupTitleController.text =
+          controller.conversation?.chatName ?? '';
+      controller.showDialogForChangeGroupTitle();
+    } else {
+      final cb = IsmChatProperties.chatPageProperties.onUserConversationInfoTap;
+      if (cb != null) {
+        cb.call(context, controller.conversation);
+      }
+    }
+  }
+
+  void _openMedia(BuildContext context, bool isDocumentAllowed) {
+    if (IsmChatResponsive.isWeb(context)) {
+      IsmChatUtility.conversationController.isRenderChatPageaScreen =
+          IsRenderChatPageScreen.coversationMediaView;
+    } else {
+      IsmChatRoute.goToRoute(
+        IsmMedia(
+          mediaList: conversationController.mediaList,
+          mediaListLinks: conversationController.mediaListLinks,
+          mediaListDocs: isDocumentAllowed
+              ? conversationController.mediaListDocs
+              : const [],
+        ),
+      );
+    }
+  }
+
+  void _openSearch(BuildContext context) {
+    if (IsmChatResponsive.isWeb(context)) {
+      IsmChatUtility.conversationController.isRenderChatPageaScreen =
+          IsRenderChatPageScreen.messageSearchView;
+    } else {
+      IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+    }
+  }
+
+  void _onAddMembers(BuildContext context, IsmChatPageController controller) {
+    controller.participnatsEditingController.clear();
+    if (IsmChatProperties.chatPageProperties.onAddGroupMembersTap != null) {
+      IsmChatProperties.chatPageProperties.onAddGroupMembersTap!.call(
+        context,
+        controller.conversation,
+      );
+    } else {
+      if (IsmChatResponsive.isWeb(context)) {
+        IsmChatUtility.conversationController.isRenderChatPageaScreen =
+            IsRenderChatPageScreen.groupEligibleView;
+      } else {
+        IsmChatRoute.goToRoute(const IsmChatGroupEligibleUser());
+      }
+    }
+  }
+
+  /// Admin → admin dialog for others; non-admin → profile; self → no tap.
+  VoidCallback? _onMemberTap(
+    IsmChatPageController controller,
+    UserDetails member,
+  ) =>
+      member.isAdmin
+          ? (controller.conversation?.usersOwnDetails?.isAdmin ?? false) &&
+                  controller.conversation?.usersOwnDetails?.memberId !=
+                      member.userId
+              ? () {
+                  IsmChatContextWidget.showDialogContext(
+                    content: IsmChatGroupAdminDialog(
+                        user: member,
+                        isAdmin: true,
+                        groupName:
+                            controller.conversation?.conversationTitle ?? ''),
+                  );
+                }
+              : IsmChatConfig.communicationConfig.userConfig.userId ==
+                      member.userId
+                  ? null
+                  : () async {
+                      await controller.showUserDetails(
+                        member,
+                        fromMessagePage: false,
+                      );
+                    }
+          : controller.conversation?.usersOwnDetails?.isAdmin ?? false
+              ? () {
+                  IsmChatContextWidget.showDialogContext(
+                    content: IsmChatGroupAdminDialog(
+                      user: member,
+                      groupName:
+                          controller.conversation?.conversationTitle ?? '',
+                    ),
+                  );
+                }
+              : IsmChatConfig.communicationConfig.userConfig.userId ==
+                      member.userId
+                  ? null
+                  : () async {
+                      await controller.showUserDetails(
+                        member,
+                        fromMessagePage: false,
+                      );
+                    };
+
+  Future<void> _onClearDirectChat(IsmChatPageController controller) async {
+    final conv = controller.conversation;
+    await IsmChatConfirmationHelper.present(
+      IsmChatConfirmationRequest(
+        type: IsmChatConfirmationType.clearChatMessages,
+        title: IsmChatStrings.clearAllMessages,
+        conversation: conv,
+        actions: [
+          IsmChatConfirmationAction(
+            id: IsmChatConfirmationActionId.clearChat,
+            label: IsmChatStrings.clearChat,
+            onPressed: () => controller.clearAllMessages(
+              conv?.conversationId ?? '',
+              fromServer:
+                  IsmChatConfirmationHelper.shouldClearMessagesFromServer(conv),
+            ),
+          ),
+        ],
+      ),
+    );
+    IsmChatRoute.goBack();
+  }
+
+  Future<void> _onDeleteDirectChat(IsmChatPageController controller) async {
+    final conv = controller.conversation;
+    await IsmChatConfirmationHelper.present(
+      IsmChatConfirmationRequest(
+        type: IsmChatConfirmationType.deleteChat,
+        title: '${IsmChatStrings.deleteChat}?',
+        conversation: conv,
+        actions: [
+          IsmChatConfirmationAction(
+            id: IsmChatConfirmationActionId.deleteChat,
+            label: IsmChatStrings.deleteChat,
+            onPressed: () => IsmChatUtility.conversationController.deleteChat(
+              conv?.conversationId ?? '',
+            ),
+          ),
+        ],
+      ),
+    );
+    IsmChatRoute.goBack();
+    IsmChatRoute.goBack();
   }
 
   @override
@@ -186,6 +358,15 @@ class _IsmChatConverstaionInfoViewState
           final isDocumentAllowed = IsmChatProperties
               .chatPageProperties.attachments
               .contains(IsmChatAttachmentType.document);
+          final tokens = IsmChatDesignTokens.of(context);
+          final isGroup = _isGroup(controller);
+          final isAdmin = _isAdmin(controller);
+          final danger = groupTheme.destructiveColor ?? tokens.danger;
+          final canSearch = IsmChatProperties.chatPageProperties.features
+              .contains(IsmChatFeature.searchMessage);
+          final opponentIdentifier =
+              (controller.conversation?.opponentDetails?.userIdentifier ?? '')
+                  .trim();
           return Scaffold(
             backgroundColor: groupTheme.scaffoldBackgroundColor,
             appBar: IsmChatAppBar(
@@ -283,800 +464,404 @@ class _IsmChatConverstaionInfoViewState
                 header: const RefreshHeader(),
                 physics: const ClampingScrollPhysics(),
                 onRefresh: () => _onPullToRefresh(controller),
-                child: Padding(
-                  padding: IsmChatDimens.edgeInsets16_0_16_0,
-                  child: SingleChildScrollView(
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    physics: const ClampingScrollPhysics(),
-                    child: Column(
-                      children: [
-                        IsmChatDimens.boxHeight16,
-                        IsmChatTapHandler(
-                          onTap: controller.conversation?.isGroup ?? false
-                              ? () {
-                                  controller.showDialogForChangeGroupProfile();
-                                }
-                              : null,
-                          child: Stack(
-                            alignment: Alignment.bottomRight,
-                            children: [
-                              IsmChatTapHandler(
-                                onTap: () {
-                                  // Let host app handle 1-1 user profile taps if provided.
-                                  if (controller.conversation?.isGroup !=
-                                      true) {
-                                    final cb = IsmChatProperties
-                                        .chatPageProperties
-                                        .onUserConversationInfoTap;
-                                    if (cb != null) {
-                                      cb.call(context, controller.conversation);
-                                      return;
-                                    }
-                                  }
-                                  // Names/URLs come from server conversation data.
-                                  // [IsmChatProfilePicView] validates the image URL
-                                  // before NetworkImage; [Text] is display-safe (no HTML).
-                                  final isGroup =
-                                      controller.conversation?.isGroup == true;
-                                  final resolvedName = isGroup
-                                      ? controller
-                                              .conversation
-                                              ?.conversationTitle
-                                              ?.capitalizeFirst ??
-                                          ''
-                                      : (() {
-                                          final opponent = controller
-                                              .conversation?.opponentDetails;
-                                          final first =
-                                              opponent?.metaData?.firstName ??
-                                                  '';
-                                          final last =
-                                              opponent?.metaData?.lastName ??
-                                                  '';
-                                          final fullName =
-                                              '$first $last'.trim();
-                                          return (fullName.isNotEmpty
-                                                      ? fullName
-                                                      : (opponent?.userName ??
-                                                          ''))
-                                                  .capitalizeFirst ??
-                                              '';
-                                        })();
-                                  final resolvedImageUrl = isGroup
-                                      ? controller.conversation
-                                              ?.conversationImageUrl ??
-                                          ''
-                                      : controller.conversation?.opponentDetails
-                                              ?.profileUrl ??
-                                          '';
-                                  IsmChatRoute.goToRoute(
-                                    IsmChatProfilePicView(
-                                      userName: resolvedName.trim(),
-                                      imageUrl: resolvedImageUrl.trim(),
-                                    ),
-                                  );
-                                },
-                                child: IsmChatConversationCardProfileImage(
-                                  conversation: controller.conversation,
-                                  dimensions: IsmChatDimens.hundred,
-                                  fallbackUrl:
-                                      controller.conversation?.profileUrl ?? '',
-                                  displayName: controller
-                                      .conversation?.chatName.capitalizeFirst,
-                                ),
-                              ),
-                              if (controller.conversation?.isGroup ?? false)
-                                // App override: IsmChatConversationInfoProperties.groupProfileEditIcon
-                                IsmChatProperties.conversationInfoAssets
-                                        .groupProfileEditIcon ??
-                                    CircleAvatar(
-                                      radius: IsmChatDimens.forteen,
-                                      child: Icon(
-                                        Icons.edit_outlined,
-                                        size: IsmChatDimens.eighteen,
-                                        color: groupTheme.menuIconColor,
-                                      ),
-                                    )
-                            ],
-                          ),
-                        ),
-                        IsmChatDimens.boxHeight5,
-                        IsmChatTapHandler(
-                            onTap: controller.conversation?.isGroup ?? false
-                                ? () {
-                                    controller.groupTitleController.text =
-                                        controller.conversation?.chatName ?? '';
-                                    controller.showDialogForChangeGroupTitle();
-                                  }
-                                : () {
-                                    final cb = IsmChatProperties
-                                        .chatPageProperties
-                                        .onUserConversationInfoTap;
-                                    if (cb != null) {
-                                      cb.call(context, controller.conversation);
-                                    }
-                                  },
-                            child: Text(
-                              controller.conversation?.chatName ?? '',
-                              textAlign: TextAlign.center,
-                              style: groupTheme.primaryTitleTextStyle,
-                            )),
-                        if (!(controller.conversation?.isGroup ?? false)) ...[
-                          IsmChatDimens.boxHeight10,
-                          Builder(
-                            builder: (context) {
-                              final identifier = (controller.conversation
-                                          ?.opponentDetails?.userIdentifier ??
-                                      '')
-                                  .trim();
-                              if (!GetUtils.isEmail(identifier))
-                                return IsmChatDimens.box0;
-
-                              return Text(
-                                identifier,
-                                style: groupTheme.secondaryTextStyle,
-                              );
-                            },
-                          ),
-                        ],
-                        if (controller.conversation?.isGroup ?? false) ...[
-                          IsmChatDimens.boxHeight5,
-                          Text(
-                            '${controller.conversation?.membersCount} ${IsmChatStrings.participants}',
-                            style: groupTheme.captionTextStyle,
-                          ),
-                        ],
-                        IsmChatDimens.boxHeight20,
-                        Column(
-                          mainAxisSize: MainAxisSize.max,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if ((!(controller.conversation?.isGroup ??
-                                    false)) &&
-                                IsmChatProperties.conversationProperties
-                                        .opponentSubTitle !=
-                                    null) ...[
-                              Container(
-                                width: IsmChatDimens.percentWidth(1),
-                                padding: IsmChatDimens.edgeInsets16_8_16_8,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(
-                                      IsmChatDimens.sixteen),
-                                  color: groupTheme.surfaceBackgroundColor,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.max,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      IsmChatStrings.aboutMe,
-                                      style: groupTheme.bodyTextStyle,
-                                    ),
-                                    IsmChatDimens.boxHeight5,
-                                    Text(
-                                      IsmChatProperties.conversationProperties
-                                              .opponentSubTitle
-                                              ?.call(
-                                                  context,
-                                                  controller.conversation
-                                                      ?.resolvedOpponentDetails) ??
-                                          '',
-                                      style: groupTheme.secondaryTextStyle,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              IsmChatDimens.boxHeight10,
-                            ],
-                            // Media + mute: one surfaced card (same pattern as Clear chat / Exit group).
-                            Container(
-                              padding: IsmChatDimens.edgeInsets16_8_16_8,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(
-                                    IsmChatDimens.sixteen),
-                                color: groupTheme.surfaceBackgroundColor,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  physics: const ClampingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    IsmChatDesignTokens.gutter,
+                    24,
+                    IsmChatDesignTokens.gutter,
+                    32,
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 640),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          IsmChatInfoHeader(
+                            avatar: IsmChatTapHandler(
+                              onTap: isGroup
+                                  ? controller.showDialogForChangeGroupProfile
+                                  : null,
+                              child: Stack(
+                                alignment: Alignment.bottomRight,
                                 children: [
                                   IsmChatTapHandler(
-                                    onTap: () {
-                                      if (IsmChatResponsive.isWeb(context)) {
-                                        IsmChatUtility.conversationController
-                                                .isRenderChatPageaScreen =
-                                            IsRenderChatPageScreen
-                                                .coversationMediaView;
-                                      } else {
-                                        IsmChatRoute.goToRoute(
-                                          IsmMedia(
-                                            mediaList: conversationController
-                                                .mediaList,
-                                            mediaListLinks:
-                                                conversationController
-                                                    .mediaListLinks,
-                                            mediaListDocs: isDocumentAllowed
-                                                ? conversationController
-                                                    .mediaListDocs
-                                                : const [],
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    child: SizedBox(
-                                      height: IsmChatDimens.thirtyTwo,
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        mainAxisSize: MainAxisSize.max,
-                                        children: [
-                                          SizedBox(
-                                            width: IsmChatDimens.twentyFour,
-                                            height: IsmChatDimens.twentyFour,
-                                            child: Center(
-                                              // App override: IsmChatConversationInfoProperties.conversationMediaIcon
-                                              child: IsmChatProperties
-                                                      .conversationInfoAssets
-                                                      .conversationMediaIcon ??
-                                                  SvgPicture.asset(
-                                                    IsmChatAssets.gallarySvg,
-                                                    width: IsmChatDimens
-                                                        .twentyFour,
-                                                    height: IsmChatDimens
-                                                        .twentyFour,
-                                                  ),
+                                    onTap: () =>
+                                        _onAvatarTap(context, controller),
+                                    child: IsmChatConversationCardProfileImage(
+                                      conversation: controller.conversation,
+                                      dimensions: 112,
+                                      fallbackUrl:
+                                          controller.conversation?.profileUrl ??
+                                              '',
+                                      displayName: controller.conversation
+                                          ?.chatName.capitalizeFirst,
+                                    ),
+                                  ),
+                                  if (isGroup)
+                                    // App override: IsmChatConversationInfoProperties.groupProfileEditIcon
+                                    IsmChatProperties.conversationInfoAssets
+                                            .groupProfileEditIcon ??
+                                        Container(
+                                          width: 32,
+                                          height: 32,
+                                          decoration: BoxDecoration(
+                                            color: tokens.accent,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: groupTheme
+                                                  .scaffoldBackgroundColor,
+                                              width: 2.5,
                                             ),
                                           ),
-                                          IsmChatDimens.boxWidth12,
-                                          Text(
-                                            isDocumentAllowed
-                                                ? IsmChatStrings
-                                                    .mediaLinksAndDocs
-                                                : IsmChatStrings.mediaLinks,
-                                            style: groupTheme
-                                                .sectionTitleTextStyle,
-                                          ),
-                                          const Spacer(),
-                                          Obx(() {
-                                            final mediaLinksDocsCount =
-                                                conversationController.mediaList.length +
-                                                    conversationController
-                                                        .mediaListLinks.length +
-                                                    (isDocumentAllowed
-                                                        ? conversationController
-                                                            .mediaListDocs
-                                                            .length
-                                                        : 0);
-                                            return Row(
-                                              children: [
-                                                Text(
-                                                  '$mediaLinksDocsCount',
-                                                  style: groupTheme
-                                                      .secondaryTextStyle,
-                                                ),
-                                                IsmChatDimens.boxWidth4,
-                                                Icon(
-                                                  Icons.arrow_forward_ios,
-                                                  color: groupTheme
-                                                      .actionIconColor,
-                                                  size: IsmChatDimens.fifteen,
-                                                ),
-                                              ],
-                                            );
-                                          }),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  Divider(
-                                    thickness: 1,
-                                    color: groupTheme.dividerColor
-                                        .applyIsmOpacity(.3),
-                                  ),
-                                  SizedBox(
-                                    height: IsmChatDimens.thirtyTwo,
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.notifications_off_outlined,
-                                          color: groupTheme.actionIconColor,
-                                          size: IsmChatDimens.twentyFour,
-                                        ),
-                                        IsmChatDimens.boxWidth12,
-                                        Expanded(
-                                          child: Text(
-                                            IsmChatStrings.muteNotifications,
-                                            style: groupTheme
-                                                .sectionTitleTextStyle,
+                                          child: Icon(
+                                            Icons.camera_alt_rounded,
+                                            size: 16,
+                                            color: tokens.onAccent,
                                           ),
                                         ),
-                                        Switch.adaptive(
-                                          materialTapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          value: !(controller.conversation
-                                                  ?.isPushNotificationEnabled ??
-                                              true),
-                                          activeTrackColor: IsmChatConfig
-                                              .chatTheme.primaryColor,
-                                          onChanged: _isUpdatingMute
-                                              ? null
-                                              : (isMuted) =>
-                                                  _onMuteNotificationsChanged(
-                                                    controller,
-                                                    isMuted,
-                                                  ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
-                          ],
-                        ),
-                        if (controller.conversation?.isGroup ?? false) ...[
-                          IsmChatDimens.boxHeight10,
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Padding(
-                                padding: IsmChatDimens.edgeInsets10,
-                                child: Text(
-                                  '${controller.conversation?.membersCount} ${IsmChatStrings.participants}',
-                                  style: groupTheme.sectionTitleTextStyle,
+                            title: controller.conversation?.chatName ?? '',
+                            titleStyle: groupTheme.primaryTitleTextStyle,
+                            onTitleTap: () => _onTitleTap(context, controller),
+                            subtitle:
+                                !isGroup && GetUtils.isEmail(opponentIdentifier)
+                                    ? opponentIdentifier
+                                    : null,
+                            subtitleStyle: groupTheme.secondaryTextStyle,
+                            caption: isGroup
+                                ? '${IsmChatStrings.groupLabel} · ${controller.conversation?.membersCount} ${IsmChatStrings.participants}'
+                                : null,
+                            captionStyle: groupTheme.secondaryTextStyle,
+                            actions: [
+                              if (canSearch)
+                                IsmChatInfoAction(
+                                  icon: Icons.search_rounded,
+                                  label: IsmChatStrings.search,
+                                  backgroundColor:
+                                      groupTheme.surfaceBackgroundColor,
+                                  onTap: () => _openSearch(context),
                                 ),
-                              ),
-                              if (controller
-                                      .conversation!.usersOwnDetails?.isAdmin ??
-                                  false)
-                                IconButton(
-                                  onPressed: () {
-                                    controller.participnatsEditingController
-                                        .clear();
-                                    if (IsmChatProperties.chatPageProperties
-                                            .onAddGroupMembersTap !=
-                                        null) {
-                                      IsmChatProperties.chatPageProperties
-                                          .onAddGroupMembersTap!
-                                          .call(
-                                        context,
-                                        controller.conversation,
-                                      );
-                                    } else {
-                                      if (IsmChatResponsive.isWeb(context)) {
-                                        IsmChatUtility.conversationController
-                                                .isRenderChatPageaScreen =
-                                            IsRenderChatPageScreen
-                                                .groupEligibleView;
-                                      } else {
-                                        IsmChatRoute.goToRoute(
-                                            const IsmChatGroupEligibleUser());
-                                      }
-                                    }
-                                  },
-                                  icon: Icon(
-                                    Icons.group_add_outlined,
-                                    color: IsmChatConfig.chatTheme.primaryColor,
-                                  ),
-                                )
+                              if (isGroup && isAdmin)
+                                IsmChatInfoAction(
+                                  icon: Icons.person_add_alt_1_rounded,
+                                  label: IsmChatStrings.add,
+                                  backgroundColor:
+                                      groupTheme.surfaceBackgroundColor,
+                                  onTap: () =>
+                                      _onAddMembers(context, controller),
+                                ),
                             ],
                           ),
-                          // Participants search + list: same surfaced card as Media / actions.
-                          Container(
-                            key: _participantsSearchKey,
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(IsmChatDimens.sixteen),
+                          const SizedBox(height: 24),
+                          if (!isGroup &&
+                              IsmChatProperties.conversationProperties
+                                      .opponentSubTitle !=
+                                  null) ...[
+                            IsmChatSectionCard(
                               color: groupTheme.surfaceBackgroundColor,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Padding(
-                                  padding: IsmChatDimens.edgeInsets16_8_16_8,
-                                  child: IsmChatInputField(
-                                    autofocus: false,
-                                    focusNode: _participantsSearchFocusNode,
-                                    hint: 'Search using name or email',
-                                    fillColor: groupTheme.searchFillColor,
-                                    hintStyle: groupTheme.searchHintTextStyle,
-                                    cursorColor:
-                                        IsmChatConfig.chatTheme.primaryColor,
-                                    style: groupTheme.inputTextStyle,
-                                    isShowBorderColor: true,
-                                    borderColor: groupTheme.dividerColor,
-                                    controller: controller
-                                        .participnatsEditingController,
-                                    suffixIcon: controller
-                                            .participnatsEditingController
-                                            .text
-                                            .isNotEmpty
-                                        ? IsmChatTapHandler(
-                                            onTap: () {
-                                              controller
-                                                ..participnatsEditingController
-                                                    .clear()
-                                                ..onGroupSearch('')
-                                                ..update();
-                                            },
-                                            child: Icon(
-                                              Icons.close_rounded,
-                                              color: groupTheme.searchIconColor,
-                                            ),
-                                          )
-                                        : Icon(
-                                            Icons.search_rounded,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: IsmChatDesignTokens.gutter,
+                                    vertical: 14,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        IsmChatStrings.aboutMe.toUpperCase(),
+                                        style: groupTheme.captionTextStyle,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        IsmChatProperties.conversationProperties
+                                                .opponentSubTitle
+                                                ?.call(
+                                                    context,
+                                                    controller.conversation
+                                                        ?.resolvedOpponentDetails) ??
+                                            '',
+                                        style: groupTheme.bodyTextStyle,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          // Media + mute in one card.
+                          IsmChatSectionCard(
+                            color: groupTheme.surfaceBackgroundColor,
+                            dividerColor: groupTheme.dividerColor,
+                            dividerIndent:
+                                IsmChatSettingsTile.iconDividerIndent,
+                            children: [
+                              Obx(() {
+                                final mediaLinksDocsCount =
+                                    conversationController.mediaList.length +
+                                        conversationController
+                                            .mediaListLinks.length +
+                                        (isDocumentAllowed
+                                            ? conversationController
+                                                .mediaListDocs.length
+                                            : 0);
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IsmChatSettingsTile(
+                                      // App override: IsmChatConversationInfoProperties.conversationMediaIcon
+                                      leading: IsmChatProperties
+                                          .conversationInfoAssets
+                                          .conversationMediaIcon,
+                                      icon: Icons.photo_library_outlined,
+                                      title: isDocumentAllowed
+                                          ? IsmChatStrings.mediaLinksAndDocs
+                                          : IsmChatStrings.mediaLinks,
+                                      titleStyle:
+                                          groupTheme.sectionTitleTextStyle,
+                                      value: '$mediaLinksDocsCount',
+                                      valueStyle: groupTheme.metaTextStyle,
+                                      showChevron: true,
+                                      chevronColor: groupTheme.actionIconColor,
+                                      onTap: () => _openMedia(
+                                          context, isDocumentAllowed),
+                                    ),
+                                    IsmChatMediaStrip(
+                                      media: conversationController.mediaList
+                                          .toList(),
+                                      onTap: controller.tapForMediaPreview,
+                                    ),
+                                  ],
+                                );
+                              }),
+                              IsmChatSettingsTile(
+                                icon: Icons.notifications_off_outlined,
+                                title: IsmChatStrings.muteNotifications,
+                                titleStyle: groupTheme.sectionTitleTextStyle,
+                                onTap: _isUpdatingMute
+                                    ? null
+                                    : () => _onMuteNotificationsChanged(
+                                          controller,
+                                          controller.conversation
+                                                  ?.isPushNotificationEnabled ??
+                                              true,
+                                        ),
+                                trailing: Switch.adaptive(
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  value: !(controller.conversation
+                                          ?.isPushNotificationEnabled ??
+                                      true),
+                                  activeTrackColor:
+                                      IsmChatConfig.chatTheme.primaryColor,
+                                  onChanged: _isUpdatingMute
+                                      ? null
+                                      : (isMuted) =>
+                                          _onMuteNotificationsChanged(
+                                            controller,
+                                            isMuted,
+                                          ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (isGroup) ...[
+                            IsmChatSectionHeader(
+                              title:
+                                  '${controller.conversation?.membersCount} ${IsmChatStrings.participants}',
+                              style: groupTheme.captionTextStyle,
+                            ),
+                            // Participants search + list in one card.
+                            IsmChatSectionCard(
+                              key: _participantsSearchKey,
+                              color: groupTheme.surfaceBackgroundColor,
+                              dividerColor: groupTheme.dividerColor,
+                              dividerIndent: _MemberRow.dividerIndent,
+                              children: [
+                                IsmChatInputField(
+                                  autofocus: false,
+                                  focusNode: _participantsSearchFocusNode,
+                                  hint: IsmChatStrings.searchParticipantsHint,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    12,
+                                    12,
+                                    10,
+                                  ),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 11,
+                                  ),
+                                  borderRadius: 12,
+                                  fillColor: groupTheme.searchFillColor,
+                                  hintStyle: groupTheme.searchHintTextStyle,
+                                  cursorColor:
+                                      IsmChatConfig.chatTheme.primaryColor,
+                                  style: groupTheme.inputTextStyle,
+                                  controller:
+                                      controller.participnatsEditingController,
+                                  suffixIcon: controller
+                                          .participnatsEditingController
+                                          .text
+                                          .isNotEmpty
+                                      ? IsmChatTapHandler(
+                                          onTap: () {
+                                            controller
+                                              ..participnatsEditingController
+                                                  .clear()
+                                              ..onGroupSearch('')
+                                              ..update();
+                                          },
+                                          child: Icon(
+                                            Icons.close_rounded,
                                             color: groupTheme.searchIconColor,
                                           ),
-                                    onChanged: (_) {
-                                      controller
-                                        ..onGroupSearch(_)
-                                        ..update();
-                                    },
-                                  ),
-                                ),
-                                Divider(
-                                  thickness: 1,
-                                  height: 1,
-                                  indent: 16,
-                                  color: groupTheme.dividerColor
-                                      .applyIsmOpacity(.3),
-                                ),
-                                Obx(
-                                  () => ListView.separated(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    padding: EdgeInsets.zero,
-                                    itemCount: controller.groupMembers.length,
-                                    separatorBuilder: (_, __) => Divider(
-                                      thickness: 1,
-                                      height: 1,
-                                      indent: 16,
-                                      color: groupTheme.dividerColor
-                                          .applyIsmOpacity(.3),
-                                    ),
-                                    itemBuilder: (_, index) {
-                                      var member =
-                                          controller.groupMembers[index];
-                                      return ListTile(
-                                        contentPadding: EdgeInsets.only(
-                                            left: 16,
-                                            top: 0,
-                                            right: 16,
-                                            bottom: 0),
-                                        onTap: member.isAdmin
-                                            ? (controller
-                                                            .conversation
-                                                            ?.usersOwnDetails
-                                                            ?.isAdmin ??
-                                                        false) &&
-                                                    controller
-                                                            .conversation
-                                                            ?.usersOwnDetails
-                                                            ?.memberId !=
-                                                        member.userId
-                                                ? () {
-                                                    IsmChatContextWidget
-                                                        .showDialogContext(
-                                                      content: IsmChatGroupAdminDialog(
-                                                          user: member,
-                                                          isAdmin: true,
-                                                          groupName: controller
-                                                                  .conversation
-                                                                  ?.conversationTitle ??
-                                                              ''),
-                                                    );
-                                                  }
-                                                : IsmChatConfig
-                                                            .communicationConfig
-                                                            .userConfig
-                                                            .userId ==
-                                                        member.userId
-                                                    ? null
-                                                    : () async {
-                                                        await controller
-                                                            .showUserDetails(
-                                                          member,
-                                                          fromMessagePage:
-                                                              false,
-                                                        );
-                                                      }
-                                            : controller
-                                                        .conversation
-                                                        ?.usersOwnDetails
-                                                        ?.isAdmin ??
-                                                    false
-                                                ? () {
-                                                    IsmChatContextWidget
-                                                        .showDialogContext(
-                                                      content:
-                                                          IsmChatGroupAdminDialog(
-                                                        user: member,
-                                                        groupName: controller
-                                                                .conversation
-                                                                ?.conversationTitle ??
-                                                            '',
-                                                      ),
-                                                    );
-                                                  }
-                                                : IsmChatConfig
-                                                            .communicationConfig
-                                                            .userConfig
-                                                            .userId ==
-                                                        member.userId
-                                                    ? null
-                                                    : () async {
-                                                        await controller
-                                                            .showUserDetails(
-                                                          member,
-                                                          fromMessagePage:
-                                                              false,
-                                                        );
-                                                      },
-                                        trailing: member.isAdmin
-                                            ? Text(
-                                                IsmChatStrings.admin,
-                                                style: groupTheme
-                                                    .adminBadgeTextStyle
-                                                    .copyWith(
-                                                        color: IsmChatConfig
-                                                            .chatTheme
-                                                            .primaryColor),
-                                              )
-                                            : controller
-                                                        .conversation
-                                                        ?.usersOwnDetails
-                                                        ?.isAdmin ??
-                                                    false
-                                                ? Icon(
-                                                    Icons.more_vert,
-                                                    color: groupTheme
-                                                        .menuIconColor,
-                                                  )
-                                                : null,
-                                        title: Text(
-                                            IsmChatConfig.communicationConfig
-                                                        .userConfig.userId ==
-                                                    member.userId
-                                                ? IsmChatStrings.you
-                                                : _memberDisplayName(member),
-                                            style: groupTheme
-                                                .listTileTitleTextStyle),
-                                        subtitle: Text(
-                                          member.userName,
-                                          style: groupTheme
-                                              .listTileSubtitleTextStyle,
+                                        )
+                                      : Icon(
+                                          Icons.search_rounded,
+                                          color: groupTheme.searchIconColor,
                                         ),
-                                        leading: IsmChatProperties
-                                                .conversationInfoAssets
-                                                .groupMemberProfileImageBuilder
-                                                ?.call(context, member) ??
-                                            IsmChatImage.profile(
-                                              IsmChatProperties
-                                                      .conversationInfoAssets
-                                                      .groupMemberProfileImageUrl
-                                                      ?.call(context, member) ??
-                                                  member.profileUrl,
-                                              name: _memberDisplayName(member)
-                                                      .capitalizeFirst ??
-                                                  '',
-                                            ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IsmChatDimens.boxHeight20,
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: IsmChatDimens.twenty,
-                                vertical: IsmChatDimens.ten),
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(IsmChatDimens.sixteen),
-                              color: groupTheme.surfaceBackgroundColor,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                TextButton.icon(
-                                  style: _flatActionButtonStyle,
-                                  onPressed: () async {
+                                  onChanged: (_) {
                                     controller
-                                        .showDialogForClearChatAndDeleteGroup();
+                                      ..onGroupSearch(_)
+                                      ..update();
                                   },
+                                ),
+                                if (isAdmin)
+                                  IsmChatSettingsTile(
+                                    icon: Icons.person_add_alt_1_rounded,
+                                    title: IsmChatStrings.addParticioants,
+                                    titleStyle: groupTheme
+                                        .listTileTitleTextStyle
+                                        .copyWith(color: tokens.accent),
+                                    minHeight:
+                                        IsmChatDesignTokens.avatarRowHeight,
+                                    onTap: () =>
+                                        _onAddMembers(context, controller),
+                                  ),
+                                for (final member in controller.groupMembers)
+                                  _MemberRow(
+                                    key: ValueKey(member.userId),
+                                    member: member,
+                                    title: IsmChatConfig.communicationConfig
+                                                .userConfig.userId ==
+                                            member.userId
+                                        ? IsmChatStrings.you
+                                        : _memberDisplayName(member),
+                                    avatarName: _memberDisplayName(member)
+                                            .capitalizeFirst ??
+                                        '',
+                                    groupTheme: groupTheme,
+                                    showMenu: !member.isAdmin && isAdmin,
+                                    onTap: _onMemberTap(controller, member),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 24),
+                            IsmChatSectionCard(
+                              color: groupTheme.surfaceBackgroundColor,
+                              dividerColor: groupTheme.dividerColor,
+                              dividerIndent:
+                                  IsmChatSettingsTile.iconDividerIndent,
+                              children: [
+                                IsmChatSettingsTile(
                                   // App override: IsmChatConversationInfoProperties.clearChatIcon
-                                  icon: IsmChatProperties.conversationInfoAssets
-                                          .clearChatIcon ??
-                                      Icon(
-                                        Icons.clear_all_rounded,
-                                        color: groupTheme.menuIconColor,
-                                      ),
-                                  label: Text(
-                                    IsmChatStrings.clearChat,
-                                    style: groupTheme.bodyTextStyle.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                  leading: IsmChatProperties
+                                      .conversationInfoAssets.clearChatIcon,
+                                  icon: Icons.clear_all_rounded,
+                                  title: IsmChatStrings.clearChat,
+                                  titleStyle: groupTheme.bodyTextStyle,
+                                  onTap: controller
+                                      .showDialogForClearChatAndDeleteGroup,
                                 ),
-                                // IsmChatDimens.boxHeight10,
-                                Divider(
-                                  thickness: 1,
-                                  color: groupTheme.dividerColor
-                                      .applyIsmOpacity(.3),
-                                ),
-                                // IsmChatDimens.boxHeight5,
-                                TextButton.icon(
-                                  style: _flatActionButtonStyle,
-                                  onPressed: controller.showDialogExitButton,
+                                IsmChatSettingsTile(
                                   // App override: IsmChatConversationInfoProperties.exitGroupIcon
-                                  icon: IsmChatProperties.conversationInfoAssets
-                                          .exitGroupIcon ??
-                                      const Icon(
-                                        Icons.logout_rounded,
-                                        color: IsmChatColors.redColor,
-                                      ),
-                                  label: Text(
-                                    IsmChatStrings.exitGroup,
-                                    style: IsmChatStyles.w600red16,
-                                  ),
+                                  leading: IsmChatProperties
+                                      .conversationInfoAssets.exitGroupIcon,
+                                  icon: Icons.logout_rounded,
+                                  title: IsmChatStrings.exitGroup,
+                                  titleStyle: groupTheme.bodyTextStyle,
+                                  destructive: true,
+                                  destructiveColor: danger,
+                                  onTap: controller.showDialogExitButton,
                                 ),
                               ],
                             ),
-                          ),
-                          SizedBox(
-                            width: double.infinity,
-                            child: Padding(
-                              padding: IsmChatDimens.edgeInsets10_5_10_10,
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                IsmChatDesignTokens.gutter,
+                                12,
+                                IsmChatDesignTokens.gutter,
+                                0,
+                              ),
                               child: Text(
                                 '${IsmChatStrings.createdOn} ${controller.conversation?.createdAt?.toLastMessageTimeString} ${IsmChatStrings.by} ${controller.conversation?.createdByUserName}',
-                                style: groupTheme.captionTextStyle,
+                                style: groupTheme.captionTextStyle
+                                    .copyWith(letterSpacing: 0),
                                 textAlign: TextAlign.start,
                               ),
                             ),
-                          ),
-                          IsmChatDimens.boxHeight32,
-                        ] else ...[
-                          IsmChatDimens.boxHeight32,
-                          // Same card padding / divider style as group Clear chat / Exit group.
-                          Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: IsmChatDimens.twenty,
-                              vertical: IsmChatDimens.ten,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius:
-                                  BorderRadius.circular(IsmChatDimens.sixteen),
+                          ] else ...[
+                            const SizedBox(height: 24),
+                            IsmChatSectionCard(
                               color: groupTheme.surfaceBackgroundColor,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              dividerColor: groupTheme.dividerColor,
+                              dividerIndent:
+                                  IsmChatSettingsTile.iconDividerIndent,
                               children: [
-                                TextButton.icon(
-                                  style: _flatActionButtonStyle,
-                                  onPressed: () async {
-                                    final conv = controller.conversation;
-                                    await IsmChatConfirmationHelper.present(
-                                      IsmChatConfirmationRequest(
-                                        type: IsmChatConfirmationType
-                                            .clearChatMessages,
-                                        title: IsmChatStrings.clearAllMessages,
-                                        conversation: conv,
-                                        actions: [
-                                          IsmChatConfirmationAction(
-                                            id: IsmChatConfirmationActionId
-                                                .clearChat,
-                                            label: IsmChatStrings.clearChat,
-                                            onPressed: () =>
-                                                controller.clearAllMessages(
-                                              conv?.conversationId ?? '',
-                                              fromServer: IsmChatConfirmationHelper
-                                                  .shouldClearMessagesFromServer(
-                                                conv,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    IsmChatRoute.goBack();
-                                  },
+                                IsmChatSettingsTile(
                                   // App override: IsmChatConversationInfoProperties.clearChatIcon
-                                  icon: IsmChatProperties.conversationInfoAssets
-                                          .clearChatIcon ??
-                                      const Icon(
-                                        Icons.clear_all_outlined,
-                                        color: IsmChatColors.redColor,
-                                      ),
-                                  label: Text(
-                                    IsmChatStrings.clearChat,
-                                    style: IsmChatStyles.w600red16,
-                                  ),
+                                  leading: IsmChatProperties
+                                      .conversationInfoAssets.clearChatIcon,
+                                  icon: Icons.clear_all_rounded,
+                                  title: IsmChatStrings.clearChat,
+                                  titleStyle: groupTheme.bodyTextStyle,
+                                  destructive: true,
+                                  destructiveColor: danger,
+                                  onTap: () => _onClearDirectChat(controller),
                                 ),
-                                Divider(
-                                  thickness: 1,
-                                  color: groupTheme.dividerColor
-                                      .applyIsmOpacity(.3),
-                                ),
-                                TextButton.icon(
-                                  style: _flatActionButtonStyle,
-                                  onPressed: () async {
-                                    final conv = controller.conversation;
-                                    await IsmChatConfirmationHelper.present(
-                                      IsmChatConfirmationRequest(
-                                        type:
-                                            IsmChatConfirmationType.deleteChat,
-                                        title: '${IsmChatStrings.deleteChat}?',
-                                        conversation: conv,
-                                        actions: [
-                                          IsmChatConfirmationAction(
-                                            id: IsmChatConfirmationActionId
-                                                .deleteChat,
-                                            label: IsmChatStrings.deleteChat,
-                                            onPressed: () => IsmChatUtility
-                                                .conversationController
-                                                .deleteChat(
-                                              conv?.conversationId ?? '',
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                    IsmChatRoute.goBack();
-                                    IsmChatRoute.goBack();
-                                  },
+                                IsmChatSettingsTile(
                                   // App override: IsmChatConversationInfoProperties.deleteChatIcon
-                                  icon: IsmChatProperties.conversationInfoAssets
-                                          .deleteChatIcon ??
-                                      const Icon(
-                                        Icons.delete_forever_outlined,
-                                        color: IsmChatColors.redColor,
-                                      ),
-                                  label: Text(
-                                    IsmChatStrings.deleteChat,
-                                    style: IsmChatStyles.w600red16,
-                                  ),
+                                  leading: IsmChatProperties
+                                      .conversationInfoAssets.deleteChatIcon,
+                                  icon: Icons.delete_outline_rounded,
+                                  title: IsmChatStrings.deleteChat,
+                                  titleStyle: groupTheme.bodyTextStyle,
+                                  destructive: true,
+                                  destructiveColor: danger,
+                                  onTap: () => _onDeleteDirectChat(controller),
                                 ),
-                                if (controller
-                                            .conversation?.isOpponentDetailsEmpty ==
+                                if (controller.conversation
+                                            ?.isOpponentDetailsEmpty ==
                                         false &&
-                                    controller.conversation?.isSelfChat !=
-                                        true) ...[
-                                  Divider(
-                                    thickness: 1,
-                                    color: groupTheme.dividerColor
-                                        .applyIsmOpacity(.3),
-                                  ),
-                                  TextButton.icon(
-                                    style: _flatActionButtonStyle,
-                                    onPressed: () async {
+                                    controller.conversation?.isSelfChat != true)
+                                  IsmChatSettingsTile(
+                                    // App override: IsmChatConversationInfoProperties.blockUserIcon
+                                    leading: IsmChatProperties
+                                        .conversationInfoAssets.blockUserIcon,
+                                    icon: Icons.block_rounded,
+                                    title:
+                                        '${controller.conversation?.isBlockedByMe == true ? IsmChatStrings.unblock : IsmChatStrings.block} ${controller.conversation?.chatName ?? ''}',
+                                    titleStyle: groupTheme.bodyTextStyle,
+                                    destructive: true,
+                                    destructiveColor: danger,
+                                    onTap: () async {
                                       await controller.handleBlockUnblock(true);
                                     },
-                                    icon: IsmChatProperties
-                                            .conversationInfoAssets
-                                            .blockUserIcon ??
-                                        const Icon(
-                                          Icons.block_outlined,
-                                          color: IsmChatColors.redColor,
-                                        ),
-                                    label: Text(
-                                      '${controller.conversation?.isBlockedByMe == true ? IsmChatStrings.unblock : IsmChatStrings.block} ${controller.conversation?.chatName ?? ''}',
-                                      style: IsmChatStyles.w600red16,
-                                    ),
                                   ),
-                                ],
                               ],
                             ),
-                          ),
-                          IsmChatDimens.boxHeight32,
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -1085,4 +870,102 @@ class _IsmChatConverstaionInfoViewState
           ).withUnfocusGestureDetctor(context);
         },
       );
+}
+
+/// Participant row: 40px avatar, name / username, admin pill or menu hint.
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({
+    super.key,
+    required this.member,
+    required this.title,
+    required this.avatarName,
+    required this.groupTheme,
+    required this.showMenu,
+    required this.onTap,
+  });
+
+  final UserDetails member;
+  final String title;
+  final String avatarName;
+  final IsmChatGroupInfoTheme groupTheme;
+  final bool showMenu;
+  final VoidCallback? onTap;
+
+  static const double _avatar = 40;
+  static const double dividerIndent = IsmChatDesignTokens.gutter + _avatar + 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = IsmChatDesignTokens.of(context);
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: IsmChatDesignTokens.avatarRowHeight,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: IsmChatDesignTokens.gutter,
+            vertical: 8,
+          ),
+          child: Row(
+            children: [
+              IsmChatProperties
+                      .conversationInfoAssets.groupMemberProfileImageBuilder
+                      ?.call(context, member) ??
+                  IsmChatImage.profile(
+                    IsmChatProperties
+                            .conversationInfoAssets.groupMemberProfileImageUrl
+                            ?.call(context, member) ??
+                        member.profileUrl,
+                    name: avatarName,
+                    dimensions: _avatar,
+                  ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: groupTheme.listTileTitleTextStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      member.userName,
+                      style: groupTheme.listTileSubtitleTextStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              if (member.isAdmin)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: tokens.accentSoft,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    IsmChatStrings.admin,
+                    style: groupTheme.adminBadgeTextStyle
+                        .copyWith(color: tokens.accent),
+                  ),
+                )
+              else if (showMenu)
+                Icon(
+                  Icons.more_horiz_rounded,
+                  color: groupTheme.actionIconColor,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

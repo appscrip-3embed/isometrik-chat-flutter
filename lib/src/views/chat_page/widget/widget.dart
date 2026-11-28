@@ -13,6 +13,7 @@ export 'giphy_picker_panel.dart';
 export 'focus_menu.dart';
 export 'group_admin_dialog.dart';
 export 'group_eligiable_user.dart';
+export 'info_header.dart';
 export 'location.dart';
 export 'media_preview.dart';
 export 'media_view/media_views.dart';

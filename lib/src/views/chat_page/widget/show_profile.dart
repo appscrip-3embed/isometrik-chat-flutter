@@ -14,34 +14,51 @@ class IsmChatProfilePicView extends StatelessWidget {
     // Display-only: Flutter [Text] does not interpret HTML/JS (no web XSS).
     final name = (userName ?? '').trim();
     final url = (imageUrl ?? '').trim();
-    // Reuse [String.isValidUrl] — never pass empty / non-http values to
-    // [NetworkImage] (can fail hard in PhotoView).
-    final canLoadNetwork = url.isNotEmpty && url.isValidUrl;
+    // Only real http(s) URLs go to the viewer; same cache-backed provider as
+    // chat images ([IsmChatMediaImageProvider]).
+    final provider = url.isNotEmpty && url.isValidUrl
+        ? IsmChatMediaImageProvider.fromUrl(url)
+        : null;
+    final tokens = IsmChatDesignTokens.of(context);
 
     return Scaffold(
-      backgroundColor: IsmChatColors.blackColor,
+      backgroundColor: IsmChatDesignTokens.viewerBackground,
       appBar: AppBar(
-        leading: const IconButton(
-            onPressed: IsmChatRoute.goBack,
-            icon: Icon(
-              Icons.arrow_back_rounded,
-              color: IsmChatColors.whiteColor,
-            )),
+        leading: IconButton(
+          onPressed: IsmChatRoute.goBack,
+          icon: Icon(
+            IsmChatResponsive.isWeb(context)
+                ? Icons.close_rounded
+                : Icons.arrow_back_rounded,
+            color: IsmChatDesignTokens.viewerForeground,
+          ),
+        ),
         systemOverlayStyle: const SystemUiOverlayStyle(
           statusBarIconBrightness: Brightness.light,
-          statusBarColor: IsmChatColors.blackColor,
+          statusBarColor: IsmChatDesignTokens.viewerBackground,
           statusBarBrightness: Brightness.dark,
         ),
-        backgroundColor: IsmChatColors.blackColor,
+        backgroundColor: IsmChatDesignTokens.viewerBackground,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
         title: Text(
           name,
-          style: IsmChatStyles.w600White18,
+          style: tokens.title.copyWith(
+            color: IsmChatDesignTokens.viewerForeground,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
       body: Center(
-        child: canLoadNetwork
+        child: provider != null
             ? PhotoView(
-                imageProvider: NetworkImage(url),
+                imageProvider: provider,
+                minScale: PhotoViewComputedScale.contained,
+                backgroundDecoration: const BoxDecoration(
+                  color: IsmChatDesignTokens.viewerBackground,
+                ),
                 loadingBuilder: (context, event) =>
                     const IsmChatLoadingDialog(),
                 wantKeepAlive: true,
@@ -49,7 +66,7 @@ class IsmChatProfilePicView extends StatelessWidget {
             : IsmChatImage.profile(
                 '',
                 name: name.isEmpty ? 'U' : name,
-                dimensions: IsmChatDimens.oneHundredFifty,
+                dimensions: 160,
               ),
       ),
     );
