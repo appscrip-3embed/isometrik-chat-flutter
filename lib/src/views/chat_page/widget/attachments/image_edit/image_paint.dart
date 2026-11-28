@@ -16,7 +16,8 @@ class IsmChatImagePaintView extends StatelessWidget {
   final XFile file;
 
   final ImagePainterController _controller = ImagePainterController(
-    color: IsmChatColors.primaryColorLight,
+    color:
+        IsmChatConfig.chatTheme.primaryColor ?? IsmChatColors.primaryColorLight,
     strokeWidth: 4,
     mode: PaintMode.line,
   );
@@ -61,7 +62,7 @@ class IsmChatImagePaintView extends StatelessWidget {
                   textStyle:
                       WidgetStateProperty.all(IsmChatStyles.w400White16)),
               child: Text(
-                'Done',
+                IsmChatStrings.done,
                 style: IsmChatStyles.w600White16,
               ),
             ),

@@ -29,6 +29,7 @@ class ProfileChange extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dialogTheme = IsmChatThemeResolver.dialogFromConfig(context);
+    final tokens = IsmChatDesignTokens.of(context);
     return GetBuilder<IsmChatConversationsController>(
         tag: IsmChat.i.chatListPageTag,
         builder: (controller) => CupertinoActionSheet(
@@ -45,18 +46,19 @@ class ProfileChange extends StatelessWidget {
                     child: Row(
                       children: [
                         Container(
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.blueAccent,
+                            color: tokens.accentSoft,
                           ),
                           width: IsmChatDimens.forty,
                           height: IsmChatDimens.forty,
-                          child: const Icon(
+                          child: Icon(
                             Icons.camera_alt_rounded,
-                            color: IsmChatColors.whiteColor,
+                            color: tokens.accent,
+                            size: 22,
                           ),
                         ),
-                        IsmChatDimens.boxWidth8,
+                        IsmChatDimens.boxWidth12,
                         Text(
                           IsmChatStrings.camera,
                           style: dialogTheme.titleTextStyle,
@@ -76,18 +78,19 @@ class ProfileChange extends StatelessWidget {
                     child: Row(
                       children: [
                         Container(
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Colors.purpleAccent,
+                            color: tokens.accentSoft,
                           ),
                           width: IsmChatDimens.forty,
                           height: IsmChatDimens.forty,
-                          child: const Icon(
+                          child: Icon(
                             Icons.photo_rounded,
-                            color: IsmChatColors.whiteColor,
+                            color: tokens.accent,
+                            size: 22,
                           ),
                         ),
-                        IsmChatDimens.boxWidth8,
+                        IsmChatDimens.boxWidth12,
                         Text(
                           IsmChatStrings.gallery,
                           style: dialogTheme.titleTextStyle,

@@ -390,4 +390,6 @@ class IsmChatStrings {
   static String get done => IsmChatL10n.get('done');
   static String get cameraHint => IsmChatL10n.get('cameraHint');
   static String get groupLabel => IsmChatL10n.get('groupLabel');
+  static String get contactsToSend => IsmChatL10n.get('contactsToSend');
+  static String get forwardTo => IsmChatL10n.get('forwardTo');
 }

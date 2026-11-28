@@ -16,6 +16,73 @@ class IsmChatForwardView extends StatelessWidget {
 
   final converstaionController = IsmChatUtility.conversationController;
 
+  void _onUserTap(
+    BuildContext context,
+    IsmChatConversationsController controller,
+    int index,
+  ) {
+    final user = controller.forwardedList[index];
+    if (!user.isUserSelected &&
+        controller.forwardedList.selectedUsers.length > 4) {
+      IsmChatContextWidget.showDialogContext(
+        content: const AlertDialog(
+          title: Text('Alert message...'),
+          content: Text('You can only share with up to 5 chats'),
+          actions: [
+            TextButton(
+              onPressed: IsmChatRoute.goBack,
+              child: Text(
+                'Okay',
+                style: TextStyle(fontSize: 15),
+              ),
+            )
+          ],
+        ),
+      );
+    } else {
+      controller
+        ..onForwardUserTap(index)
+        ..isSelectedUser(user.userDetails);
+    }
+  }
+
+  Future<void> _send(
+    BuildContext context,
+    IsmChatConversationsController controller,
+  ) async {
+    if (IsmChatProperties.chatPageProperties.onForwardTap != null) {
+      IsmChatProperties.chatPageProperties.onForwardTap!
+          .call(context, controller.currentConversation!);
+    }
+
+    // messageAllowedConfig is optional. Prefer `?.`
+    // + `?? true` (same contract as the
+    // MessageAllowedConfig? extension): no filter
+    // configured → allow. Never `?? false` — that
+    // would block every forward in hosts that do
+    // not set a safety filter.
+    final allowed = await IsmChatProperties
+            .chatPageProperties.messageAllowedConfig
+            ?.shouldAllowOutboundSend(
+          context: IsmChatConfig.kNavigatorKey.currentContext ??
+              IsmChatConfig.context,
+          conversation: conversation,
+          customType: IsmChatCustomMessageType.forward,
+          messageText: message.body,
+        ) ??
+        true;
+    if (allowed) {
+      await controller.sendForwardMessage(
+        customType: message.customType?.name ?? '',
+        userIds: controller.selectedUserList.map((e) => e.userId).toList(),
+        body: message.body,
+        metaData: message.metaData,
+        attachments: message.attachments?.map((e) => e.toMap()).toList(),
+        isLoading: true,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) => GetX<IsmChatConversationsController>(
         tag: IsmChat.i.chatListPageTag,
@@ -30,295 +97,140 @@ class IsmChatForwardView extends StatelessWidget {
             opponentId: conversation.opponentDetails?.userId,
           );
         },
-        builder: (controller) => Scaffold(
-          backgroundColor: IsmChatColors.whiteColor,
-          appBar: IsmChatAppBar(
-            title: Text(
-              'Forward to...  ${controller.selectedUserList.isEmpty ? '' : controller.selectedUserList.length}',
-              style: IsmChatConfig.chatTheme.chatPageHeaderTheme?.titleStyle ??
-                  IsmChatStyles.w600White18,
-            ),
-          ),
-          body: Column(
-            children: [
-              IsmChatUserListSearchBar(
-                controller: controller.userSearchNameController,
-                height: IsmChatDimens.fortyEight,
-                padding: EdgeInsets.fromLTRB(
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                ),
-                onChanged: (value) => _onForwardSearchChanged(controller, value),
-                onClear: () => _onForwardSearchClear(controller),
+        builder: (controller) {
+          final picker = IsmChatPickerStyle.of(context);
+          final selectedCount = controller.selectedUserList.length;
+          final emptyState = IsmChatEmptyState(
+            icon: Icons.person_search_outlined,
+            title: IsmChatStrings.noUserFound,
+            titleStyle: picker.emptyStyle,
+          );
+          return Scaffold(
+            backgroundColor: picker.background,
+            appBar: IsmChatAppBar(
+              title: Text(
+                selectedCount == 0
+                    ? IsmChatStrings.forwardTo
+                    : '${IsmChatStrings.forwardTo} ($selectedCount)',
+                style:
+                    IsmChatConfig.chatTheme.chatPageHeaderTheme?.titleStyle ??
+                        IsmChatStyles.w600White18,
               ),
-              Expanded(
-                child: controller.forwardedList.isEmpty
-                    ? controller.isLoadResponse
-                        ? Center(
-                            child: Text(
-                              IsmChatStrings.noUserFound,
-                              style: IsmChatStyles.w600Black16,
-                            ),
-                          )
-                        : const IsmChatLoadingDialog()
-                    : NotificationListener<ScrollNotification>(
-                        onNotification: (scrollNotification) {
-                          dismissKeyboardOnPickerScroll(scrollNotification);
-                          if (scrollNotification is ScrollEndNotification) {
-                            if (scrollNotification.metrics.pixels >
-                                scrollNotification.metrics.maxScrollExtent *
-                                    0.7) {
-                              controller.getNonBlockUserList(
-                                  opponentId: IsmChatConfig
-                                      .communicationConfig.userConfig.userId);
+            ),
+            body: Column(
+              children: [
+                picker.searchBar(
+                  controller: controller.userSearchNameController,
+                  onChanged: (value) =>
+                      _onForwardSearchChanged(controller, value),
+                  onClear: () => _onForwardSearchClear(controller),
+                ),
+                Expanded(
+                  child: controller.forwardedList.isEmpty
+                      ? controller.isLoadResponse
+                          ? emptyState
+                          : const IsmChatLoadingDialog()
+                      : NotificationListener<ScrollNotification>(
+                          onNotification: (scrollNotification) {
+                            dismissKeyboardOnPickerScroll(scrollNotification);
+                            if (scrollNotification is ScrollEndNotification) {
+                              if (scrollNotification.metrics.pixels >
+                                  scrollNotification.metrics.maxScrollExtent *
+                                      0.7) {
+                                controller.getNonBlockUserList(
+                                    opponentId: IsmChatConfig
+                                        .communicationConfig.userConfig.userId);
+                              }
                             }
-                          }
-                          return true;
-                        },
-                        child: controller.isLoadResponse
-                            ? Center(
-                                child: Text(
-                                  IsmChatStrings.noUserFound,
-                                  style: IsmChatStyles.w600Black16,
-                                ),
-                              )
-                            : AzListView(
-                                data: controller.forwardedList,
-                                itemCount: controller.forwardedList.length,
-                                indexHintBuilder: (context, hint) => Container(
-                                  alignment: Alignment.center,
-                                  width: IsmChatDimens.eighty,
-                                  height: IsmChatDimens.eighty,
-                                  decoration: BoxDecoration(
-                                    color: IsmChatConfig.chatTheme.primaryColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Text(hint,
-                                      style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: IsmChatDimens.thirty)),
-                                ),
-                                indexBarMargin: IsmChatDimens.edgeInsets10,
-                                indexBarData: SuspensionUtil.getTagIndexList(
-                                    controller.forwardedList)
-                                // [
-                                //     'A',
-                                //     'B',
-                                //     'C',
-                                //     'D',
-                                //     'E',
-                                //     'F',
-                                //     'G',
-                                //     'H',
-                                //     'I',
-                                //     'J',
-                                //     'K',
-                                //     'L',
-                                //     'M',
-                                //     'N',
-                                //     'O',
-                                //     'P',
-                                //     'Q',
-                                //     'R',
-                                //     'S',
-                                //     'T',
-                                //     'U',
-                                //     'V',
-                                //     'W',
-                                //     'X',
-                                //     'Y',
-                                //     'Z'
-                                //   ],
-                                ,
-                                indexBarHeight: IsmChatDimens.percentHeight(5),
-                                indexBarWidth: IsmChatDimens.forty,
-                                indexBarItemHeight: IsmChatDimens.twenty,
-                                indexBarOptions: IndexBarOptions(
-                                  indexHintDecoration: const BoxDecoration(
-                                      color: IsmChatColors.whiteColor),
-                                  indexHintChildAlignment: Alignment.center,
-                                  selectTextStyle: IsmChatStyles.w400White12,
-                                  selectItemDecoration: BoxDecoration(
-                                    color: IsmChatConfig.chatTheme.primaryColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  needRebuild: true,
-                                  indexHintHeight:
-                                      IsmChatDimens.percentHeight(.2),
-                                ),
-                                itemBuilder: (_, int index) {
-                                  var user = controller.forwardedList[index];
-                                  var susTag = user.getSuspensionTag();
-                                  if (user.userDetails.userId ==
-                                      IsmChatConfig.communicationConfig
-                                          .userConfig.userId) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Offstage(
-                                        offstage: user.isShowSuspension !=
-                                                true ||
-                                            index == 0,
-                                        child: IsmChatUtility.buildSusWidget(
-                                          susTag,
-                                          showTrailingDivider: index != 0,
+                            return true;
+                          },
+                          child: controller.isLoadResponse
+                              ? emptyState
+                              : AzListView(
+                                  data: controller.forwardedList,
+                                  itemCount: controller.forwardedList.length,
+                                  indexHintBuilder: picker.indexHint,
+                                  indexBarMargin: IsmChatDimens.edgeInsets10,
+                                  indexBarData: SuspensionUtil.getTagIndexList(
+                                      controller.forwardedList),
+                                  indexBarHeight:
+                                      IsmChatDimens.percentHeight(5),
+                                  indexBarWidth: IsmChatDimens.forty,
+                                  indexBarItemHeight: IsmChatDimens.twenty,
+                                  indexBarOptions: picker.indexBarOptions,
+                                  itemBuilder: (_, int index) {
+                                    var user = controller.forwardedList[index];
+                                    var susTag = user.getSuspensionTag();
+                                    if (user.userDetails.userId ==
+                                        IsmChatConfig.communicationConfig
+                                            .userConfig.userId) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Offstage(
+                                          offstage:
+                                              user.isShowSuspension != true ||
+                                                  index == 0,
+                                          child: IsmChatPickerIndexHeader(
+                                            tag: susTag,
+                                          ),
                                         ),
-                                      ),
-                                      ListTile(
-                                          onTap: !user.isUserSelected &&
-                                                  controller
-                                                          .forwardedList
-                                                          .selectedUsers
-                                                          .length >
-                                                      4
-                                              ? () {
-                                                  IsmChatContextWidget
-                                                      .showDialogContext(
-                                                    content: const AlertDialog(
-                                                      title: Text(
-                                                          'Alert message...'),
-                                                      content: Text(
-                                                          'You can only share with up to 5 chats'),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed:
-                                                              IsmChatRoute
-                                                                  .goBack,
-                                                          child: Text(
-                                                            'Okay',
-                                                            style: TextStyle(
-                                                                fontSize: 15),
-                                                          ),
-                                                        )
-                                                      ],
-                                                    ),
-                                                  );
-                                                }
-                                              : () async {
-                                                  controller
-                                                    ..onForwardUserTap(index)
-                                                    ..isSelectedUser(
-                                                        user.userDetails);
-                                                },
-                                          dense: true,
-                                          mouseCursor: SystemMouseCursors.click,
-                                          tileColor: user.isUserSelected
-                                              ? IsmChatConfig
-                                                  .chatTheme.primaryColor!
-                                                  .applyIsmOpacity(.2)
-                                              : null,
-                                          leading: IsmChatImage.profile(
+                                        IsmChatPickerRow(
+                                          avatar: IsmChatImage.profile(
                                             user.userDetails
                                                 .userProfileImageUrl,
                                             name: user.userDetails.userName,
+                                            dimensions: 44,
                                           ),
-                                          title: Text(
-                                            user.userDetails.userName,
-                                            style: IsmChatStyles.w600Black14,
+                                          title:
+                                              Text(user.userDetails.userName),
+                                          subtitle:
+                                              user.userDetails.userIdentifier,
+                                          selected: user.isUserSelected,
+                                          onTap: () => _onUserTap(
+                                            context,
+                                            controller,
+                                            index,
                                           ),
-                                          subtitle: Text(
-                                            user.userDetails.userIdentifier,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: IsmChatStyles.w400Black12,
-                                          ),
-                                          autofocus: true,
                                         ),
-                                    ],
-                                  );
-                                },
-                              ),
-                      ),
-              ),
-              if (controller.selectedUserList.isNotEmpty)
-                      Container(
-                        decoration: const BoxDecoration(
-                          color: Colors.white,
-                        ),
-                        height: IsmChatDimens.sixty,
-                        padding: IsmChatDimens.edgeInsets10_0,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                padding: IsmChatDimens.edgeInsets10,
-                                child: Text(
-                                  controller.selectedUserList
-                                      .map((e) => e.userName)
-                                      .join(', '),
-                                  maxLines: 1,
-                                  style: IsmChatStyles.w600Black12,
+                                      ],
+                                    );
+                                  },
                                 ),
-                              ),
-                            ),
-                            IsmChatDimens.boxWidth8,
-                            FloatingActionButton(
-                              onPressed: () async {
-                                if (IsmChatProperties
-                                        .chatPageProperties.onForwardTap !=
-                                    null) {
-                                  IsmChatProperties
-                                      .chatPageProperties.onForwardTap!
-                                      .call(context,
-                                          controller.currentConversation!);
-                                }
-
-                                // messageAllowedConfig is optional. Prefer `?.`
-                                // + `?? true` (same contract as the
-                                // MessageAllowedConfig? extension): no filter
-                                // configured → allow. Never `?? false` — that
-                                // would block every forward in hosts that do
-                                // not set a safety filter.
-                                final allowed = await IsmChatProperties
-                                        .chatPageProperties
-                                        .messageAllowedConfig
-                                        ?.shouldAllowOutboundSend(
-                                      context: IsmChatConfig.kNavigatorKey
-                                              .currentContext ??
-                                          IsmChatConfig.context,
-                                      conversation: conversation,
-                                      customType:
-                                          IsmChatCustomMessageType.forward,
-                                      messageText: message.body,
-                                    ) ??
-                                    true;
-                                if (allowed) {
-                                  await controller.sendForwardMessage(
-                                    customType: message.customType?.name ?? '',
-                                    userIds: controller.selectedUserList
-                                        .map((e) => e.userId)
-                                        .toList(),
-                                    body: message.body,
-                                    metaData: message.metaData,
-                                    attachments: message.attachments
-                                        ?.map((e) => e.toMap())
-                                        .toList(),
-                                    isLoading: true,
-                                  );
-                                }
-                              },
-                              elevation: 0,
-                              shape: const CircleBorder(),
-                              backgroundColor:
-                                  IsmChatConfig.chatTheme.primaryColor,
-                              child: const Icon(
-                                Icons.send_rounded,
-                                color: IsmChatColors.whiteColor,
-                              ),
-                            ),
-                          ],
                         ),
-                      ),
-            ],
-          ),
-        ),
+                ),
+                if (controller.selectedUserList.isNotEmpty)
+                  IsmChatPickerSelectionBar(
+                    chips: [
+                      for (final selected in controller.selectedUserList)
+                        IsmChatPickerChip(
+                          avatar: IsmChatImage.profile(
+                            selected.userProfileImageUrl,
+                            name: selected.userName,
+                            dimensions: 48,
+                          ),
+                          label: selected.userName,
+                          onRemove: () {
+                            final index = controller.forwardedList.indexWhere(
+                              (e) => e.userDetails.userId == selected.userId,
+                            );
+                            if (index != -1) {
+                              _onUserTap(context, controller, index);
+                            }
+                          },
+                        ),
+                    ],
+                    action: IsmChatPickerConfirmButton(
+                      icon: Icons.send_rounded,
+                      onPressed: () => _send(context, controller),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       );
 
   static void _onForwardSearchChanged(
