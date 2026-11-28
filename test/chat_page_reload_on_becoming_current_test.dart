@@ -74,10 +74,10 @@ void main() {
     });
   });
 
-  group('IsmChatPageView.shouldAttachMessagesScrollController', () {
-    test('stays attached when a popup covers the chat', () {
+  group('IsmChatPageView.isShownAsTopPage', () {
+    test('is shown when a popup covers the chat', () {
       expect(
-        IsmChatPageView.shouldAttachMessagesScrollController(
+        IsmChatPageView.isShownAsTopPage(
           isCurrentRoute: false,
           secondaryAnimationStatus: AnimationStatus.dismissed,
         ),
@@ -85,9 +85,9 @@ void main() {
       );
     });
 
-    test('detaches when a full page is stacked on the chat', () {
+    test('is hidden when a full page is stacked on the chat', () {
       expect(
-        IsmChatPageView.shouldAttachMessagesScrollController(
+        IsmChatPageView.isShownAsTopPage(
           isCurrentRoute: false,
           secondaryAnimationStatus: AnimationStatus.completed,
         ),
@@ -95,11 +95,44 @@ void main() {
       );
     });
 
-    test('attaches when this chat is the current route', () {
+    test('is shown when this chat is the current route', () {
       expect(
-        IsmChatPageView.shouldAttachMessagesScrollController(
+        IsmChatPageView.isShownAsTopPage(
           isCurrentRoute: true,
           secondaryAnimationStatus: AnimationStatus.dismissed,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  group('IsmChatPageView.shouldAttachMessagesScrollController', () {
+    test('stays attached under a non-chat page (media, message info)', () {
+      // Re-attaching later would reset the reverse list to the latest message.
+      expect(
+        IsmChatPageView.shouldAttachMessagesScrollController(
+          isShownAsTopPage: false,
+          hasChatPageAbove: false,
+        ),
+        isTrue,
+      );
+    });
+
+    test('hands the controller to a chat page stacked above', () {
+      expect(
+        IsmChatPageView.shouldAttachMessagesScrollController(
+          isShownAsTopPage: false,
+          hasChatPageAbove: true,
+        ),
+        isFalse,
+      );
+    });
+
+    test('attaches when shown, even while the page above is popping', () {
+      expect(
+        IsmChatPageView.shouldAttachMessagesScrollController(
+          isShownAsTopPage: true,
+          hasChatPageAbove: true,
         ),
         isTrue,
       );
