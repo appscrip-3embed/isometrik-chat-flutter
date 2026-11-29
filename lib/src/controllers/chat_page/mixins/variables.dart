@@ -119,9 +119,20 @@ mixin IsmChatPageVariablesMixin on GetxController {
   IsmChatEmojiBoardTab get emojiBoardTab => _emojiBoardTab.value;
   set emojiBoardTab(IsmChatEmojiBoardTab value) => _emojiBoardTab.value = value;
 
+  /// Web attachment overlay (paperclip menu on wide layouts). Mobile uses
+  /// [showAttachmentBoard].
   final RxBool _showAttachment = false.obs;
   bool get showAttachment => _showAttachment.value;
   set showAttachment(bool value) => _showAttachment.value = value;
+
+  /// Inline keyboard-height attachment panel below the mobile composer
+  /// ([IsmChatAttachmentBoard]). Mutually exclusive with [showEmojiBoard].
+  final RxBool _showAttachmentBoard = false.obs;
+  bool get showAttachmentBoard => _showAttachmentBoard.value;
+  set showAttachmentBoard(bool value) => _showAttachmentBoard.value = value;
+
+  /// True while the emoji or attachment panel occupies the keyboard area.
+  bool get isComposerPanelOpen => showEmojiBoard || showAttachmentBoard;
 
   final RxBool _isMessagesLoading = true.obs;
   bool get isMessagesLoading => _isMessagesLoading.value;
@@ -333,36 +344,40 @@ mixin IsmChatPageVariablesMixin on GetxController {
   set selectedMessage(List<IsmChatMessageModel> value) =>
       _selectedMessage.value = value;
 
-  List<IsmChatBottomSheetAttachmentModel> attachments = [
-    const IsmChatBottomSheetAttachmentModel(
-      label: 'Camera',
-      backgroundColor: Colors.blueAccent,
+  /// Attachment tiles in display order (WhatsApp order). Visible tiles are
+  /// filtered by [IsmChatPageProperties.attachments]. `late` so labels resolve
+  /// through l10n after SDK init. Icon colors come from
+  /// [IsmChatAttachmentCardTheme.iconColors]; [backgroundColor] is the fallback.
+  late List<IsmChatBottomSheetAttachmentModel> attachments = [
+    IsmChatBottomSheetAttachmentModel(
+      label: IsmChatStrings.photos,
+      backgroundColor: IsmChatColors.attachmentPhotos,
+      icon: Icons.photo_library_rounded,
+      attachmentType: IsmChatAttachmentType.gallery,
+    ),
+    IsmChatBottomSheetAttachmentModel(
+      label: IsmChatStrings.camera,
+      backgroundColor: IsmChatColors.attachmentCamera,
       icon: Icons.camera_alt_rounded,
       attachmentType: IsmChatAttachmentType.camera,
     ),
-    const IsmChatBottomSheetAttachmentModel(
-      label: 'Gallery',
-      backgroundColor: Colors.purpleAccent,
-      icon: Icons.photo_rounded,
-      attachmentType: IsmChatAttachmentType.gallery,
-    ),
-    const IsmChatBottomSheetAttachmentModel(
-      label: 'Documents',
-      backgroundColor: Colors.pinkAccent,
-      icon: Icons.description_rounded,
-      attachmentType: IsmChatAttachmentType.document,
-    ),
-    const IsmChatBottomSheetAttachmentModel(
-      label: 'Location',
-      backgroundColor: Colors.greenAccent,
+    IsmChatBottomSheetAttachmentModel(
+      label: IsmChatStrings.location,
+      backgroundColor: IsmChatColors.attachmentLocation,
       icon: Icons.location_on_rounded,
       attachmentType: IsmChatAttachmentType.location,
     ),
-    const IsmChatBottomSheetAttachmentModel(
-      label: 'Contact',
-      backgroundColor: Colors.orangeAccent,
-      icon: Icons.person_outlined,
+    IsmChatBottomSheetAttachmentModel(
+      label: IsmChatStrings.contactLabel,
+      backgroundColor: IsmChatColors.attachmentContact,
+      icon: Icons.account_circle_rounded,
       attachmentType: IsmChatAttachmentType.contact,
+    ),
+    IsmChatBottomSheetAttachmentModel(
+      label: IsmChatStrings.document,
+      backgroundColor: IsmChatColors.attachmentDocument,
+      icon: Icons.insert_drive_file_rounded,
+      attachmentType: IsmChatAttachmentType.document,
     ),
   ];
 

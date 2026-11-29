@@ -30,9 +30,11 @@ class IsmChatConstants {
   static const Duration bottomSheetDuration = Duration(milliseconds: 200);
   static const int keepAlivePeriod = 60;
 
+  @Deprecated('No longer used: the attachment grid sizes itself.')
   static const int attachmentHight = 130;
 
-  static const int attachmentShowLine = 3;
+  /// Default tiles per row in the attachment panel (AttachmentConfig).
+  static const int attachmentShowLine = 4;
 
   /// Max images/videos/documents per picker session (gallery + file picker).
   static const int maxOutboundPickerAttachments = 5;

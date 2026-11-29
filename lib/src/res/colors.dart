@@ -41,6 +41,21 @@ class IsmChatColors {
   static Color pink100 = pink.applyIsmOpacity(.1);
   static Color pink300 = pink.applyIsmOpacity(.3);
   static Color pink400 = pink.applyIsmOpacity(.4);
+
+  // Attachment panel defaults ([IsmChatAttachmentCardTheme.light] / dark).
+  static const Color attachmentPanelLight = Color(0xFFE4E6EB);
+  static const Color attachmentPanelDark = Color(0xFF1C1F22);
+  static const Color attachmentTileLight = Color(0xFFFFFFFF);
+  static const Color attachmentTileDark = Color(0xFF2B3035);
+  static const Color attachmentBorderLight = Color(0xFFD1D4DA);
+  static const Color attachmentBorderDark = Color(0xFF2E3237);
+  static const Color attachmentPhotos = Color(0xFF3B82F6);
+  static const Color attachmentCamera = Color(0xFF3F464D);
+  static const Color attachmentCameraDark = Color(0xFFD1D5DB);
+  static const Color attachmentLocation = Color(0xFF5DCB9A);
+  static const Color attachmentContact = Color(0xFF6B7280);
+  static const Color attachmentContactDark = Color(0xFF9CA3AF);
+  static const Color attachmentDocument = Color(0xFF4A9BE0);
 }
 
 extension ColorExt on Color {

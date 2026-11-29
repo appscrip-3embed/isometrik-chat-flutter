@@ -202,6 +202,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
                 messageId: message.messageId ?? '',
                 conversationId: conversationId,
                 body: message.body,
+                mentionedUsers: message.mentionedUsers ?? const [],
                 customType: message.customType,
                 action: message.action ?? '',
                 meetingId: message.meetingId,

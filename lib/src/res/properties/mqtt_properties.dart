@@ -3,6 +3,7 @@ class IsmMqttProperties {
     this.autoReconnect = true,
     this.enableLogging = true,
     this.shouldSetupMqtt = true,
+    this.awaitSetup = true,
     this.topics,
     this.topicChannels,
   });
@@ -10,6 +11,15 @@ class IsmMqttProperties {
   final bool autoReconnect;
   final bool enableLogging;
   final bool shouldSetupMqtt;
+
+  /// When `true` (default), `IsmChat.i.initialize` waits for the MQTT broker
+  /// connect and its initial REST sync before returning.
+  ///
+  /// When `false`, `initialize` returns as soon as the config and local
+  /// database are ready, so the host can mount the chat UI and render cached
+  /// conversations immediately. MQTT setup then runs in the background; its
+  /// state is reported through `mqttConnectionStatus`.
+  final bool awaitSetup;
   final List<String>? topics;
   final List<String>? topicChannels;
 }

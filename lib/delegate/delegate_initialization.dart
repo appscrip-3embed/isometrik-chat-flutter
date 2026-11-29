@@ -108,10 +108,23 @@ mixin IsmChatDelegateInitializationMixin {
       initTimer?.checkpoint('mqtt controller registered');
     }
     IsmChatConfig.shouldSetupMqtt = mqttProperties.shouldSetupMqtt;
-    await Get.find<IsmChatMqttController>().setup(
+    // setup() assigns the MQTT/user/project config synchronously before its
+    // first await, so deferring it is safe for callers that use the controller
+    // right after initialize() returns.
+    final setup = Get.find<IsmChatMqttController>().setup(
       config: config,
       mqttProperties: mqttProperties,
     );
-    initTimer?.checkpoint('mqtt setup complete');
+    if (mqttProperties.awaitSetup) {
+      await setup;
+      initTimer?.checkpoint('mqtt setup complete');
+      return;
+    }
+    initTimer?.checkpoint('mqtt setup deferred');
+    unawaited(
+      setup.catchError((Object e, StackTrace st) {
+        IsmChatLog.error('Deferred MQTT setup failed: $e', st);
+      }),
+    );
   }
 }

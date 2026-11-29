@@ -28,16 +28,11 @@ class IsmChatReplyMessage extends StatelessWidget {
           children: [
             _ReplyMessage(message),
             IsmChatDimens.boxHeight5,
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: (IsmChatResponsive.isWeb(context))
-                    ? context.height * .04
-                    : context.height * .05,
-              ),
-              child: IsmChatMessageWrapperWithMetaData(
-                message,
-                fillReplyBubbleWidth: true,
-              ),
+            // No minHeight: a one-line reply stays one line tall (the time
+            // sits on its last line or in the bubble's strip).
+            IsmChatMessageWrapperWithMetaData(
+              message,
+              fillReplyBubbleWidth: true,
             ),
             // Width floor so [MessageBubble]'s inner time/status row is not clipped.
             SizedBox(

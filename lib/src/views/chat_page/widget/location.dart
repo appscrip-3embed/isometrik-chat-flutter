@@ -61,328 +61,328 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
     super.initState();
   }
 
+  Future<void> _sendCurrentLocation(IsmChatPageController controller) async {
+    final pin = latLng;
+    if (pin == null) return;
+    await ismChatSendPinnedLocation(
+      controller: controller,
+      latitude: pin.latitude,
+      longitude: pin.longitude,
+    );
+  }
+
+  Future<void> _sendPlace(IsmChatPageController controller, int index) async {
+    IsmChatRoute.goBack<void>();
+    final allowed = await IsmChatProperties
+        .chatPageProperties.messageAllowedConfig
+        .shouldAllowOutboundSend(
+      context:
+          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+      conversation: controller.conversation,
+      customType: IsmChatCustomMessageType.location,
+      messageText: controller.chatInputController.text.trim(),
+    );
+    if (allowed) {
+      controller.sendLocation(
+          conversationId: controller.conversation?.conversationId ?? '',
+          userId: controller.conversation?.opponentDetails?.userId ?? '',
+          latitude:
+              controller.predictionList[index].geometry?.location?.lat ?? 0,
+          longitude:
+              controller.predictionList[index].geometry?.location?.lng ?? 0,
+          placeId: controller.predictionList[index].placeId ?? '',
+          locationName: controller.predictionList[index].name ?? '',
+          locationSubName: controller.predictionList[index].vicinity ?? '');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => GetX<IsmChatPageController>(
         tag: IsmChat.i.chatPageTag,
-        builder: (controller) => Scaffold(
-          backgroundColor: IsmChatColors.whiteColor,
-          appBar: AppBar(
-            backgroundColor: IsmChatConfig.chatTheme.primaryColor,
-            titleSpacing: 0,
-            actions: <Widget>[
-              IconButton(
-                icon: controller.isSearchSelect
-                    ? const Icon(
-                        Icons.close,
-                        color: IsmChatColors.whiteColor,
-                      )
-                    : const Icon(
-                        Icons.search,
-                        color: IsmChatColors.whiteColor,
-                      ),
-                onPressed: () async {
-                  controller.isSearchSelect = !controller.isSearchSelect;
-                  controller.textEditingController.clear();
+        builder: (controller) {
+          final groupTheme = IsmChatThemeResolver.groupInfoFromConfig(context);
+          final tokens = IsmChatDesignTokens.of(context);
+          final headerTheme = IsmChatConfig.chatTheme.chatPageHeaderTheme;
+          final barColor = headerTheme?.backgroundColor ??
+              IsmChatConfig.chatTheme.primaryColor ??
+              tokens.accent;
+          final onBar = headerTheme?.iconColor ??
+              IsmChatDesignTokens.foregroundFor(barColor);
+          return Scaffold(
+            backgroundColor: groupTheme.scaffoldBackgroundColor,
+            appBar: AppBar(
+              backgroundColor: barColor,
+              surfaceTintColor: Colors.transparent,
+              systemOverlayStyle: headerTheme?.systemUiOverlayStyle,
+              titleSpacing: 0,
+              actions: <Widget>[
+                IconButton(
+                  icon: Icon(
+                    controller.isSearchSelect
+                        ? Icons.close_rounded
+                        : Icons.search_rounded,
+                    color: onBar,
+                  ),
+                  onPressed: () async {
+                    controller.isSearchSelect = !controller.isSearchSelect;
+                    controller.textEditingController.clear();
 
-                  if (!controller.isSearchSelect) {
+                    if (!controller.isSearchSelect) {
+                      await controller.getLocation(
+                          latitude: latLng!.latitude.toString(),
+                          longitude: latLng!.longitude.toString());
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: Icon(Icons.refresh_rounded, color: onBar),
+                  onPressed: () async {
+                    if (controller.textEditingController.text.isNotEmpty) {
+                      controller.isSearchSelect = !controller.isSearchSelect;
+                      controller.textEditingController.clear();
+                    }
+
                     await controller.getLocation(
                         latitude: latLng!.latitude.toString(),
                         longitude: latLng!.longitude.toString());
-                  }
-                },
-              ),
-              IconButton(
-                icon: const Icon(
-                  Icons.refresh,
-                  color: IsmChatColors.whiteColor,
+                  },
                 ),
-                onPressed: () async {
-                  if (controller.textEditingController.text.isNotEmpty) {
-                    controller.isSearchSelect = !controller.isSearchSelect;
-                    controller.textEditingController.clear();
-                  }
-
-                  await controller.getLocation(
-                      latitude: latLng!.latitude.toString(),
-                      longitude: latLng!.longitude.toString());
-                },
-              ),
-            ],
-            centerTitle: false,
-            title: Row(
-              children: [
-                IsmChatDimens.boxWidth16,
-                controller.isSearchSelect
-                    ? Flexible(
-                        child: IsmChatInputField(
-                        fillColor: IsmChatConfig.chatTheme.primaryColor,
-                        onFieldSubmitted: (input) async {
-                          await controller.getLocation(
-                              searchKeyword: input,
-                              latitude: latLng!.latitude.toString(),
-                              longitude: latLng!.longitude.toString());
-                        },
-                        onChanged: (value) {
-                          controller.ismChatDebounce.run(
-                            () async {
-                              await controller.getLocation(
-                                  searchKeyword: value.isNotEmpty ? value : '',
-                                  latitude: latLng!.latitude.toString(),
-                                  longitude: latLng!.longitude.toString());
-                            },
-                          );
-                        },
-                        controller: controller.textEditingController,
-                        textInputAction: TextInputAction.search,
-                        autofocus: true,
-                        cursorColor: IsmChatColors.whiteColor,
-                        style: IsmChatStyles.w500White16,
-                        hint: 'Search',
-                        hintStyle: IsmChatStyles.w600White16,
-                      ))
-                    : Text(
-                        'Send location',
-                        style: controller.isSearchSelect
-                            ? IsmChatStyles.w600Black16
-                            : IsmChatStyles.w600White16,
-                      ),
               ],
-            ),
-            leading: IconButton(
-              onPressed: () {
-                controller.isSearchSelect
-                    ? controller.isSearchSelect = false
-                    : IsmChatRoute.goBack<void>();
-              },
-              icon: Icon(
-                Icons.adaptive.arrow_back,
-                color: IsmChatColors.whiteColor,
-              ),
-            ),
-            automaticallyImplyLeading: false,
-            elevation: 1,
-          ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(children: [
-                SizedBox(
-                    height: IsmChatDimens.percentHeight(.35),
-                    width: IsmChatDimens.percentWidth(1),
-                    child: GoogleMap(
-                      initialCameraPosition: _kGooglePlex,
-                      markers: Set<Marker>.of(_markers),
-                      onMapCreated: mapController.complete,
-                      myLocationButtonEnabled: false,
-                      onCameraMove: (position) {
-                        controller.ismChatDebounce.run(() async {
-                          latLng = LatLng(position.target.latitude,
-                              position.target.longitude);
-                          setState(() {});
-                        });
+              centerTitle: false,
+              title: controller.isSearchSelect
+                  ? IsmChatInputField(
+                      fillColor: onBar.withValues(alpha: .16),
+                      onFieldSubmitted: (input) async {
+                        await controller.getLocation(
+                            searchKeyword: input,
+                            latitude: latLng!.latitude.toString(),
+                            longitude: latLng!.longitude.toString());
                       },
-                    )),
-                Positioned(
-                  right: IsmChatDimens.twenty,
-                  top: IsmChatDimens.twenty,
-                  child: Align(
-                      alignment: Alignment.topRight,
+                      onChanged: (value) {
+                        controller.ismChatDebounce.run(
+                          () async {
+                            await controller.getLocation(
+                                searchKeyword: value.isNotEmpty ? value : '',
+                                latitude: latLng!.latitude.toString(),
+                                longitude: latLng!.longitude.toString());
+                          },
+                        );
+                      },
+                      controller: controller.textEditingController,
+                      textInputAction: TextInputAction.search,
+                      autofocus: true,
+                      cursorColor: onBar,
+                      style: tokens.body.copyWith(color: onBar),
+                      hint: IsmChatStrings.search,
+                      hintStyle: tokens.body
+                          .copyWith(color: onBar.withValues(alpha: .7)),
+                      borderRadius: 12,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                    )
+                  : Text(
+                      IsmChatStrings.sendLocation,
+                      style:
+                          headerTheme?.titleStyle ?? IsmChatStyles.w600White18,
+                    ),
+              leading: IconButton(
+                onPressed: () {
+                  controller.isSearchSelect
+                      ? controller.isSearchSelect = false
+                      : IsmChatRoute.goBack<void>();
+                },
+                icon: Icon(Icons.adaptive.arrow_back, color: onBar),
+              ),
+              automaticallyImplyLeading: false,
+              elevation: 0,
+            ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Stack(children: [
+                  SizedBox(
+                      height: IsmChatDimens.percentHeight(.35),
+                      width: IsmChatDimens.percentWidth(1),
+                      child: GoogleMap(
+                        initialCameraPosition: _kGooglePlex,
+                        markers: Set<Marker>.of(_markers),
+                        onMapCreated: mapController.complete,
+                        myLocationButtonEnabled: false,
+                        onCameraMove: (position) {
+                          controller.ismChatDebounce.run(() async {
+                            latLng = LatLng(position.target.latitude,
+                                position.target.longitude);
+                            setState(() {});
+                          });
+                        },
+                      )),
+                  Positioned(
+                    right: IsmChatDesignTokens.gutter,
+                    bottom: IsmChatDesignTokens.gutter,
+                    child: Material(
+                      color: tokens.surface,
+                      shape: const CircleBorder(),
+                      elevation: 3,
+                      shadowColor: Colors.black26,
                       child: InkWell(
+                        customBorder: const CircleBorder(),
                         onTap: () async {
                           await loadData();
                         },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            color: Colors.white.applyIsmOpacity(0.8),
-                          ),
-                          height: IsmChatDimens.thirtyFive,
-                          width: IsmChatDimens.thirtyFive,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
                           child: Icon(
-                            Icons.my_location,
-                            color: Colors.grey,
-                            size: IsmChatDimens.twenty,
+                            Icons.my_location_rounded,
+                            color: tokens.accent,
+                            size: 22,
                           ),
-                        ),
-                      )),
-                ),
-              ]),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      IsmChatDimens.boxHeight16,
-                      Padding(
-                        padding: EdgeInsets.only(left: IsmChatDimens.ten),
-                        child: Text(
-                          'Nearby Places',
-                          style: IsmChatStyles.w400Grey10,
                         ),
                       ),
-                      IsmChatDimens.boxHeight16,
-                      if (controller.predictionList.isNotEmpty)
-                        Padding(
-                          padding: IsmChatDimens.edgeInsets10_0,
-                          child: Row(
+                    ),
+                  ),
+                ]),
+                Flexible(
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(
+                      IsmChatDesignTokens.gutter,
+                      16,
+                      IsmChatDesignTokens.gutter,
+                      24,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (controller.predictionList.isNotEmpty)
+                          IsmChatSectionCard(
+                            color: groupTheme.surfaceBackgroundColor,
                             children: [
-                              const Icon(
-                                Icons.my_location,
-                                color: Colors.teal,
-                              ),
-                              IsmChatDimens.boxWidth8,
-                              IsmChatTapHandler(
-                                onTap: () async {
-                                  IsmChatUtility.showLoader();
-                                  final addresses = await GeocodingPlatform
-                                      .instance
-                                      ?.placemarkFromCoordinates(
-                                    latLng?.latitude ?? 0,
-                                    latLng?.longitude ?? 0,
-                                  );
-                                  if (addresses == null) return;
-                                  if (addresses.isEmpty) return;
-                                  controller.sendLocation(
-                                    conversationId: controller
-                                            .conversation?.conversationId ??
-                                        '',
-                                    userId: controller.conversation
-                                            ?.opponentDetails?.userId ??
-                                        '',
-                                    latitude: latLng!.latitude,
-                                    longitude: latLng!.longitude,
-                                    placeId: '',
-                                    locationName: '${addresses.first.name}',
-                                    locationSubName:
-                                        '${addresses.first.subLocality} ${addresses.first.subAdministrativeArea}',
-                                  );
-
-                                  IsmChatUtility.closeLoader();
-                                  IsmChatRoute.goBack<void>();
-                                  await IsmChatProperties.chatPageProperties
-                                      .messageAllowedConfig
-                                      .shouldAllowOutboundSend(
-                                    context: IsmChatConfig
-                                            .kNavigatorKey.currentContext ??
-                                        IsmChatConfig.context,
-                                    conversation: controller.conversation,
-                                    customType:
-                                        IsmChatCustomMessageType.location,
-                                    messageText: controller
-                                        .chatInputController.text
-                                        .trim(),
-                                  );
-                                },
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Send your current location',
-                                    ),
-                                    Text(
-                                      'Accurate to 12 meters',
-                                      style: IsmChatStyles.w400Grey10,
-                                    )
-                                  ],
-                                ),
+                              IsmChatSettingsTile(
+                                icon: Icons.my_location_rounded,
+                                title: IsmChatStrings.sendCurrentLocation,
+                                subtitle: 'Accurate to 12 meters',
+                                titleStyle: groupTheme.listTileTitleTextStyle,
+                                subtitleStyle:
+                                    groupTheme.listTileSubtitleTextStyle,
+                                minHeight: IsmChatDesignTokens.avatarRowHeight,
+                                onTap: () => _sendCurrentLocation(controller),
                               ),
                             ],
                           ),
+                        IsmChatSectionHeader(
+                          title: IsmChatStrings.nearbyPlaces,
+                          style: groupTheme.captionTextStyle,
                         ),
-                      if (controller.predictionList.isEmpty) ...[
-                        const SizedBox(
-                          height: 100,
-                        ),
-                        if (controller.isLocaionSearch || _markers.isEmpty) ...[
-                          const IsmChatLoadingDialog(),
-                        ] else ...[
-                          Center(
-                            child: Text(
-                              IsmChatStrings.noDataFound,
-                              style: IsmChatStyles.w500Black14,
+                        if (controller.predictionList.isEmpty) ...[
+                          const SizedBox(height: 60),
+                          if (controller.isLocaionSearch ||
+                              _markers.isEmpty) ...[
+                            const IsmChatLoadingDialog(),
+                          ] else ...[
+                            IsmChatEmptyState(
+                              icon: Icons.location_off_outlined,
+                              title: IsmChatStrings.noDataFound,
+                              titleStyle: groupTheme.listTileTitleTextStyle,
                             ),
-                          )
-                        ]
-                      ] else ...[
-                        ListView.builder(
-                            shrinkWrap: true,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            physics: const ScrollPhysics(),
-                            itemCount: controller.predictionList.length,
-                            itemBuilder: (context, index) {
-                              var prediction = controller.predictionList[index];
-
-                              return IsmChatTapHandler(
-                                onTap: () async {
-                                  IsmChatRoute.goBack<void>();
-                                  final allowed = await IsmChatProperties
-                                      .chatPageProperties.messageAllowedConfig
-                                      .shouldAllowOutboundSend(
-                                    context: IsmChatConfig
-                                            .kNavigatorKey.currentContext ??
-                                        IsmChatConfig.context,
-                                    conversation: controller.conversation,
-                                    customType:
-                                        IsmChatCustomMessageType.location,
-                                    messageText: controller
-                                        .chatInputController.text
-                                        .trim(),
-                                  );
-                                  if (allowed) {
-                                    controller.sendLocation(
-                                        conversationId: controller
-                                                .conversation?.conversationId ??
-                                            '',
-                                        userId: controller.conversation
-                                                ?.opponentDetails?.userId ??
-                                            '',
-                                        latitude: controller
-                                                .predictionList[index]
-                                                .geometry
-                                                ?.location
-                                                ?.lat ??
-                                            0,
-                                        longitude: controller
-                                                .predictionList[index]
-                                                .geometry
-                                                ?.location
-                                                ?.lng ??
-                                            0,
-                                        placeId:
-                                            controller.predictionList[index].placeId ?? '',
-                                        locationName: controller.predictionList[index].name ?? '',
-                                        locationSubName: controller.predictionList[index].vicinity ?? '');
-                                  }
-                                },
-                                child: ListTile(
-                                  minLeadingWidth: 0,
-                                  leading: const Icon(
-                                    Icons.house_siding,
-                                  ),
-                                  title: SizedBox(
-                                    width: IsmChatDimens.percentWidth(1) - 100,
-                                    child: Text(
-                                      prediction.name ?? '',
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    prediction.vicinity ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                          ]
+                        ] else
+                          IsmChatSectionCard(
+                            color: groupTheme.surfaceBackgroundColor,
+                            dividerColor: groupTheme.dividerColor,
+                            dividerIndent:
+                                IsmChatSettingsTile.iconDividerIndent,
+                            children: [
+                              for (var index = 0;
+                                  index < controller.predictionList.length;
+                                  index++)
+                                IsmChatSettingsTile(
+                                  icon: Icons.place_outlined,
+                                  iconColor: tokens.textSecondary,
+                                  iconBackgroundColor: tokens.surfaceMuted,
+                                  title:
+                                      controller.predictionList[index].name ??
+                                          '',
+                                  titleMaxLines: 2,
+                                  subtitle:
+                                      controller.predictionList[index].vicinity,
+                                  titleStyle: groupTheme.listTileTitleTextStyle,
+                                  subtitleStyle:
+                                      groupTheme.listTileSubtitleTextStyle,
+                                  onTap: () => _sendPlace(controller, index),
                                 ),
-                              );
-                            })
-                      ]
-                    ],
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ).withUnfocusGestureDetctor(context),
+              ],
+            ),
+          ).withUnfocusGestureDetctor(context);
+        },
       );
+}
+
+/// Reverse geocoder for [ismChatSendPinnedLocation]; tests inject a fake.
+typedef IsmChatReverseGeocoder = Future<List<Placemark>> Function(
+  double latitude,
+  double longitude,
+);
+
+/// "Send your current location" flow of [IsmChatLocationWidget].
+///
+/// Same order as picking a nearby place: resolve the address, close the
+/// picker, then run the host's [MessageAllowedConfig] check and send only
+/// when it allows. The loader always closes; when no address resolves the
+/// user stays on the picker and sees a toast. Returns whether a message was
+/// sent.
+@visibleForTesting
+Future<bool> ismChatSendPinnedLocation({
+  required IsmChatPageController controller,
+  required double latitude,
+  required double longitude,
+  IsmChatReverseGeocoder? reverseGeocode,
+}) async {
+  IsmChatUtility.showLoader();
+  List<Placemark>? addresses;
+  try {
+    addresses = await (reverseGeocode?.call(latitude, longitude) ??
+        GeocodingPlatform.instance
+            ?.placemarkFromCoordinates(latitude, longitude));
+  } catch (error, stackTrace) {
+    IsmChatLog.error(error, stackTrace);
+  } finally {
+    IsmChatUtility.closeLoader();
+  }
+  if (addresses == null || addresses.isEmpty) {
+    IsmChatUtility.showToast(IsmChatStrings.errorGeneric);
+    return false;
+  }
+  final place = addresses.first;
+
+  IsmChatRoute.goBack<void>();
+  final allowed = await IsmChatProperties
+      .chatPageProperties.messageAllowedConfig
+      .shouldAllowOutboundSend(
+    context:
+        IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+    conversation: controller.conversation,
+    customType: IsmChatCustomMessageType.location,
+    messageText: controller.chatInputController.text.trim(),
+  );
+  if (!allowed) return false;
+
+  controller.sendLocation(
+    conversationId: controller.conversation?.conversationId ?? '',
+    userId: controller.conversation?.opponentDetails?.userId ?? '',
+    latitude: latitude,
+    longitude: longitude,
+    placeId: '',
+    locationName: '${place.name}',
+    locationSubName: '${place.subLocality} ${place.subAdministrativeArea}',
+  );
+  return true;
 }

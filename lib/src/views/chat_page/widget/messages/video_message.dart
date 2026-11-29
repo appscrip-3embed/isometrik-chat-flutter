@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatVideoMessage extends StatefulWidget {
   const IsmChatVideoMessage(this.message, {super.key});
@@ -78,6 +79,8 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
     final thumbnailUrl = message.attachments?.first.thumbnailUrl ?? '';
     final isNetworkThumbnail = thumbnailUrl.isValidUrl;
     final frame = _frameSize(context);
+    // Inside [MessageBubble]: time pill on an uncaptioned video.
+    final timeChip = ismChatOnMediaTimeChip(context);
     return Material(
       color: Colors.transparent,
       child: BlurFilter(
@@ -100,7 +103,8 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
               }
             },
             child: Container(
-              margin: IsmChatDimens.edgeInsetsBottom4,
+              // Gap before the caption / time strip; none under a time pill.
+              margin: timeChip == null ? IsmChatDimens.edgeInsetsBottom4 : null,
               // Tight frame: IsmChatImage fills it with BoxFit.cover, so
               // out-of-range shapes are center-cropped like images.
               child: SizedBox(
@@ -109,10 +113,14 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    IsmChatImage(
-                      thumbnailUrl,
-                      isNetworkImage: isNetworkThumbnail,
-                      isBytes: !isNetworkThumbnail,
+                    // Fill the frame: IsmChatImage is a fixed 0.6×width
+                    // square, which left bands inside larger frames.
+                    Positioned.fill(
+                      child: IsmChatImage(
+                        thumbnailUrl,
+                        isNetworkImage: isNetworkThumbnail,
+                        isBytes: !isNetworkThumbnail,
+                      ),
                     ),
                     Icon(
                       Icons.play_circle,
@@ -130,12 +138,13 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                           ),
                         ),
                       ),
+                    if (timeChip != null) timeChip,
                   ],
                 ),
               ),
             ),
           ),
-          caption: message.metaData?.caption?.isNotEmpty == true
+          caption: ismChatShowsMediaCaption(message)
               ? Padding(
                   padding: IsmChatDimens.edgeInsetsTop5,
                   child: ValueListenableBuilder<bool>(
@@ -152,6 +161,8 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                               ? TextOverflow.visible
                               : TextOverflow.ellipsis,
                           maxLines: isExpanded ? null : 3,
+                          // Room for the bubble's time on the last line.
+                          trailingSpan: ismChatInlineTimeSpacer(context),
                         ),
                         if (_isCaptionOverflowing(context))
                           Align(

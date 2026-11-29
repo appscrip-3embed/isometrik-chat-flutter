@@ -27,6 +27,27 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
 
   final issmChatConversationsController = IsmChatUtility.conversationController;
 
+  /// Fallback-avatar colors that stay legible on [headerColor].
+  ///
+  /// The default avatar paints [IsmChatThemeData.primaryColor] initials on a
+  /// 20% primary fill. On the default header (also primary) both blend into
+  /// the header and the initials disappear. Keep the default look when it is
+  /// readable; otherwise switch to a black/white foreground for [headerColor].
+  static ({Color? fill, Color? initials}) _avatarColors(Color headerColor) {
+    final primary =
+        IsmChatConfig.chatTheme.primaryColor ?? IsmChatColors.primaryColorLight;
+    final defaultFill =
+        Color.alphaBlend(primary.applyIsmOpacity(0.2), headerColor);
+    if (IsmChatDesignTokens.contrastRatio(primary, defaultFill) >= 3) {
+      return (fill: null, initials: null);
+    }
+    final foreground = IsmChatDesignTokens.foregroundFor(headerColor);
+    return (
+      fill: Color.alphaBlend(foreground.applyIsmOpacity(0.2), headerColor),
+      initials: foreground,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => GetBuilder<IsmChatPageController>(
         tag: IsmChat.i.chatPageTag,
@@ -42,6 +63,7 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
           // If luminance > 0.5, it's a light color, use dark icons
           // If luminance <= 0.5, it's a dark color, use light icons
           final isLightBackground = backgroundColor.computeLuminance() > 0.5;
+          final avatarColors = _avatarColors(backgroundColor);
           final iconBrightness = isLightBackground
               ? Brightness.dark // Dark icons for light backgrounds
               : Brightness.light; // Light icons for dark backgrounds
@@ -164,6 +186,8 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                                                       '') ??
                                           controller.conversation?.chatName,
                                       dimensions: IsmChatDimens.fifty,
+                                      backgroundColor: avatarColors.fill,
+                                      initialsColor: avatarColors.initials,
                                       isNetworkImage: (IsmChatProperties
                                                   .chatPageProperties
                                                   .header

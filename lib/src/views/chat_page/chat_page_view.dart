@@ -21,16 +21,16 @@ class IsmChatPageView extends StatefulWidget {
 
   final String? viewTag;
 
-  /// Whether this chat page should keep [messagesScrollController] attached.
+  /// Whether this chat page is the visible page, not covered by another page.
   ///
-  /// [ModalRoute.isCurrent] is false for both a stacked chat page *and* a
-  /// popup (reaction sheet, attachment sheet, dialog). Detaching the shared
-  /// controller in the popup case creates a new [ScrollPosition] at offset 0,
-  /// which a reverse message list treats as "jump to latest". Popups do not
-  /// drive [ModalRoute.secondaryAnimation] (`PageRoute.canTransitionTo` is
-  /// false for [PopupRoute]); a full page on top does.
+  /// [ModalRoute.isCurrent] is false for both a full page on top *and* a
+  /// popup (reaction sheet, attachment sheet, dialog). Popups do not drive
+  /// [ModalRoute.secondaryAnimation] (`PageRoute.canTransitionTo` is false for
+  /// [PopupRoute]); a full page on top does.
+  ///
+  /// Going from `false` back to `true` runs the return-to-chat restore path.
   @visibleForTesting
-  static bool shouldAttachMessagesScrollController({
+  static bool isShownAsTopPage({
     required bool isCurrentRoute,
     required AnimationStatus? secondaryAnimationStatus,
   }) {
@@ -40,6 +40,21 @@ class IsmChatPageView extends StatefulWidget {
     return secondaryAnimationStatus == null ||
         secondaryAnimationStatus == AnimationStatus.dismissed;
   }
+
+  /// Whether this chat page's list should keep
+  /// [IsmChatPageController.messagesScrollController].
+  ///
+  /// Chat pages with the same [viewTag] share one controller, so a chat page
+  /// pushed above this one has to take it over. Any other page (media
+  /// preview, message info, profiles, pickers) must leave it attached:
+  /// detaching and re-attaching creates a new [ScrollPosition] at offset 0,
+  /// which the reverse list shows as "jump to latest message".
+  @visibleForTesting
+  static bool shouldAttachMessagesScrollController({
+    required bool isShownAsTopPage,
+    required bool hasChatPageAbove,
+  }) =>
+      isShownAsTopPage || !hasChatPageAbove;
 
   /// Whether becoming the current route again has to reload this chat.
   ///
@@ -70,15 +85,52 @@ class IsmChatPageView extends StatefulWidget {
 
 class _IsmChatPageViewState extends State<IsmChatPageView>
     with WidgetsBindingObserver {
+  /// Mounted chat pages, oldest first. Routes mount in push order, so a page
+  /// later in this list with the same [IsmChatPageView.viewTag] sits above.
+  static final List<_IsmChatPageViewState> _mountedPages = [];
+
   /// Conversation this route was opened for. Used when returning from a stacked
   /// chat page so the shared GetX controller can rebind to this chat.
   String _openedConversationId = '';
 
   bool _wasCurrentRoute = true;
 
+  bool _rebuildScheduled = false;
+
+  bool get _hasChatPageAbove {
+    final index = _mountedPages.indexOf(this);
+    if (index < 0) return false;
+    for (var i = index + 1; i < _mountedPages.length; i++) {
+      if (_mountedPages[i].widget.viewTag == widget.viewTag) return true;
+    }
+    return false;
+  }
+
+  /// Lets the other chat pages on this controller re-decide scroll-controller
+  /// ownership. Deferred because this runs from initState / dispose, where
+  /// setState on another element is not allowed.
+  void _notifySiblingChatPages() {
+    for (final page in _mountedPages) {
+      if (!identical(page, this) && page.widget.viewTag == widget.viewTag) {
+        page._scheduleRebuild();
+      }
+    }
+  }
+
+  void _scheduleRebuild() {
+    if (_rebuildScheduled) return;
+    _rebuildScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rebuildScheduled = false;
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _mountedPages.add(this);
+    _notifySiblingChatPages();
     WidgetsBinding.instance.addObserver(this);
     IsmChat.i.chatPageTag = widget.viewTag;
     if (!IsmChatUtility.chatPageControllerRegistered) {
@@ -108,24 +160,38 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
   }
 
   /// When a stacked *page* above this chat is popped, re-attach state.
-  /// Popups (sheets/dialogs) keep scroll-controller ownership, so they must
-  /// not run this restore path.
-  void _handleRouteVisibility(bool attachMessagesScrollController) {
-    if (attachMessagesScrollController && !_wasCurrentRoute) {
+  /// Popups (sheets/dialogs) never hide the chat, so they must not run this
+  /// restore path.
+  void _handleRouteVisibility(bool isShownAsTopPage) {
+    if (isShownAsTopPage && !_wasCurrentRoute) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        unawaited(_restoreChatAfterReturningToStack().then((_) async {
+        unawaited(_restoreChatAfterReturningToStack().then((reloaded) async {
           if (!mounted || !IsmChatUtility.chatPageControllerRegistered) return;
+          if (reloaded) _jumpToLatestMessage();
           await IsmChatUtility.chatPageController
               .syncComposerDraftWithConversation();
         }));
       });
     }
-    _wasCurrentRoute = attachMessagesScrollController;
+    _wasCurrentRoute = isShownAsTopPage;
   }
 
-  Future<void> _restoreChatAfterReturningToStack() async {
-    if (!IsmChatUtility.chatPageControllerRegistered) return;
+  /// The list keeps its scroll position while other pages cover it, so a
+  /// reload (possibly of another chat) has to bring the reader back to the
+  /// latest message explicitly.
+  void _jumpToLatestMessage() {
+    final scrollController =
+        IsmChatUtility.chatPageController.messagesScrollController;
+    if (scrollController.positions.length != 1) return;
+    if (scrollController.position.pixels != 0) {
+      scrollController.jumpTo(0);
+    }
+  }
+
+  /// Returns whether the message list was reloaded.
+  Future<bool> _restoreChatAfterReturningToStack() async {
+    if (!IsmChatUtility.chatPageControllerRegistered) return false;
     final controller = IsmChatUtility.chatPageController;
 
     // Profile "Message" may intentionally rebind this same page to another chat.
@@ -142,28 +208,32 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
         // New 1:1 — [IsmChatUserInfo] already called [updateLocalConversation].
         // Do not restore the previous group id from Hive.
         await controller.startInit();
-        return;
+        return true;
       }
 
       final currentId = controller.conversation?.conversationId ?? '';
       if (currentId == effectiveRebindId) {
         await controller.getMessagesFromDB(effectiveRebindId);
         controller.isMessagesLoading = false;
-        return;
+        return true;
       }
 
       final cached =
           await IsmChatConfig.dbWrapper?.getConversation(effectiveRebindId);
-      if (!mounted || !IsmChatUtility.chatPageControllerRegistered) return;
+      if (!mounted || !IsmChatUtility.chatPageControllerRegistered) {
+        return false;
+      }
 
       if (cached != null && IsmChatUtility.conversationControllerRegistered) {
         await IsmChatUtility.conversationController
             .updateLocalConversation(cached);
       }
-      if (!mounted || !IsmChatUtility.chatPageControllerRegistered) return;
+      if (!mounted || !IsmChatUtility.chatPageControllerRegistered) {
+        return false;
+      }
       await controller.getMessagesFromDB(effectiveRebindId);
       controller.isMessagesLoading = false;
-      return;
+      return true;
     }
 
     // Stacked chats can leave this flag stuck mid-request; unlock scroll-up loads.
@@ -182,37 +252,44 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
         (activeConversation?.opponentDetails?.userId.isNotEmpty ?? false)) {
       _openedConversationId = '';
       await controller.startInit();
-      return;
+      return true;
     }
     if (!IsmChatPageView.shouldReloadOnBecomingCurrent(
       openedConversationId: openedId,
       currentConversationId: currentId,
       rebindConversationId: rebindId,
     )) {
-      return;
+      return false;
     }
 
     if (currentId == openedId) {
       // Same conversation: refresh list so pagination skip matches local history.
       await controller.getMessagesFromDB(openedId);
       controller.isMessagesLoading = false;
-      return;
+      return true;
     }
 
     final cached = await IsmChatConfig.dbWrapper?.getConversation(openedId);
-    if (!mounted || !IsmChatUtility.chatPageControllerRegistered) return;
+    if (!mounted || !IsmChatUtility.chatPageControllerRegistered) {
+      return false;
+    }
 
     if (cached != null && IsmChatUtility.conversationControllerRegistered) {
       await IsmChatUtility.conversationController
           .updateLocalConversation(cached);
     }
-    if (!mounted || !IsmChatUtility.chatPageControllerRegistered) return;
+    if (!mounted || !IsmChatUtility.chatPageControllerRegistered) {
+      return false;
+    }
     await controller.getMessagesFromDB(openedId);
     controller.isMessagesLoading = false;
+    return true;
   }
 
   @override
   void dispose() {
+    _mountedPages.remove(this);
+    _notifySiblingChatPages();
     IsmChat.i.chatPageTag = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -312,16 +389,26 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
   Widget build(BuildContext context) {
     // Rebuild when this route becomes current again after a stacked push/pop.
     final route = ModalRoute.of(context);
-    final attachMessagesScrollController =
-        IsmChatPageView.shouldAttachMessagesScrollController(
+    final isShownAsTopPage = IsmChatPageView.isShownAsTopPage(
       isCurrentRoute: route?.isCurrent ?? true,
       secondaryAnimationStatus: route?.secondaryAnimation?.status,
     );
-    _handleRouteVisibility(attachMessagesScrollController);
+    _handleRouteVisibility(isShownAsTopPage);
+    final attachMessagesScrollController =
+        IsmChatPageView.shouldAttachMessagesScrollController(
+      isShownAsTopPage: isShownAsTopPage,
+      hasChatPageAbove: _hasChatPageAbove,
+    );
 
     return CustomWillPopScope(
       onWillPop: () async {
         if (!GetPlatform.isAndroid) return false;
+        // Back closes an open emoji / attachment panel first (WhatsApp).
+        if (IsmChatUtility.chatPageControllerRegistered &&
+            IsmChatUtility.chatPageController.isComposerPanelOpen) {
+          IsmChatUtility.chatPageController.closeComposerPanels();
+          return false;
+        }
         return IsmChat.i.chatPageTag == null ? await navigateBack() : false;
       },
       child: GetPlatform.isIOS
@@ -350,9 +437,10 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
 class _IsmChatPageView extends StatelessWidget {
   const _IsmChatPageView({required this.attachMessagesScrollController});
 
-  /// Only the top-most *page* should own the shared [messagesScrollController].
-  /// Off-stage stacked chat pages pass `false`. Popups over this chat keep
-  /// `true` so the reverse list does not recreate its [ScrollPosition].
+  /// Only the top-most chat page should own the shared
+  /// [IsmChatPageController.messagesScrollController]. A chat page with
+  /// another chat page above it passes `false`; popups and non-chat pages
+  /// keep `true` so the reverse list does not recreate its [ScrollPosition].
   final bool attachMessagesScrollController;
 
   Widget _defaultComposer(IsmChatPageController controller) => Container(
@@ -361,7 +449,8 @@ class _IsmChatPageView extends StatelessWidget {
         decoration:
             IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme?.decoration,
         child: SafeArea(
-          bottom: !controller.showEmojiBoard,
+          // The panel slot below pads the home indicator while it is open.
+          bottom: !controller.isComposerPanelOpen,
           child: const IsmChatMessageField(),
         ),
       );
@@ -552,10 +641,15 @@ class _IsmChatPageView extends StatelessWidget {
                                     child: controller.isMessagesLoading
                                         ? const IsmChatLoadingDialog()
                                         : GestureDetector(
-                                            // Close overlay when tapping on messages area
+                                            // Close overlay when tapping on messages area;
+                                            // otherwise a tap closes the attachment panel.
                                             onTap: controller.hasOverlay
                                                 ? controller.closeOverlay
-                                                : null,
+                                                : controller.showAttachmentBoard
+                                                    ? () => controller
+                                                        .toggleAttachmentBoard(
+                                                            false, false)
+                                                    : null,
                                             child: AbsorbPointer(
                                               // Prevent interactions when overlay is shown
                                               absorbing: controller.hasOverlay,
@@ -580,9 +674,9 @@ class _IsmChatPageView extends StatelessWidget {
                                                                     ClampingScrollPhysics(),
                                                               ),
                                                               // Shared controller must only attach to the
-                                                              // current (top) chat route. Stacked pages
-                                                              // underneath keep `null` so scroll/pagination
-                                                              // keep working after popping back.
+                                                              // top-most chat page. Chat pages underneath
+                                                              // another chat page keep `null` so
+                                                              // scroll/pagination work after popping back.
                                                               controller:
                                                                   attachMessagesScrollController
                                                                       ? controller
@@ -723,10 +817,19 @@ class _IsmChatPageView extends StatelessWidget {
                                       controller,
                                     ),
                                   ],
-                                  // Emoji board (hidden when not shown)
-                                  Offstage(
-                                    offstage: !controller.showEmojiBoard,
-                                    child: const EmojiBoard(),
+                                  // Keyboard-height area: emoji board or
+                                  // attachment panel, swapped with the
+                                  // keyboard without moving the composer.
+                                  IsmChatComposerPanelSlot(
+                                    showEmoji: controller.showEmojiBoard,
+                                    showAttachments:
+                                        controller.showAttachmentBoard,
+                                    focusNode: controller.messageFocusNode,
+                                    emojiBoard: const EmojiBoard(),
+                                    attachmentBoard: IsmChatAttachmentBoard(
+                                      onSelected: controller
+                                          .onAttachmentBoardItemTapped,
+                                    ),
                                   ),
                                 ],
                               ),

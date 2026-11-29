@@ -77,9 +77,13 @@ class IsmChatPageTheme {
   /// Prefer [resolveBubblePadding] when reading this value in SDK code.
   final EdgeInsets? messageBubblePadding;
 
-  /// Padding inside the contact message **card** (nested UI), not the bubble
-  /// chrome. Null → `EdgeInsets.all(10)`. Bubble inset still comes from
-  /// [messageBubblePadding].
+  /// Padding of the contact message content, not the bubble chrome. Bubble
+  /// inset still comes from [messageBubblePadding].
+  ///
+  /// - In the chat bubble: pads the avatar / name / time section above the
+  ///   divider. Null → `EdgeInsets.fromLTRB(6, 5, 6, 0)`.
+  /// - Standalone card (e.g. thread panel): pads the card. Null →
+  ///   `EdgeInsets.all(10)`.
   final EdgeInsets? contactMessagePadding;
 
   final Decoration? pageDecoration;
@@ -117,13 +121,18 @@ class IsmChatPageTheme {
   ///
   /// Pass [custom] from [messageBubblePadding] (or null for SDK defaults).
   /// Media grids keep a minimum bottom inset so time/status stay visible.
+  ///
+  /// [timeStatusInContent] is `true` when the message body itself makes room
+  /// for (or paints) the time row — plain text keeps it on the last line,
+  /// contact paints it above its divider — so no bottom time strip is needed.
   static EdgeInsets resolveBubblePadding({
     EdgeInsets? custom,
     bool isMediaGrid = false,
     bool gridHasCaption = false,
     bool showTimeStatusInner = true,
+    bool timeStatusInContent = false,
   }) {
-    if (!showTimeStatusInner) {
+    if (!showTimeStatusInner || timeStatusInContent) {
       return custom ?? const EdgeInsets.all(5);
     }
     if (isMediaGrid) {

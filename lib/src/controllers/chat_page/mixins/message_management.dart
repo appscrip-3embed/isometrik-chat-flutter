@@ -93,6 +93,7 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
               messageId: lastMessage.messageId ?? '',
               conversationId: lastMessage.conversationId ?? '',
               body: IsmChatUtility.lastMessageBodyForConversationSync(lastMessage),
+              mentionedUsers: lastMessage.mentionedUsers ?? const [],
               action: lastMessage.action,
               customType: lastMessage.customType,
               readCount: lastMessage.messageId?.isNotEmpty == true

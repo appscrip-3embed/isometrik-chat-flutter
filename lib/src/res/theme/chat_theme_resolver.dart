@@ -70,10 +70,11 @@ class IsmChatThemeResolver {
     IsmChatAttachmentCardTheme? custom,
     Brightness? mode,
   }) {
-    if (custom != null) return custom;
-    return brightness(context, mode) == Brightness.dark
+    final defaults = brightness(context, mode) == Brightness.dark
         ? IsmChatAttachmentCardTheme.dark()
         : IsmChatAttachmentCardTheme.light();
+    // Hosts that only set background/label still get tile + icon colors.
+    return custom?.withDefaults(defaults) ?? defaults;
   }
 
   static IsmChatAttachmentCardTheme attachmentCardFromConfig(

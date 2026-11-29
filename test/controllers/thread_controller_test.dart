@@ -225,6 +225,45 @@ void main() {
       expect(controller.showEmojiBoard, isFalse);
     });
 
+    test('attachment and emoji panels are mutually exclusive', () async {
+      await controller.openThread(root: threadRoot());
+      expect(controller.isComposerPanelOpen, isFalse);
+
+      controller.toggleAttachmentBoard(true);
+      expect(controller.showAttachmentBoard, isTrue);
+      expect(controller.showEmojiBoard, isFalse);
+
+      controller.toggleEmojiBoard(true);
+      expect(controller.showEmojiBoard, isTrue);
+      expect(controller.showAttachmentBoard, isFalse);
+
+      controller.toggleAttachmentBoard();
+      expect(controller.showAttachmentBoard, isTrue);
+      expect(controller.showEmojiBoard, isFalse);
+
+      // Tapping the reply field swaps either panel for the keyboard.
+      controller.hideEmojiBoardForKeyboard();
+      expect(controller.isComposerPanelOpen, isFalse);
+
+      controller
+        ..toggleAttachmentBoard(true)
+        ..closeComposerPanels();
+      expect(controller.isComposerPanelOpen, isFalse);
+    });
+
+    test('opening and closing a thread resets the attachment panel', () async {
+      await controller.openThread(root: threadRoot());
+      controller
+        ..toggleAttachmentBoard(true)
+        ..closeThread();
+      expect(controller.showAttachmentBoard, isFalse);
+
+      await controller.openThread(root: threadRoot());
+      controller.toggleAttachmentBoard(true);
+      await controller.openThread(root: threadRoot(messageId: 'other-root'));
+      expect(controller.showAttachmentBoard, isFalse);
+    });
+
     test('closeThread clears every bit of panel state', () async {
       stubThread([threadReplyJson()]);
       await controller.openThread(root: threadRoot());

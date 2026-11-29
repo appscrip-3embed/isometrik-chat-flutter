@@ -244,6 +244,10 @@ class IsmChatMessageField extends StatelessWidget {
                                         if (controller.showEmojiBoard) {
                                           controller.showEmojiBoard = false;
                                         }
+                                        if (controller.showAttachmentBoard) {
+                                          controller.showAttachmentBoard =
+                                              false;
+                                        }
                                       },
                                       controller:
                                           controller.chatInputController,
@@ -470,6 +474,9 @@ class _MicOrSendButton extends StatelessWidget {
                   .contains(IsmChatFeature.audioMessage)) {
                 if (controller.showEmojiBoard) {
                   controller.toggleEmojiBoard();
+                }
+                if (controller.showAttachmentBoard) {
+                  controller.toggleAttachmentBoard(false, false);
                 }
                 if (!(await IsmChatProperties
                         .chatPageProperties.isSendMediaAllowed
@@ -788,6 +795,9 @@ class _AttachmentIcon extends GetView<IsmChatPageController> {
   const _AttachmentIcon();
 
   @override
+  String? get tag => IsmChat.i.chatPageTag;
+
+  @override
   Widget build(BuildContext context) => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -799,12 +809,32 @@ class _AttachmentIcon extends GetView<IsmChatPageController> {
                     controller.conversation?.isChattingAllowed == true) ??
                 IsmChatDimens.box0
           ],
-          IconButton(
-            onPressed: () => controller.openAttachmentPicker(context),
-            color: IsmChatConfig
-                    .chatTheme.chatPageTheme?.textFiledTheme?.attchmentColor ??
-                IsmChatConfig.chatTheme.primaryColor,
-            icon: const Icon(Icons.attach_file_rounded),
+          // Paperclip opens the inline attachment panel; while it is open the
+          // icon becomes a keyboard that brings the keyboard back.
+          Obx(
+            () => IconButton(
+              key: const Key('ism-attach-button'),
+              onPressed: () => controller.onAttachmentButtonPressed(context),
+              color: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
+                      ?.attchmentColor ??
+                  IsmChatConfig.chatTheme.primaryColor,
+              icon: AnimatedSwitcher(
+                duration: IsmChatConfig.animationDuration,
+                transitionBuilder: (child, animation) => ScaleTransition(
+                  scale: animation,
+                  child: child,
+                ),
+                child: controller.showAttachmentBoard
+                    ? const Icon(
+                        Icons.keyboard_rounded,
+                        key: ValueKey('ism-attach-keyboard-icon'),
+                      )
+                    : const Icon(
+                        Icons.attach_file_rounded,
+                        key: ValueKey('ism-attach-clip-icon'),
+                      ),
+              ),
+            ),
           ),
         ],
       );

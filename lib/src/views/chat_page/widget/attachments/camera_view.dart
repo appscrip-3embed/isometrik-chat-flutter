@@ -171,7 +171,7 @@ class _CameraScreenViewState extends State<IsmChatCameraView> {
           ),
           IsmChatDimens.boxHeight10,
           Text(
-            'Hold for Video, Tap for Photo',
+            IsmChatStrings.cameraHint,
             style: IsmChatStyles.w500White14,
           ),
           if (!isMobile) IsmChatDimens.boxHeight10,

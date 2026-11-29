@@ -216,7 +216,8 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
                       },
                     ),
                     IsmChatInputField(
-                      fillColor: IsmChatColors.greyColor,
+                      fillColor: Colors.white.withValues(alpha: .12),
+                      borderRadius: 22,
                       autofocus: false,
                       padding: IsmChatDimens.edgeInsets0,
                       hint: IsmChatStrings.addCaption,

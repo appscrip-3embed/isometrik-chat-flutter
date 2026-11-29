@@ -127,11 +127,21 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
         onNotification: (notification) {
           if (notification is ScrollStartNotification) {
             IsmChatUtility.hideKeyboard();
+            // A user drag also closes the attachment panel (not autoscroll).
+            if (notification.dragDetails != null &&
+                _controller.showAttachmentBoard) {
+              _controller.closeAttachmentBoard();
+            }
           }
           return false;
         },
         child: GestureDetector(
-          onTap: IsmChatUtility.hideKeyboard,
+          onTap: () {
+            IsmChatUtility.hideKeyboard();
+            if (_controller.showAttachmentBoard) {
+              _controller.closeAttachmentBoard();
+            }
+          },
           behavior: HitTestBehavior.translucent,
           child: child,
         ),
@@ -145,7 +155,7 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
         ? theme.scaffoldBackgroundColor
         : IsmChatConfig.chatTheme.chatListTheme?.backGroundColor ??
             theme.scaffoldBackgroundColor;
-    return Scaffold(
+    final page = Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: scaffoldBackground,
       appBar: IsmChatAppBar(
@@ -180,11 +190,14 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
                 ),
               ),
             ),
-            // Same stack order as [_IsmChatPageView]: shell then emoji board.
+            // Same stack order as [_IsmChatPageView]: shell then the
+            // keyboard-height panel area (emoji board / attachment panel).
             _threadComposerShell(context),
-            Offstage(
-              offstage: !_controller.showEmojiBoard,
-              child: IsmChatComposerEmojiBoard(
+            IsmChatComposerPanelSlot(
+              showEmoji: _controller.showEmojiBoard,
+              showAttachments: _controller.showAttachmentBoard,
+              focusNode: _controller.replyFocusNode,
+              emojiBoard: IsmChatComposerEmojiBoard(
                 key: const Key('ism-thread-emoji-board'),
                 textController: _controller.replyController,
                 emojiBoardTab: _controller.emojiBoardTab,
@@ -194,11 +207,28 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
                 },
                 onAfterGiphySend: _controller.closeEmojiBoard,
               ),
+              attachmentBoard: IsmChatAttachmentBoard(
+                key: const Key('ism-thread-attachment-board'),
+                onSelected: _controller.onAttachmentBoardItemTapped,
+              ),
             ),
           ],
         ),
       ),
     ).withUnfocusGestureDetctor(context);
+    // Android back closes an open emoji / attachment panel first (same as
+    // the chat page). iOS keeps its swipe-back.
+    return Obx(() {
+      // Read the Rx first so Obx always subscribes, whatever the platform.
+      final panelOpen = _controller.isComposerPanelOpen;
+      return PopScope(
+        canPop: !(panelOpen && GetPlatform.isAndroid),
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _controller.closeComposerPanels();
+        },
+        child: page,
+      );
+    });
   }
 
   /// Outer composer chrome matches [_IsmChatPageView._defaultComposer].
@@ -210,7 +240,8 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
         decoration:
             IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme?.decoration,
         child: SafeArea(
-          bottom: !_controller.showEmojiBoard,
+          // The panel slot below pads the home indicator while it is open.
+          bottom: !_controller.isComposerPanelOpen,
           child: IsmChatThreadComposer(controller: _controller),
         ),
       );

@@ -4,8 +4,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 import '../helpers/fixtures.dart';
 import '../helpers/test_bootstrap.dart';
@@ -23,6 +25,17 @@ final Uint8List _kStickerPngBytes = Uint8List.fromList(const <int>[
 
 AttachmentModel _stickerAttachment() => attachment(IsmChatMediaType.sticker)
     .copyWith(bytes: _kStickerPngBytes, mediaUrl: '');
+
+/// Image message whose bytes decode in widget tests (fixture bytes don't).
+IsmChatMessageModel _decodableImage({IsmChatMetaData? metaData}) => message(
+      customType: IsmChatCustomMessageType.image,
+      attachments: [
+        attachment(IsmChatMediaType.image)
+            .copyWith(bytes: _kStickerPngBytes, mediaUrl: ''),
+      ],
+      metaData: metaData,
+      sentAt: 2001,
+    );
 
 void main() {
   chatTestWidgets('MessageBubble renders text body', (tester, ctx) async {
@@ -53,7 +66,8 @@ void main() {
     }
   }, setUpApi: (api) => api.registerSendDefaults());
 
-  chatTestWidgets('reply quote strip matches reply body width', (tester, ctx) async {
+  chatTestWidgets('reply quote strip matches reply body width',
+      (tester, ctx) async {
     final replyMsg = message(
       customType: IsmChatCustomMessageType.reply,
       body: 'Much longer reply text here',
@@ -87,7 +101,8 @@ void main() {
     expect(quoteWidth, closeTo(bodyWidth, 1));
   }, setUpApi: (api) => api.registerSendDefaults());
 
-  chatTestWidgets('short reply bubble stays content-sized', (tester, ctx) async {
+  chatTestWidgets('short reply bubble stays content-sized',
+      (tester, ctx) async {
     const surface = Size(400, 800);
 
     final replyMsg = message(
@@ -109,11 +124,14 @@ void main() {
     );
 
     final replyWidth = tester.getSize(find.byType(IsmChatReplyMessage)).width;
-    // Content-sized (quote + body), not stretched toward bubble maxWidth.
-    expect(replyWidth, lessThan(surface.width * 0.35));
+    // Content-sized (quote + body + inline time), not stretched toward the
+    // bubble maxWidth (0.6 × width).
+    expect(replyWidth, lessThan(surface.width * 0.4));
   }, setUpApi: (api) => api.registerSendDefaults());
 
-  Finder messageBubbleShell() => find.descendant(
+  /// Outermost rounded Container: the bubble (inner ones: avatar, time pill).
+  Finder messageBubbleShell() => find
+      .descendant(
         of: find.byType(MessageBubble),
         matching: find.byWidgetPredicate(
           (w) =>
@@ -121,10 +139,10 @@ void main() {
               w.decoration is BoxDecoration &&
               (w.decoration! as BoxDecoration).borderRadius != null,
         ),
-      );
+      )
+      .first;
 
-  chatTestWidgets(
-      'short reply ignores theme minWidth unlike plain text',
+  chatTestWidgets('short reply ignores theme minWidth unlike plain text',
       (tester, ctx) async {
     const surface = Size(400, 800);
     // Use a large min so short quote chrome stays below the theme floor.
@@ -209,8 +227,7 @@ void main() {
     expect(bubbleWidth, greaterThan(120));
   }, setUpApi: (api) => api.registerSendDefaults());
 
-  chatTestWidgets(
-      'short parent quote still spans the reply bubble width',
+  chatTestWidgets('short parent quote still spans the reply bubble width',
       (tester, ctx) async {
     final replyMsg = message(
       customType: IsmChatCustomMessageType.reply,
@@ -241,6 +258,551 @@ void main() {
     expect(quoteWidth, closeTo(bubbleWidth, 1));
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  /// WhatsApp-style: a one-line text keeps the time on its own line's end, so
+  /// the bubble is about one text line tall (no 20px time strip, no minHeight).
+  chatTestWidgets('one-line text keeps time inline and stays compact',
+      (tester, ctx) async {
+    final textMsg = message(body: 'Hey');
+    seedChatPageForUi(ctx.page, messages: [textMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: textMsg),
+    );
+
+    final bodyText = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains('Hey'),
+    );
+    expect(bodyText, findsOneWidget);
+    final span = tester.widget<RichText>(bodyText).text as TextSpan;
+    expect(span.children!.last, isA<WidgetSpan>());
+
+    final shell = messageBubbleShell();
+    expect(tester.getSize(shell).height, lessThan(40));
+
+    // Time overlay sits on the text's last line, not below it.
+    final timeRow = find.descendant(
+      of: find.byType(MessageBubble),
+      matching: find.byType(IsmChatMessageTimeStatusRow),
+    );
+    expect(timeRow, findsOneWidget);
+    expect(
+      tester.getTopLeft(timeRow).dy,
+      lessThan(tester.getBottomLeft(bodyText).dy),
+    );
+    // ...and to the right of the last glyph (no overlap with the text).
+    final paragraph = tester.renderObject<RenderParagraph>(bodyText);
+    final glyphs = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 3),
+    );
+    final textEnd = paragraph.localToGlobal(Offset(glyphs.last.right, 0)).dx;
+    expect(tester.getTopLeft(timeRow).dx, greaterThan(textEnd));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  /// Whatever the last line's length, the inline time never covers a glyph:
+  /// it sits beside the last line or wraps onto its own line.
+  chatTestWidgets('inline time never overlaps text at any length',
+      (tester, ctx) async {
+    for (var words = 1; words <= 24; words++) {
+      final body = List.filled(words, 'abcd').join(' ');
+      final textMsg = message(body: body, messageId: 'm-$words');
+      seedChatPageForUi(ctx.page, messages: [textMsg]);
+      await pumpSdkScreen(
+        tester,
+        size: const Size(400, 800),
+        child: MessageBubble(message: textMsg),
+      );
+
+      final bodyText = find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().startsWith(body),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(bodyText);
+      final timeRect = tester.getRect(
+        find.descendant(
+          of: find.byType(MessageBubble),
+          matching: find.byType(IsmChatMessageTimeStatusRow),
+        ),
+      );
+      final shellRect = tester.getRect(messageBubbleShell());
+      expect(
+          shellRect.contains(timeRect.bottomRight - const Offset(1, 1)), isTrue,
+          reason: '$words words: time inside bubble');
+      for (final box in paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: body.length),
+      )) {
+        final glyphRect = Rect.fromPoints(
+          paragraph.localToGlobal(Offset(box.left, box.top)),
+          paragraph.localToGlobal(Offset(box.right, box.bottom)),
+        );
+        expect(glyphRect.overlaps(timeRect), isFalse,
+            reason: '$words words: time overlaps text');
+      }
+    }
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('link-preview text keeps the bottom time strip',
+      (tester, ctx) async {
+    final linkMsg = message(body: 'see https://example.com');
+    expect(linkMsg.hasValidWebLink, isTrue);
+    seedChatPageForUi(ctx.page, messages: [linkMsg]);
+    await pumpSdkScreen(
+      tester,
+      child: MessageBubble(message: linkMsg),
+    );
+    final bodyText = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().contains('example.com'),
+    );
+    final span = tester.widget<RichText>(bodyText.first).text as TextSpan;
+    expect(span.children!.whereType<WidgetSpan>(), isEmpty);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('contact bubble: flat layout with chevron and own time row',
+      (tester, ctx) async {
+    final contactMsg = attachmentMessages()[IsmChatCustomMessageType.contact]!;
+    seedChatPageForUi(ctx.page, messages: [contactMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: contactMsg),
+    );
+
+    final contact = find.byType(IsmChatContactMessage);
+    expect(
+      find.descendant(
+        of: contact,
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    // Exactly one time row, painted by the contact above its divider.
+    final timeRow = find.descendant(
+      of: find.byType(MessageBubble),
+      matching: find.byType(IsmChatMessageTimeStatusRow),
+    );
+    expect(timeRow, findsOneWidget);
+    expect(
+      find.descendant(of: contact, matching: timeRow),
+      findsOneWidget,
+    );
+    final divider =
+        find.descendant(of: contact, matching: find.byType(Divider));
+    expect(
+      tester.getBottomLeft(timeRow).dy,
+      lessThanOrEqualTo(tester.getTopLeft(divider).dy),
+    );
+    expect(
+      tester.getTopLeft(find.textContaining('View')).dy,
+      greaterThan(tester.getTopLeft(divider).dy),
+    );
+
+    // No inner tinted card: fills the bubble width.
+    final shellWidth = tester.getSize(messageBubbleShell()).width;
+    expect(tester.getSize(contact).width, greaterThan(shellWidth - 16));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  group('time placement per bubble type', () {
+    setUp(configureChatSdk);
+    tearDown(resetChatSdk);
+
+    const inline = IsmChatTimePlacement.inline;
+    const strip = IsmChatTimePlacement.strip;
+    const onMedia = IsmChatTimePlacement.onMedia;
+    const own = IsmChatTimePlacement.own;
+    const multiBody = 'AttachmentMessage:Multiple';
+
+    IsmChatTimePlacement place(IsmChatMessageModel m) =>
+        ismChatBubbleTimePlacement(m);
+    IsmChatMetaData caption(String text) => IsmChatMetaData(caption: text);
+    IsmChatMessageModel reply(
+      IsmChatCustomMessageType bodyType, {
+      String body = 'Hey',
+      String? captionText,
+      List<AttachmentModel>? attachments,
+    }) =>
+        message(
+          customType: IsmChatCustomMessageType.reply,
+          body: body,
+          attachments: attachments,
+          metaData: IsmChatMetaData(
+            caption: captionText,
+            replyMessage: IsmChatReplyMessageModel(
+              parentMessageBody: 'parent',
+              forMessageType: bodyType,
+            ),
+          ),
+        );
+    IsmChatMessageModel multi(List<IsmChatMediaType> types,
+            {String? captionText}) =>
+        message(
+          customType: IsmChatCustomMessageType.multipleAttachments,
+          body: multiBody,
+          attachments: [for (final t in types) attachment(t)],
+          metaData: captionText == null ? null : caption(captionText),
+        );
+
+    test('text', () {
+      expect(place(message(body: 'Hey')), inline);
+      expect(
+        place(message(
+          customType: IsmChatCustomMessageType.bulkAction,
+          body: 'Hey',
+        )),
+        inline,
+      );
+      expect(
+        place(message(
+          body: '😀',
+          metaData: IsmChatMetaData(isOnelyEmoji: true),
+        )),
+        strip,
+      );
+      expect(place(message(body: 'see https://example.com')), strip);
+    });
+
+    test('reply', () {
+      expect(place(reply(IsmChatCustomMessageType.text)), inline);
+      expect(
+        place(reply(IsmChatCustomMessageType.text,
+            body: 'see https://example.com')),
+        strip,
+      );
+      final image = [attachment(IsmChatMediaType.image)];
+      expect(
+        place(reply(IsmChatCustomMessageType.image,
+            attachments: image, captionText: 'nice')),
+        inline,
+      );
+      expect(
+        place(reply(IsmChatCustomMessageType.image, attachments: image)),
+        onMedia,
+      );
+      expect(place(reply(IsmChatCustomMessageType.audio)), strip);
+      expect(place(reply(IsmChatCustomMessageType.contact)), strip);
+    });
+
+    test('image, gif, video', () {
+      final msgs = attachmentMessages();
+      final image = msgs[IsmChatCustomMessageType.image]!;
+      final video = msgs[IsmChatCustomMessageType.video]!;
+      expect(place(image), onMedia);
+      expect(place(image.copyWith(metaData: caption('nice'))), inline);
+      expect(place(image.copyWith(metaData: caption('   '))), onMedia);
+      final gif = message(
+        customType: IsmChatCustomMessageType.image,
+        attachments: [attachment(IsmChatMediaType.gif)],
+        metaData: caption('ignored for GIFs'),
+      );
+      expect(place(gif), onMedia);
+      expect(place(video), onMedia);
+      expect(place(video.copyWith(metaData: caption('clip'))), inline);
+    });
+
+    test('grids and multiple attachments', () {
+      final tiles = [
+        message(
+          customType: IsmChatCustomMessageType.image,
+          attachments: [attachment(IsmChatMediaType.image)],
+          sentAt: 1,
+        ),
+        message(
+          customType: IsmChatCustomMessageType.image,
+          attachments: [attachment(IsmChatMediaType.image)],
+          sentAt: 2,
+        ),
+      ];
+      expect(
+        ismChatBubbleTimePlacement(tiles.first, groupedMedia: tiles),
+        onMedia,
+      );
+      expect(
+        ismChatBubbleTimePlacement(
+          tiles.first,
+          groupedMedia: [
+            tiles.first,
+            tiles.last.copyWith(metaData: caption('trip')),
+          ],
+        ),
+        inline,
+      );
+
+      const img = IsmChatMediaType.image;
+      const vid = IsmChatMediaType.video;
+      const doc = IsmChatMediaType.file;
+      const aud = IsmChatMediaType.audio;
+      expect(place(multi([img, vid])), onMedia);
+      expect(place(multi([img, vid], captionText: 'trip')), inline);
+      expect(place(multi([img])), onMedia);
+      expect(place(multi([vid], captionText: 'clip')), inline);
+      expect(place(multi([doc, doc])), strip);
+      expect(place(multi([doc, doc], captionText: 'docs')), inline);
+      expect(place(multi([aud, doc], captionText: 'mix')), inline);
+      expect(place(multi([img, doc], captionText: 'mix')), strip);
+      expect(place(multi([aud])), strip);
+    });
+
+    test('other bubbles', () {
+      final msgs = attachmentMessages();
+      expect(place(msgs[IsmChatCustomMessageType.contact]!), own);
+      for (final type in [
+        IsmChatCustomMessageType.audio,
+        IsmChatCustomMessageType.file,
+        IsmChatCustomMessageType.location,
+      ]) {
+        expect(place(msgs[type]!), strip, reason: type.name);
+      }
+      for (final type in [
+        IsmChatCustomMessageType.deletedForMe,
+        IsmChatCustomMessageType.deletedForEveryone,
+        IsmChatCustomMessageType.forward,
+        IsmChatCustomMessageType.productLink,
+        IsmChatCustomMessageType.audioCall,
+      ]) {
+        expect(place(message(customType: type)), inline, reason: type.name);
+      }
+      for (final type in [
+        IsmChatCustomMessageType.link,
+        IsmChatCustomMessageType.oneToOneCall,
+        IsmChatCustomMessageType.aboutText,
+      ]) {
+        expect(place(message(customType: type)), strip, reason: type.name);
+      }
+      final restricted = message(
+        customType: IsmChatCustomMessageType.image,
+        body: '',
+        attachments: [
+          attachment(IsmChatMediaType.image).copyWith(restricted: true),
+        ],
+      );
+      expect(place(restricted), strip);
+      expect(place(restricted.copyWith(metaData: caption('cap'))), inline);
+    });
+  });
+
+  Finder timeRowIn(Finder of) => find.descendant(
+        of: of,
+        matching: find.byType(IsmChatMessageTimeStatusRow),
+      );
+
+  /// Fails if the bubble's time row overlaps any glyph of [paragraph].
+  void expectTimeClearOf(WidgetTester tester, Finder paragraphFinder,
+      {String reason = ''}) {
+    final paragraph = tester.renderObject<RenderParagraph>(paragraphFinder);
+    final timeRect = tester.getRect(timeRowIn(find.byType(MessageBubble)));
+    final text = paragraph.text.toPlainText();
+    // The trailing placeholder is the spacer the time is meant to cover.
+    final end = text.endsWith('￼') ? text.length - 1 : text.length;
+    for (final box in paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: end),
+    )) {
+      final glyph = Rect.fromPoints(
+        paragraph.localToGlobal(Offset(box.left, box.top)),
+        paragraph.localToGlobal(Offset(box.right, box.bottom)),
+      );
+      expect(glyph.overlaps(timeRect), isFalse, reason: reason);
+    }
+  }
+
+  chatTestWidgets('text reply keeps time inline and drops the 40px strip',
+      (tester, ctx) async {
+    for (final body in ['Hey', List.filled(18, 'abcd').join(' ')]) {
+      final replyMsg = message(
+        customType: IsmChatCustomMessageType.reply,
+        body: body,
+        parentMessageId: 'parent-1',
+        metaData: IsmChatMetaData(
+          replyMessage: IsmChatReplyMessageModel(
+            parentMessageBody: 'Hey',
+            forMessageType: IsmChatCustomMessageType.text,
+          ),
+        ),
+      );
+      seedChatPageForUi(ctx.page, messages: [replyMsg]);
+      await pumpSdkScreen(
+        tester,
+        size: const Size(400, 800),
+        child: MessageBubble(message: replyMsg),
+      );
+
+      final bodyText = find.descendant(
+        of: find.byType(IsmChatTextMessage),
+        matching: find.byWidgetPredicate(
+          (w) => w is RichText && w.text.toPlainText().startsWith(body),
+        ),
+      );
+      final span = tester.widget<RichText>(bodyText).text as TextSpan;
+      expect(span.children!.last, isA<WidgetSpan>());
+      expectTimeClearOf(tester, bodyText, reason: body);
+
+      // Under the reply text: only the bubble's 5px pad + 2px text pad.
+      final shellBottom = tester.getBottomLeft(messageBubbleShell()).dy;
+      final textBottom = tester.getBottomLeft(bodyText).dy;
+      expect(shellBottom - textBottom, lessThan(12), reason: body);
+    }
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('captioned image keeps time on the caption line',
+      (tester, ctx) async {
+    final imageMsg =
+        _decodableImage(metaData: IsmChatMetaData(caption: 'Sunset'));
+    seedChatPageForUi(ctx.page, messages: [imageMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: imageMsg),
+    );
+
+    final captionText = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().startsWith('Sunset'),
+    );
+    final span = tester.widget<RichText>(captionText).text as TextSpan;
+    expect(span.children!.last, isA<WidgetSpan>());
+    expect(find.byType(IsmChatMediaTimeChip), findsNothing);
+    expect(timeRowIn(find.byType(MessageBubble)), findsOneWidget);
+    expectTimeClearOf(tester, captionText);
+    final shellBottom = tester.getBottomLeft(messageBubbleShell()).dy;
+    expect(shellBottom - tester.getBottomLeft(captionText).dy, lessThan(8));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('uncaptioned image shows the time pill on the image',
+      (tester, ctx) async {
+    final imageMsg = _decodableImage();
+    seedChatPageForUi(ctx.page, messages: [imageMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: imageMsg),
+    );
+
+    final chip = find.byType(IsmChatMediaTimeChip);
+    expect(chip, findsOneWidget);
+    // The only time row is the one inside the pill (no bubble overlay).
+    expect(timeRowIn(find.byType(MessageBubble)), findsOneWidget);
+    expect(timeRowIn(chip), findsOneWidget);
+    final imageRect = tester.getRect(find.byType(IsmChatImageMessage));
+    final chipRect = tester.getRect(chip);
+    expect(imageRect.contains(chipRect.topLeft), isTrue);
+    expect(
+        imageRect.contains(chipRect.bottomRight - const Offset(1, 1)), isTrue);
+    // No strip: the bubble hugs the image (5px pad).
+    expect(
+      tester.getBottomLeft(messageBubbleShell()).dy - imageRect.bottom,
+      lessThan(8),
+    );
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('media grid: pill without caption, inline time with one',
+      (tester, ctx) async {
+    AttachmentModel tile() => attachment(IsmChatMediaType.image)
+        .copyWith(bytes: _kStickerPngBytes, mediaUrl: '');
+    IsmChatMessageModel grid({String? caption}) => message(
+          customType: IsmChatCustomMessageType.multipleAttachments,
+          body: 'AttachmentMessage:Multiple',
+          attachments: [tile(), tile()],
+          metaData: caption == null ? null : IsmChatMetaData(caption: caption),
+        );
+
+    final plain = grid();
+    seedChatPageForUi(ctx.page, messages: [plain]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: plain),
+    );
+    final gridFinder = find.byType(IsmChatMediaGridMessage);
+    expect(gridFinder, findsOneWidget);
+    expect(
+      find.descendant(
+          of: gridFinder, matching: find.byType(IsmChatMediaTimeChip)),
+      findsOneWidget,
+    );
+
+    final captioned = grid(caption: 'Trip');
+    seedChatPageForUi(ctx.page, messages: [captioned]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: captioned),
+    );
+    expect(find.byType(IsmChatMediaTimeChip), findsNothing);
+    final captionText = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().startsWith('Trip'),
+    );
+    final span = tester.widget<RichText>(captionText).text as TextSpan;
+    expect(span.children!.last, isA<WidgetSpan>());
+    expectTimeClearOf(tester, captionText);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('video thumbnail fills its frame and carries the pill',
+      (tester, ctx) async {
+    final videoMsg = attachmentMessages()[IsmChatCustomMessageType.video]!;
+    seedChatPageForUi(ctx.page, messages: [videoMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: videoMsg),
+    );
+
+    final thumb = find.descendant(
+      of: find.byType(IsmChatVideoMessage),
+      matching: find.byType(IsmChatImage),
+    );
+    final frame = find.ancestor(of: thumb, matching: find.byType(Stack)).first;
+    expect(tester.getSize(thumb), tester.getSize(frame));
+    expect(
+      find.descendant(
+        of: find.byType(IsmChatVideoMessage),
+        matching: find.byType(IsmChatMediaTimeChip),
+      ),
+      findsOneWidget,
+    );
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('deleted message keeps the time on its row',
+      (tester, ctx) async {
+    final deleted = message(
+      customType: IsmChatCustomMessageType.deletedForEveryone,
+      body: '',
+    );
+    seedChatPageForUi(ctx.page, messages: [deleted]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(400, 800),
+      child: MessageBubble(message: deleted),
+    );
+
+    final row = find.descendant(
+      of: find.byType(IsmChatDeletedMessage),
+      matching: find.byType(Row),
+    );
+    final rowRect = tester.getRect(row.first);
+    final timeRect = tester.getRect(timeRowIn(find.byType(MessageBubble)));
+    expect(timeRect.top, greaterThanOrEqualTo(rowRect.top));
+    expect(timeRect.left,
+        greaterThan(tester.getRect(find.byType(Text).first).right));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  testWidgets('outside MessageBubble: no spacer and no time pill',
+      (tester) async {
+    configureChatSdk();
+    addTearDown(resetChatSdk);
+    await pumpChatHost(
+      tester,
+      child: Column(
+        children: [
+          IsmChatTextMessage(message(body: 'standalone')),
+          IsmChatImageMessage(_decodableImage()),
+        ],
+      ),
+    );
+    final text = find.byWidgetPredicate(
+      (w) => w is RichText && w.text.toPlainText().startsWith('standalone'),
+    );
+    final span = tester.widget<RichText>(text).text as TextSpan;
+    expect(span.children!.whereType<WidgetSpan>(), isEmpty);
+    expect(find.byType(IsmChatMediaTimeChip), findsNothing);
+  });
+
   testWidgets('IsmChatDateMessage shows the date label', (tester) async {
     configureChatSdk();
     addTearDown(resetChatSdk);
@@ -253,8 +815,7 @@ void main() {
 
   /// Sent/received sticker time uses [IsmChatStickerTimeCapsule] with bubble
   /// theme colors (not the bottom-right overlay used by text/media bubbles).
-  chatTestWidgets(
-      'sticker time capsule uses sender and receiver bubble colors',
+  chatTestWidgets('sticker time capsule uses sender and receiver bubble colors',
       (tester, ctx) async {
     const senderBubble = Color(0xFFD9FDD3);
     const receiverBubble = Color(0xFFFFFFFF);
@@ -346,7 +907,8 @@ void main() {
           .first,
     );
     expect(sentColumn.crossAxisAlignment, CrossAxisAlignment.end);
-    final sentStickerRight = tester.getTopRight(find.byType(IsmChatImageMessage));
+    final sentStickerRight =
+        tester.getTopRight(find.byType(IsmChatImageMessage));
     final sentCapsuleRight =
         tester.getTopRight(find.byType(IsmChatStickerTimeCapsule));
     expect(sentCapsuleRight.dx, closeTo(sentStickerRight.dx, 1));

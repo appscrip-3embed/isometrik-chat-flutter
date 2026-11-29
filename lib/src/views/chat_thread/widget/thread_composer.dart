@@ -325,26 +325,40 @@ class _ThreadEmojiButton extends StatelessWidget {
       );
 }
 
-/// Mobile attach control — same [attchmentColor] path as [IsmChatMessageField].
+/// Mobile attach control — same [IsmChatTextFiledTheme.attchmentColor] path
+/// as [IsmChatMessageField]. Opens the inline attachment panel; while it is
+/// open the icon becomes a keyboard that brings the keyboard back.
 class _ThreadAttachmentIcon extends StatelessWidget {
   const _ThreadAttachmentIcon();
 
   @override
   Widget build(BuildContext context) {
     final threadController = Get.find<IsmChatThreadController>();
-    return IconButton(
-      key: const Key('ism-thread-attach-button'),
-      onPressed: () {
-        if (!IsmChatUtility.chatPageControllerRegistered) return;
-        threadController.syncSendTarget();
-        unawaited(
-          IsmChatUtility.chatPageController.openAttachmentPicker(context),
-        );
-      },
-      color: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-              ?.attchmentColor ??
-          IsmChatConfig.chatTheme.primaryColor,
-      icon: const Icon(Icons.attach_file_rounded),
+    return Obx(
+      () => IconButton(
+        key: const Key('ism-thread-attach-button'),
+        onPressed: () =>
+            unawaited(threadController.onAttachmentButtonPressed(context)),
+        color: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
+                ?.attchmentColor ??
+            IsmChatConfig.chatTheme.primaryColor,
+        icon: AnimatedSwitcher(
+          duration: IsmChatConfig.animationDuration,
+          transitionBuilder: (child, animation) => ScaleTransition(
+            scale: animation,
+            child: child,
+          ),
+          child: threadController.showAttachmentBoard
+              ? const Icon(
+                  Icons.keyboard_rounded,
+                  key: ValueKey('ism-thread-attach-keyboard-icon'),
+                )
+              : const Icon(
+                  Icons.attach_file_rounded,
+                  key: ValueKey('ism-thread-attach-clip-icon'),
+                ),
+        ),
+      ),
     );
   }
 }
@@ -457,6 +471,9 @@ class _ThreadMicOrSendButton extends StatelessWidget {
 
     if (controller.showEmojiBoard) {
       controller.toggleEmojiBoard(false, false);
+    }
+    if (controller.showAttachmentBoard) {
+      controller.closeAttachmentBoard();
     }
 
     final mediaContext =

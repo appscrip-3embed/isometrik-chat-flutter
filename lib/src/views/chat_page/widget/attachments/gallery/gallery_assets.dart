@@ -308,8 +308,9 @@ class IsmChatGalleryAssetsView extends StatelessWidget {
                                           Radius.circular(IsmChatDimens.ten)),
                                       border: controller.assetsIndex == index
                                           ? Border.all(
-                                              color: Get
-                                                  .theme.secondaryHeaderColor,
+                                              color: IsmChatDesignTokens.of(
+                                                      context)
+                                                  .accent,
                                               width: IsmChatDimens.two)
                                           : null),
                                   width: IsmChatDimens.sixty,
@@ -330,15 +331,18 @@ class IsmChatGalleryAssetsView extends StatelessWidget {
                                 if (media.isVideo)
                                   Container(
                                     alignment: Alignment.center,
-                                    width: IsmChatDimens.thirtyTwo,
-                                    height: IsmChatDimens.thirtyTwo,
+                                    width: 26,
+                                    height: 26,
                                     decoration: BoxDecoration(
-                                      border: Border.all(color: Colors.grey),
-                                      color: Colors.white,
+                                      color:
+                                          Colors.black.withValues(alpha: .45),
                                       shape: BoxShape.circle,
                                     ),
-                                    child: const Icon(Icons.play_arrow,
-                                        color: Colors.black),
+                                    child: const Icon(
+                                      Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
                                   ),
                               ],
                             ),
@@ -365,7 +369,9 @@ class IsmChatGalleryAssetsView extends StatelessWidget {
                               ),
                               child: Scrollbar(
                                 child: IsmChatInputField(
-                                  fillColor: IsmChatColors.greyColor,
+                                  fillColor:
+                                      Colors.white.withValues(alpha: .12),
+                                  borderRadius: 22,
                                   autofocus: false,
                                   padding: IsmChatDimens.edgeInsets0,
                                   hint: IsmChatStrings.addCaption,

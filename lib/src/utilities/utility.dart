@@ -46,20 +46,36 @@ class IsmChatUtility {
   static void openKeyboard() =>
       FocusManager.instance.primaryFocus?.requestFocus();
 
-  /// Latest non-zero [MediaQuery.viewInsets.bottom] while the soft keyboard
-  /// was visible. Used so [IsmChatComposerEmojiBoard] can match keyboard height
-  /// after the keyboard is dismissed.
+  /// Latest space the soft keyboard took below the composer
+  /// ([MediaQueryData.viewInsets] bottom plus any bottom padding still applied
+  /// with the keyboard up; that padding is 0 on iOS). Used so composer panels
+  /// ([IsmChatComposerPanelSlot]) match keyboard height after it is dismissed.
   static double _lastKeyboardViewInset = 0;
 
-  /// Records [MediaQuery.viewInsets.bottom] when the keyboard is on screen.
-  /// Call before hiding the keyboard when opening the emoji panel.
+  /// Records the keyboard area when the keyboard is on screen.
+  /// Call before hiding the keyboard when opening the emoji / attachment panel.
   static void rememberKeyboardViewInset(BuildContext? context) {
     if (context == null || !context.mounted) return;
     final inset = MediaQuery.viewInsetsOf(context).bottom;
     if (inset > 0) {
+      _lastKeyboardViewInset = inset + MediaQuery.paddingOf(context).bottom;
+    }
+  }
+
+  /// Records the keyboard height once it has finished animating (called by
+  /// [IsmChatComposerPanelSlot]), so composer panels match the real keyboard.
+  static void recordSettledKeyboardInset(double inset) {
+    if (inset > 0) {
       _lastKeyboardViewInset = inset;
     }
   }
+
+  /// Full height of the keyboard-area panel (emoji / attachments), including
+  /// the home-indicator padding: the remembered keyboard height, or the
+  /// emoji fallback when no keyboard has been seen yet.
+  static double composerPanelHeight(BuildContext context) =>
+      composerEmojiPanelBodyHeight(context) +
+      MediaQuery.viewPaddingOf(context).bottom;
 
   /// Resets cached keyboard metrics (tests only).
   @visibleForTesting

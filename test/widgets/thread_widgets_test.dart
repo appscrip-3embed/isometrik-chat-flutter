@@ -655,6 +655,42 @@ void main() {
       expect(threadController.showEmojiBoard, isTrue);
     });
 
+    testWidgets('attachment panel opens inline and swaps the attach icon',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final threadController = Get.find<IsmChatThreadController>();
+      expect(
+        find.byKey(const ValueKey('ism-thread-attach-clip-icon')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('ism-thread-attachment-board')),
+        findsNothing,
+      );
+
+      threadController.toggleAttachmentBoard(true);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('ism-thread-attachment-board')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('ism-thread-attach-keyboard-icon')),
+        findsOneWidget,
+      );
+
+      threadController.closeAttachmentBoard();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('ism-thread-attachment-board')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('ism-thread-attach-clip-icon')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('attachments can be switched off for threads', (tester) async {
       IsmChatProperties.threadProperties = const IsmChatThreadProperties(
         showAttachments: false,

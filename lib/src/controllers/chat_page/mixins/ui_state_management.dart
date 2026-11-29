@@ -25,11 +25,68 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
       IsmChatUtility.hideKeyboard();
     }
     _controller.showEmojiBoard = showEmoji ?? !_controller.showEmojiBoard;
+    if (_controller.showEmojiBoard) {
+      // Same keyboard-height area: swapping panels doesn't move the composer.
+      _controller.showAttachmentBoard = false;
+    }
   }
 
-  /// Toggles the attachment panel visibility.
+  /// Toggles the web attachment overlay visibility.
   void toggleAttachment() {
     _controller.showAttachment = !_controller.showAttachment;
+  }
+
+  /// Opens or closes the inline attachment panel ([IsmChatAttachmentBoard])
+  /// in the keyboard area below the mobile composer.
+  ///
+  /// Opening hides the keyboard and the emoji board. Closing with
+  /// [focusKeyboard] brings the keyboard back in the panel's place
+  /// ([IsmChatComposerPanelSlot] keeps the transition jump-free).
+  void toggleAttachmentBoard([
+    bool? show,
+    bool focusKeyboard = true,
+  ]) {
+    final open = show ?? !_controller.showAttachmentBoard;
+    if (open) {
+      final context =
+          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;
+      IsmChatUtility.rememberKeyboardViewInset(context);
+      IsmChatUtility.hideKeyboard();
+      _controller.showEmojiBoard = false;
+    } else if (focusKeyboard && _controller.showAttachmentBoard) {
+      _controller.messageFocusNode.requestFocus();
+    }
+    _controller.showAttachmentBoard = open;
+  }
+
+  /// Closes the emoji and attachment panels without raising the keyboard
+  /// (back press, tap outside, recording).
+  void closeComposerPanels() {
+    if (_controller.showAttachmentBoard) {
+      _controller.showAttachmentBoard = false;
+    }
+    if (_controller.showEmojiBoard) {
+      _controller.showEmojiBoard = false;
+    }
+  }
+
+  /// Default mobile paperclip: opens the attachment panel, or swaps it back
+  /// for the keyboard when it is already open.
+  Future<void> onAttachmentButtonPressed(BuildContext context) async {
+    if (_controller.showAttachmentBoard) {
+      toggleAttachmentBoard(false);
+      return;
+    }
+    if (!await canOpenAttachmentPicker(context)) return;
+    toggleAttachmentBoard(true);
+  }
+
+  /// Tile tap in the attachment panel: closes the panel, then starts the
+  /// picked flow after the frame (launching a native picker mid-rebuild
+  /// flickers on iOS).
+  void onAttachmentBoardItemTapped(IsmChatAttachmentType attachmentType) {
+    toggleAttachmentBoard(false, false);
+    IsmChatUtility.doLater(() => onBottomAttachmentTapped(attachmentType));
   }
 
   /// Handles bottom attachment type selection.
@@ -194,15 +251,27 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
     }
   }
 
-  /// Opens the same attachment sheet as the default composer paperclip.
-  Future<void> openAttachmentPicker(BuildContext context) async {
+  /// Whether attachments may be picked in this chat: shows the block dialog
+  /// when chatting isn't allowed, and asks the host's
+  /// [IsmChatPageProperties.isSendMediaAllowed].
+  Future<bool> canOpenAttachmentPicker(BuildContext context) async {
     if (!(_controller.conversation?.isChattingAllowed == true)) {
       _controller.showDialogCheckBlockUnBlock();
-      return;
+      return false;
     }
     if (!(await IsmChatProperties.chatPageProperties.isSendMediaAllowed
             ?.call(context, _controller.conversation) ??
         true)) {
+      return false;
+    }
+    return context.mounted;
+  }
+
+  /// Opens the attachment bottom sheet (host custom composers and the web
+  /// thread composer). The default mobile composer uses the inline panel
+  /// instead ([onAttachmentButtonPressed]).
+  Future<void> openAttachmentPicker(BuildContext context) async {
+    if (!await canOpenAttachmentPicker(context)) {
       return;
     }
     if (!context.mounted) {

@@ -237,6 +237,10 @@ class IsmChatStrings {
   static String get audio => IsmChatL10n.get('audio');
   static String get video => IsmChatL10n.get('video');
   static String get document => IsmChatL10n.get('document');
+
+  /// Localized "Contact" label for UI (attachment tile). [contact] stays the
+  /// untranslated message body used for comparisons.
+  static String get contactLabel => IsmChatL10n.get('contact');
   static String get addCaption => IsmChatL10n.get('addCaption');
   static String get sentContact => IsmChatL10n.get('sentContact');
   static String get sentLocation => IsmChatL10n.get('sentLocation');
@@ -390,4 +394,6 @@ class IsmChatStrings {
   static String get done => IsmChatL10n.get('done');
   static String get cameraHint => IsmChatL10n.get('cameraHint');
   static String get groupLabel => IsmChatL10n.get('groupLabel');
+  static String get contactsToSend => IsmChatL10n.get('contactsToSend');
+  static String get forwardTo => IsmChatL10n.get('forwardTo');
 }

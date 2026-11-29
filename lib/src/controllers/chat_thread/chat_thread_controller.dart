@@ -436,18 +436,84 @@ class IsmChatThreadController extends GetxController {
       IsmChatUtility.hideKeyboard();
     }
     _showEmojiBoard.value = showEmoji ?? !showEmojiBoard;
+    // Same keyboard-height area: swapping panels doesn't move the composer.
+    if (showEmojiBoard) _showAttachmentBoard.value = false;
   }
 
   void closeEmojiBoard() => toggleEmojiBoard(false, false);
 
-  /// Hides the emoji panel without touching focus, so the soft keyboard can
-  /// take its place (e.g. when the user taps the reply field).
+  /// Hides the emoji and attachment panels without touching focus, so the
+  /// soft keyboard can take their place (e.g. when the user taps the reply
+  /// field). [IsmChatComposerPanelSlot] keeps the transition jump-free.
   void hideEmojiBoardForKeyboard() {
     if (showEmojiBoard) _showEmojiBoard.value = false;
+    if (showAttachmentBoard) _showAttachmentBoard.value = false;
   }
 
   void _onReplyFocusChanged() {
     if (replyFocusNode.hasFocus) hideEmojiBoardForKeyboard();
+  }
+
+  // ------------------------------------------------------- attachment board
+
+  final _showAttachmentBoard = false.obs;
+
+  /// Inline keyboard-height attachment panel below the thread composer.
+  bool get showAttachmentBoard => _showAttachmentBoard.value;
+
+  /// True while the emoji or attachment panel occupies the keyboard area.
+  bool get isComposerPanelOpen => showEmojiBoard || showAttachmentBoard;
+
+  /// Opens or closes the thread attachment panel. Mirrors
+  /// [IsmChatPageUiStateManagementMixin.toggleAttachmentBoard].
+  void toggleAttachmentBoard([
+    bool? show,
+    bool focusKeyboard = true,
+  ]) {
+    final open = show ?? !showAttachmentBoard;
+    if (open) {
+      IsmChatUtility.rememberKeyboardViewInset(IsmChatConfig.contextOrNull);
+      IsmChatUtility.hideKeyboard();
+      _showEmojiBoard.value = false;
+    } else if (focusKeyboard && showAttachmentBoard) {
+      replyFocusNode.requestFocus();
+    }
+    _showAttachmentBoard.value = open;
+  }
+
+  void closeAttachmentBoard() => toggleAttachmentBoard(false, false);
+
+  /// Closes both panels without raising the keyboard (back press, recording).
+  void closeComposerPanels() {
+    _showEmojiBoard.value = false;
+    _showAttachmentBoard.value = false;
+  }
+
+  /// Thread paperclip: opens the attachment panel, or swaps it back for the
+  /// keyboard when it is already open.
+  Future<void> onAttachmentButtonPressed(BuildContext context) async {
+    if (showAttachmentBoard) {
+      toggleAttachmentBoard(false);
+      return;
+    }
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    final page = IsmChatUtility.chatPageController;
+    if (!await page.canOpenAttachmentPicker(context)) return;
+    syncSendTarget();
+    toggleAttachmentBoard(true);
+  }
+
+  /// Tile tap in the thread attachment panel: closes the panel and starts the
+  /// picked flow as a thread reply.
+  void onAttachmentBoardItemTapped(IsmChatAttachmentType attachmentType) {
+    closeAttachmentBoard();
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    syncSendTarget();
+    IsmChatUtility.doLater(() {
+      if (!IsmChatUtility.chatPageControllerRegistered) return;
+      IsmChatUtility.chatPageController
+          .onBottomAttachmentTapped(attachmentType);
+    });
   }
 
   // -------------------------------------------------------------- lifecycle
@@ -540,6 +606,7 @@ class IsmChatThreadController extends GetxController {
     hideMentionSuggestions();
     _clearComposerRecording();
     _showEmojiBoard.value = false;
+    _showAttachmentBoard.value = false;
     _emojiBoardTab.value = IsmChatEmojiBoardTab.emoji;
     // From here on, attachments picked in the panel are thread replies.
     syncSendTarget();
@@ -579,6 +646,7 @@ class IsmChatThreadController extends GetxController {
     hideMentionSuggestions();
     _clearComposerRecording();
     _showEmojiBoard.value = false;
+    _showAttachmentBoard.value = false;
     _emojiBoardTab.value = IsmChatEmojiBoardTab.emoji;
     clearSendTarget();
   }

@@ -384,6 +384,7 @@ class IsmChatCommonViewModel {
                 action: '',
                 customType: pendingMessage.customType,
                 body: pendingMessage.body,
+                mentionedUsers: pendingMessage.mentionedUsers ?? const [],
                 sentAt: pendingMessage.sentAt,
               ),
               lastMessageSentAt: pendingMessage.sentAt,

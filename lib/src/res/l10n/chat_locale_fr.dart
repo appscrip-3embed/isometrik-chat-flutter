@@ -292,4 +292,6 @@ const Map<String, String> kIsmChatLocaleFr = {
   'done': 'Terminé',
   'cameraHint': 'Maintenez pour une vidéo, touchez pour une photo',
   'groupLabel': 'Groupe',
+  'contactsToSend': 'Envoyer des contacts',
+  'forwardTo': 'Transférer à',
 };

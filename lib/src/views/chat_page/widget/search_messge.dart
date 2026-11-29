@@ -75,23 +75,26 @@ class _IsmChatSearchMessgaeState extends State<IsmChatSearchMessgae> {
     );
   }
 
+  /// Host search / composer theme → its text style (as before); SDK default →
+  /// token title on the chat background.
+  TextStyle? _emptyTitleStyle(BuildContext context) =>
+      IsmChatThemeResolver.hasCustomSearchTextFieldTheme
+          ? _emptyStateTextStyle(context)
+          : null;
+
   Widget _buildBody(BuildContext context) => Obx(
         () {
           final messages = _controller.searchMessages;
           final isLoading = _controller.isSearchMessagesLoading;
-          final emptyStyle = _emptyStateTextStyle(context);
+          final emptyStyle = _emptyTitleStyle(context);
 
           if (_query.trim().isEmpty) {
             return _wrapKeyboardDismissBehavior(
-              Center(
-                child: SizedBox(
-                  width: IsmChatDimens.percentWidth(.7),
-                  child: Text(
-                    IsmChatStrings.noSearch,
-                    style: emptyStyle,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
+              IsmChatEmptyState(
+                icon: Icons.search_rounded,
+                title: IsmChatStrings.noSearch,
+                subtitle: IsmChatStrings.searchMessagesEmptyHint,
+                titleStyle: emptyStyle,
               ),
             );
           }
@@ -102,11 +105,10 @@ class _IsmChatSearchMessgaeState extends State<IsmChatSearchMessgae> {
           }
           if (messages.isEmpty) {
             return _wrapKeyboardDismissBehavior(
-              Center(
-                child: Text(
-                  IsmChatStrings.noMessageFound,
-                  style: emptyStyle,
-                ),
+              IsmChatEmptyState(
+                icon: Icons.search_off_rounded,
+                title: IsmChatStrings.noMessageFound,
+                titleStyle: emptyStyle,
               ),
             );
           }
@@ -157,15 +159,30 @@ class _IsmChatSearchMessgaeState extends State<IsmChatSearchMessgae> {
   Widget build(BuildContext context) {
     final searchFieldTheme =
         IsmChatThemeResolver.searchTextFieldFromConfig(context);
-    final inputStyle = searchFieldTheme.inputTextStyle ??
-        IsmChatStyles.w600White16;
-    final hintStyle = searchFieldTheme.hintTextStyle ?? inputStyle;
+    final tokens = IsmChatDesignTokens.of(context);
+    final headerTheme = IsmChatConfig.chatTheme.chatPageHeaderTheme;
+    final hostField = IsmChatThemeResolver.hasCustomSearchTextFieldTheme;
+
+    // Host search / composer theme → field exactly as before. SDK default →
+    // translucent pill that reads on the header colour.
+    final barColor = headerTheme?.backgroundColor ??
+        IsmChatConfig.chatTheme.primaryColor ??
+        tokens.accent;
+    final onBar =
+        headerTheme?.iconColor ?? IsmChatDesignTokens.foregroundFor(barColor);
+    final inputStyle = hostField
+        ? searchFieldTheme.inputTextStyle ?? IsmChatStyles.w600White16
+        : tokens.body.copyWith(color: onBar);
+    final hintStyle = hostField
+        ? searchFieldTheme.hintTextStyle ?? inputStyle
+        : tokens.body.copyWith(color: onBar.withValues(alpha: .7));
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      backgroundColor:
-          IsmChatConfig.chatTheme.chatPageTheme?.backgroundColor ??
-              IsmChatColors.whiteColor,
+      // Same fallback as the chat page in light mode; dark canvas in dark
+      // mode so results / empty states stay readable.
+      backgroundColor: IsmChatConfig.chatTheme.chatPageTheme?.backgroundColor ??
+          (tokens.isDark ? tokens.canvas : IsmChatColors.whiteColor),
       appBar: IsmChatAppBar(
         height: IsmChatDimens.fiftyFive,
         onBack: !IsmChatResponsive.isWeb(context)
@@ -177,14 +194,21 @@ class _IsmChatSearchMessgaeState extends State<IsmChatSearchMessgae> {
               },
         backIcon: Icons.close_rounded,
         title: IsmChatInputField(
-          fillColor: searchFieldTheme.backgroundColor ??
-              IsmChatConfig.chatTheme.primaryColor,
+          fillColor: hostField
+              ? searchFieldTheme.backgroundColor ??
+                  IsmChatConfig.chatTheme.primaryColor
+              : onBar.withValues(alpha: .16),
           autofocus: false,
           focusNode: _searchFocusNode,
-          hint: 'Search message..',
+          hint: IsmChatStrings.searchMessagesHint,
           hintStyle: hintStyle,
-          cursorColor: searchFieldTheme.cursorColor ??
-              IsmChatColors.whiteColor,
+          cursorColor: hostField
+              ? searchFieldTheme.cursorColor ?? IsmChatColors.whiteColor
+              : onBar,
+          borderRadius: hostField ? null : 12,
+          contentPadding: hostField
+              ? null
+              : const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           style: inputStyle,
           controller: _controller.textEditingController,
           onChanged: _onSearchChanged,
