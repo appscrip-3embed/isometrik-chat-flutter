@@ -39,6 +39,7 @@ class IsmChatImage extends StatelessWidget {
     super.key,
     this.radius,
     this.backgroundColor,
+    this.initialsColor,
   })  : _name = name ?? 'U',
         _isProfileImage = false;
 
@@ -51,6 +52,7 @@ class IsmChatImage extends StatelessWidget {
     super.key,
     this.radius,
     this.backgroundColor,
+    this.initialsColor,
   })  : _name = name ?? 'U',
         _isProfileImage = true,
         assert(dimensions != null, 'Dimensions cannot be null');
@@ -58,6 +60,13 @@ class IsmChatImage extends StatelessWidget {
   final String imageUrl;
   final String? name;
   final Color? backgroundColor;
+
+  /// Color of the fallback initials shown when there is no profile image.
+  ///
+  /// Defaults to [IsmChatThemeData.primaryColor]. Set it (together with
+  /// [backgroundColor]) when the avatar sits on a surface close to the
+  /// primary color, where the default initials would not be visible.
+  final Color? initialsColor;
   final double? dimensions;
   final bool isNetworkImage;
   final double? radius;
@@ -75,18 +84,21 @@ class IsmChatImage extends StatelessWidget {
           child: isNetworkImage
               ? _NetworkImage(
                   backgroundColor: backgroundColor,
+                  initialsColor: initialsColor,
                   imageUrl: imageUrl,
                   isProfileImage: _isProfileImage,
                   name: _name)
               : isBytes
                   ? _MemeroyImage(
                       backgroundColor: backgroundColor,
+                      initialsColor: initialsColor,
                       imageUrl: imageUrl,
                       name: _name,
                       isProfileImage: _isProfileImage,
                     )
                   : _FileImage(
                       backgroundColor: backgroundColor,
+                      initialsColor: initialsColor,
                       imageUrl: imageUrl,
                       name: _name,
                       isProfileImage: _isProfileImage,
@@ -101,17 +113,20 @@ class _FileImage extends StatelessWidget {
     required this.name,
     required this.isProfileImage,
     this.backgroundColor,
+    this.initialsColor,
   });
   final String imageUrl;
   final String name;
   final bool isProfileImage;
   final Color? backgroundColor;
+  final Color? initialsColor;
 
   @override
   Widget build(BuildContext context) {
     if (imageUrl.trim().isEmpty) {
       return _ErrorImage(
         backgroundColor: backgroundColor,
+        initialsColor: initialsColor,
         isProfileImage: isProfileImage,
         name: name,
       );
@@ -123,6 +138,7 @@ class _FileImage extends StatelessWidget {
       height: double.infinity,
       errorBuilder: (_, __, ___) => _ErrorImage(
         backgroundColor: backgroundColor,
+        initialsColor: initialsColor,
         isProfileImage: isProfileImage,
         name: name,
       ),
@@ -136,11 +152,13 @@ class _MemeroyImage extends StatelessWidget {
     required this.name,
     required this.isProfileImage,
     this.backgroundColor,
+    this.initialsColor,
   });
   final String imageUrl;
   final String name;
   final bool isProfileImage;
   final Color? backgroundColor;
+  final Color? initialsColor;
 
   @override
   Widget build(BuildContext context) {
@@ -151,6 +169,7 @@ class _MemeroyImage extends StatelessWidget {
     if (bytes == null || bytes.isEmpty) {
       return _ErrorImage(
         backgroundColor: backgroundColor,
+        initialsColor: initialsColor,
         isProfileImage: isProfileImage,
         name: name,
       );
@@ -162,6 +181,7 @@ class _MemeroyImage extends StatelessWidget {
       height: double.infinity,
       errorBuilder: (_, __, ___) => _ErrorImage(
         backgroundColor: backgroundColor,
+        initialsColor: initialsColor,
         isProfileImage: isProfileImage,
         name: name,
       ),
@@ -175,11 +195,13 @@ class _NetworkImage extends StatelessWidget {
     required bool isProfileImage,
     required String name,
     this.backgroundColor,
+    this.initialsColor,
   })  : _isProfileImage = isProfileImage,
         _name = name;
 
   final String imageUrl;
   final Color? backgroundColor;
+  final Color? initialsColor;
   final bool _isProfileImage;
   final String _name;
 
@@ -188,6 +210,7 @@ class _NetworkImage extends StatelessWidget {
     if (imageUrl.trim().isEmpty) {
       return _ErrorImage(
         backgroundColor: backgroundColor,
+        initialsColor: initialsColor,
         isProfileImage: _isProfileImage,
         name: _name,
       );
@@ -207,6 +230,7 @@ class _NetworkImage extends StatelessWidget {
               height: double.infinity,
               errorBuilder: (_, __, ___) => _ErrorImage(
                 backgroundColor: backgroundColor,
+                initialsColor: initialsColor,
                 isProfileImage: _isProfileImage,
                 name: _name,
               ),
@@ -223,7 +247,8 @@ class _NetworkImage extends StatelessWidget {
               ? _ProfileInitials(
                   name: _name,
                   style: IsmChatStyles.w600Black20.copyWith(
-                    color: IsmChatConfig.chatTheme.primaryColor,
+                    color:
+                        initialsColor ?? IsmChatConfig.chatTheme.primaryColor,
                   ),
                 )
               : const Center(
@@ -238,6 +263,7 @@ class _NetworkImage extends StatelessWidget {
         ),
         errorWidget: (context, url, error) => _ErrorImage(
             backgroundColor: backgroundColor,
+            initialsColor: initialsColor,
             isProfileImage: _isProfileImage,
             name: _name),
       );
@@ -249,11 +275,13 @@ class _ErrorImage extends StatelessWidget {
     required bool isProfileImage,
     required String name,
     this.backgroundColor,
+    this.initialsColor,
   })  : _isProfileImage = isProfileImage,
         _name = name;
 
   final bool _isProfileImage;
   final Color? backgroundColor;
+  final Color? initialsColor;
   final String _name;
 
   @override
@@ -271,7 +299,7 @@ class _ErrorImage extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
-                  color: IsmChatConfig.chatTheme.primaryColor,
+                  color: initialsColor ?? IsmChatConfig.chatTheme.primaryColor,
                 ),
               )
             : Container(

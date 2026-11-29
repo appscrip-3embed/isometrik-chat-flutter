@@ -150,6 +150,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
           next = next.copyWith(
             lastMessageDetails: next.lastMessageDetails?.copyWith(
               body: updated.body,
+              mentionedUsers: updated.mentionedUsers ?? const [],
             ),
           );
         }

@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 /// Widget to display multiple images/videos in a grid layout similar to WhatsApp
 class IsmChatMediaGridMessage extends StatefulWidget {
@@ -84,175 +85,186 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
       isWeb: IsmChatResponsive.isWeb(context),
     );
 
+    // Inside [MessageBubble]: time pill on an uncaptioned grid.
+    final timeChip = ismChatOnMediaTimeChip(context);
+
     // Caption is left-aligned under the grid and capped at the grid width.
     // Sender alignment is already handled by parent message bubble.
     return IsmChatMediaCaptionLayout(
       media: Padding(
-        padding: const EdgeInsets.only(bottom: 3),
-        child: SizedBox(
-          width: gridWidth,
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: crossAxisCount,
-              crossAxisSpacing: IsmChatMediaGridLayout.crossAxisSpacing,
-              mainAxisSpacing: IsmChatMediaGridLayout.crossAxisSpacing,
-              childAspectRatio: aspectRatio,
-            ),
-            itemCount: displayCount,
-            itemBuilder: (context, index) {
-              final message = messages[index];
-              final isImage =
-                  message.customType == IsmChatCustomMessageType.image;
-              final isVideo =
-                  message.customType == IsmChatCustomMessageType.video;
+        // Gap before the caption / time strip; none under a time pill.
+        padding: EdgeInsets.only(bottom: timeChip == null ? 3 : 0),
+        child: Stack(
+          children: [
+            SizedBox(
+              width: gridWidth,
+              child: GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: crossAxisCount,
+                  crossAxisSpacing: IsmChatMediaGridLayout.crossAxisSpacing,
+                  mainAxisSpacing: IsmChatMediaGridLayout.crossAxisSpacing,
+                  childAspectRatio: aspectRatio,
+                ),
+                itemCount: displayCount,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  final isImage =
+                      message.customType == IsmChatCustomMessageType.image;
+                  final isVideo =
+                      message.customType == IsmChatCustomMessageType.video;
 
-              if (!isImage && !isVideo) {
-                return const SizedBox.shrink();
-              }
-
-              final mediaUrl = isImage
-                  ? message.attachments?.first.mediaUrl ?? ''
-                  : message.attachments?.first.thumbnailUrl ?? '';
-
-              // Check if it's a valid network URL
-              final isNetworkImage = mediaUrl.isValidUrl;
-
-              // For web, check if it's bytes (stored as string representation)
-              final isBytes = !isNetworkImage &&
-                  IsmChatResponsive.isWeb(context) &&
-                  mediaUrl.isNotEmpty &&
-                  (mediaUrl.startsWith('[') || mediaUrl.contains('blob'));
-
-              // Check if it's a local file path that exists
-              final isLocalFile =
-                  !isNetworkImage && !isBytes && mediaUrl.isNotEmpty && !kIsWeb;
-
-              // Check if we should show remaining count overlay
-              // For 3 items: show on index 1 (second item)
-              // For 4+ items: show on index 3 (fourth item)
-              final showRemainingCount = remainingCount > 0 &&
-                  ((totalCount == 3 && index == 1) ||
-                      (totalCount >= 4 && index == 3));
-
-              return IsmChatTapHandler(
-                onTap: () {
-                  if (!IsmChatUtility.chatPageControllerRegistered) {
-                    return;
+                  if (!isImage && !isVideo) {
+                    return const SizedBox.shrink();
                   }
-                  final host = widget.gridHostMessage;
-                  if (host != null) {
-                    var previewIndex = index;
-                    if (showRemainingCount) {
-                      previewIndex = totalCount == 3 ? 2 : 4;
-                    }
-                    IsmChatUtility.chatPageController
-                        .tapForMediaPreviewAttachments(host, previewIndex);
-                    return;
-                  }
-                  // If tapping on the "+X" item, open preview starting from the next item
-                  IsmChatMessageModel messageToShow;
-                  if (showRemainingCount) {
-                    if (totalCount == 3) {
-                      messageToShow = messages[2];
-                    } else {
-                      messageToShow =
-                          messages.length > 4 ? messages[4] : message;
-                    }
-                  } else {
-                    messageToShow = message;
-                  }
-                  IsmChatUtility.chatPageController
-                      .tapForMediaPreview(messageToShow);
-                },
-                onLongPress: () {
-                  if (!IsmChatUtility.chatPageControllerRegistered) {
-                    return;
-                  }
-                  // Focus menu should preview the whole grid (host or first tile).
-                  final anchor = widget.gridHostMessage ??
-                      (widget.messages.length >= 2
-                          ? widget.messages.first
-                          : message);
-                  IsmChatUtility.chatPageController.onMessageLongPress(
-                    context,
-                    anchor,
+
+                  final mediaUrl = isImage
+                      ? message.attachments?.first.mediaUrl ?? ''
+                      : message.attachments?.first.thumbnailUrl ?? '';
+
+                  // Check if it's a valid network URL
+                  final isNetworkImage = mediaUrl.isValidUrl;
+
+                  // For web, check if it's bytes (stored as string representation)
+                  final isBytes = !isNetworkImage &&
+                      IsmChatResponsive.isWeb(context) &&
+                      mediaUrl.isNotEmpty &&
+                      (mediaUrl.startsWith('[') || mediaUrl.contains('blob'));
+
+                  // Check if it's a local file path that exists
+                  final isLocalFile = !isNetworkImage &&
+                      !isBytes &&
+                      mediaUrl.isNotEmpty &&
+                      !kIsWeb;
+
+                  // Check if we should show remaining count overlay
+                  // For 3 items: show on index 1 (second item)
+                  // For 4+ items: show on index 3 (fourth item)
+                  final showRemainingCount = remainingCount > 0 &&
+                      ((totalCount == 3 && index == 1) ||
+                          (totalCount >= 4 && index == 3));
+
+                  return IsmChatTapHandler(
+                    onTap: () {
+                      if (!IsmChatUtility.chatPageControllerRegistered) {
+                        return;
+                      }
+                      final host = widget.gridHostMessage;
+                      if (host != null) {
+                        var previewIndex = index;
+                        if (showRemainingCount) {
+                          previewIndex = totalCount == 3 ? 2 : 4;
+                        }
+                        IsmChatUtility.chatPageController
+                            .tapForMediaPreviewAttachments(host, previewIndex);
+                        return;
+                      }
+                      // If tapping on the "+X" item, open preview starting from the next item
+                      IsmChatMessageModel messageToShow;
+                      if (showRemainingCount) {
+                        if (totalCount == 3) {
+                          messageToShow = messages[2];
+                        } else {
+                          messageToShow =
+                              messages.length > 4 ? messages[4] : message;
+                        }
+                      } else {
+                        messageToShow = message;
+                      }
+                      IsmChatUtility.chatPageController
+                          .tapForMediaPreview(messageToShow);
+                    },
+                    onLongPress: () {
+                      if (!IsmChatUtility.chatPageControllerRegistered) {
+                        return;
+                      }
+                      // Focus menu should preview the whole grid (host or first tile).
+                      final anchor = widget.gridHostMessage ??
+                          (widget.messages.length >= 2
+                              ? widget.messages.first
+                              : message);
+                      IsmChatUtility.chatPageController.onMessageLongPress(
+                        context,
+                        anchor,
+                      );
+                    },
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(4),
+                          child: _buildGridImage(
+                            mediaUrl,
+                            isNetworkImage,
+                            isBytes,
+                            isLocalFile,
+                          ),
+                        ),
+                        if (showRemainingCount)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.6),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Center(
+                              child: Text(
+                                '+$remainingCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  shadows: [
+                                    Shadow(
+                                      offset: Offset(1, 1),
+                                      blurRadius: 2,
+                                      color: Colors.black54,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (isVideo && !showRemainingCount)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: const Center(
+                              child: Icon(
+                                Icons.play_circle,
+                                size: 40,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        if (message.isUploading == true && !showRemainingCount)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Center(
+                              child: SizedBox(
+                                width: 30,
+                                height: 30,
+                                child: IsmChatUtility.circularProgressBar(
+                                  IsmChatColors.blackColor,
+                                  IsmChatColors.whiteColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   );
                 },
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: _buildGridImage(
-                        mediaUrl,
-                        isNetworkImage,
-                        isBytes,
-                        isLocalFile,
-                      ),
-                    ),
-                    if (showRemainingCount)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.6),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Center(
-                          child: Text(
-                            '+$remainingCount',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 28,
-                              fontWeight: FontWeight.bold,
-                              shadows: [
-                                Shadow(
-                                  offset: Offset(1, 1),
-                                  blurRadius: 2,
-                                  color: Colors.black54,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (isVideo && !showRemainingCount)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.play_circle,
-                            size: 40,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    if (message.isUploading == true && !showRemainingCount)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Center(
-                          child: SizedBox(
-                            width: 30,
-                            height: 30,
-                            child: IsmChatUtility.circularProgressBar(
-                              IsmChatColors.blackColor,
-                              IsmChatColors.whiteColor,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
+              ),
+            ),
+            if (timeChip != null) timeChip,
+          ],
         ),
       ),
       // Caption from metadata only (captionMessage); body duplicates or holds
@@ -266,12 +278,8 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
     );
   }
 
-  bool _hasCaption(List<IsmChatMessageModel> messages) {
-    if (widget.gridHostMessage?.mediaGridCaption.isNotEmpty == true) {
-      return true;
-    }
-    return messages.any((msg) => msg.mediaGridCaption.isNotEmpty);
-  }
+  bool _hasCaption(List<IsmChatMessageModel> messages) =>
+      ismChatMediaGridHasCaption(messages, host: widget.gridHostMessage);
 
   Widget _buildCaption(BuildContext context, double captionWidth) {
     final messages = widget.messages;
@@ -303,6 +311,8 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
             textAlign: TextAlign.start,
             overflow: isExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
             maxLines: isExpanded ? null : 3,
+            // Room for the bubble's time on the last line.
+            trailingSpan: ismChatInlineTimeSpacer(context),
           ),
           if (_isCaptionOverflowing(
             caption,

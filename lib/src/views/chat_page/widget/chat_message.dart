@@ -153,6 +153,9 @@ class _IsmChatMessageState extends State<IsmChatMessage>
                     if (controller.showEmojiBoard) {
                       controller.toggleEmojiBoard(false, false);
                     }
+                    if (controller.showAttachmentBoard) {
+                      controller.toggleAttachmentBoard(false, false);
+                    }
                   },
             child: AbsorbPointer(
               absorbing: controller.isMessageSeleted,

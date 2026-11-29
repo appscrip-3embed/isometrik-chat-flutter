@@ -1942,6 +1942,19 @@ extension MentionMessage on IsmChatMessageModel {
   /// [IsmChatPageTheme.selfMessageTheme] / [opponentMessageTheme].
   TextStyle get fileAttachmentNameStyle => style;
 
+  /// Size and type line under the file name in `IsmChatFileMessage`
+  /// (`186 KB • PDF`): the bubble text style, smaller, at 70% opacity.
+  TextStyle get fileAttachmentMetaStyle => style.copyWith(
+        fontSize: (style.fontSize ?? 14) - 2,
+        fontWeight: FontWeight.w400,
+        color: _forwardedColor,
+      );
+
+  /// Fill of the document card in `IsmChatFileMessage`: the bubble text color
+  /// at low opacity, so the card reads as an inset on any bubble theme.
+  Color get fileAttachmentInsetColor =>
+      (style.color ?? textColor)!.withValues(alpha: 0.08);
+
   /// "Forwarded" label style derived from the message text color at 70% opacity.
   TextStyle get forwardedTextStyle => style.copyWith(
         fontSize: 12,
@@ -2256,6 +2269,8 @@ extension MentionMessage on IsmChatMessageModel {
   /// still image, GIF, video or media grid (not stickers).
   bool get isWideMediaBubble =>
       (customType == IsmChatCustomMessageType.image && !isStickerMessage) ||
+      // Document card is as wide as an image ([IsmChatFileMessage]).
+      customType == IsmChatCustomMessageType.file ||
       isGridDisplayableMedia ||
       (customType == IsmChatCustomMessageType.multipleAttachments &&
           multipleAttachmentLayout == MultipleAttachmentLayout.mediaGrid);

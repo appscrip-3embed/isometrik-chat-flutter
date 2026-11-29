@@ -112,6 +112,13 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
       if (_controller.showEmojiBoard) {
         _controller.showEmojiBoard = false;
       }
+      // Only a user drag closes the attachment panel; autoscroll for an
+      // incoming message must not.
+      if (_controller.showAttachmentBoard &&
+          notification is ScrollUpdateNotification &&
+          notification.dragDetails != null) {
+        _controller.showAttachmentBoard = false;
+      }
 
       final metrics = notification.metrics;
       _controller.showDownSideButton =
@@ -191,7 +198,10 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     _controller.messageFocusNode.addListener(
       () {
         if (_controller.messageFocusNode.hasFocus) {
+          // The keyboard takes the panel's place; IsmChatComposerPanelSlot
+          // keeps the panel on screen until the keyboard is up.
           _controller.showEmojiBoard = false;
+          _controller.showAttachmentBoard = false;
         }
         IsmChatProperties.chatPageProperties.meessageFieldFocusNode?.call(
             IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,

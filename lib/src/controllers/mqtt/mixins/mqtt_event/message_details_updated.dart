@@ -103,6 +103,7 @@ mixin IsmChatMqttEventMessageDetailsUpdatedMixin {
         nextConversation = nextConversation.copyWith(
           lastMessageDetails: nextConversation.lastMessageDetails?.copyWith(
             body: updated.body,
+            mentionedUsers: updated.mentionedUsers ?? const [],
           ),
         );
       }

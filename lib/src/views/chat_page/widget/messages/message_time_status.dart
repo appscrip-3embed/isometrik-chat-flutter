@@ -16,13 +16,21 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
   const IsmChatMessageTimeStatusRow({
     super.key,
     required this.message,
+    this.foregroundColor,
   });
 
   final IsmChatMessageModel message;
 
+  /// Overrides the time, "edited", pending and unread-tick colors (e.g. white
+  /// on [IsmChatMediaTimeChip]). The read tick and error icon keep theirs.
+  final Color? foregroundColor;
+
   @override
   Widget build(BuildContext context) {
     final status = IsmChatProperties.chatPageProperties.messageStatus;
+    final timeStyle = foregroundColor == null
+        ? message.timeStyle
+        : message.timeStyle.copyWith(color: foregroundColor);
     return Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment:
@@ -32,7 +40,7 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
           if (message.messageUpdated) ...[
             Text(
               IsmChatStrings.messageEdited,
-              style: message.timeStyle.copyWith(
+              style: timeStyle.copyWith(
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -40,7 +48,7 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
           ],
           Text(
             message.sentAt.toTimeString,
-            style: message.timeStyle,
+            style: timeStyle,
           ),
         ],
         if ((status?.shouldShowMessgaeStatus ?? true) &&
@@ -64,8 +72,9 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
             ] else ...[
               Icon(
                 Icons.watch_later_outlined,
-                color: IsmChatConfig.chatTheme.chatPageTheme
-                        ?.messageStatusTheme?.unreadCheckColor ??
+                color: foregroundColor ??
+                    IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
+                        ?.unreadCheckColor ??
                     IsmChatColors.whiteColor,
                 size: IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
                         ?.checkSize ??
@@ -86,7 +95,8 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
                   ? IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
                           ?.readCheckColor ??
                       Colors.blue
-                  : IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
+                  : foregroundColor ??
+                      IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
                           ?.unreadCheckColor ??
                       IsmChatColors.whiteColor,
               size: IsmChatConfig.chatTheme.chatPageTheme?.messageStatusTheme
@@ -98,6 +108,37 @@ class IsmChatMessageTimeStatusRow extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Time + status pill drawn over the bottom-right corner of uncaptioned media
+/// (image, GIF, video, grid) inside [MessageBubble], WhatsApp-style: white on
+/// a translucent dark fill so it reads on any picture.
+class IsmChatMediaTimeChip extends StatelessWidget {
+  const IsmChatMediaTimeChip({
+    super.key,
+    required this.message,
+  });
+
+  final IsmChatMessageModel message;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: IsmChatDimens.six,
+            vertical: IsmChatDimens.two,
+          ),
+          decoration: BoxDecoration(
+            color: IsmChatColors.blackColor.applyIsmOpacity(.4),
+            borderRadius: BorderRadius.circular(IsmChatDimens.ten),
+          ),
+          child: IsmChatMessageTimeStatusRow(
+            message: message,
+            foregroundColor: IsmChatColors.whiteColor,
+          ),
+        ),
+      );
 }
 
 /// Mini chat bubble under a sticker: same fill, border, and corner radius as

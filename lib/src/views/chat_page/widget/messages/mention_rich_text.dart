@@ -19,6 +19,7 @@ class IsmChatMentionRichText extends StatelessWidget {
     this.overflow,
     this.enableMentionTap = true,
     this.textAlign,
+    this.trailingSpan,
   });
 
   final String body;
@@ -34,6 +35,9 @@ class IsmChatMentionRichText extends StatelessWidget {
   final TextOverflow? overflow;
   final bool enableMentionTap;
   final TextAlign? textAlign;
+
+  /// Appended after [body], e.g. invisible room for a chat bubble's time row.
+  final InlineSpan? trailingSpan;
 
   List<LocalMentionAndLinkData> get _segments {
     if (message != null) {
@@ -55,9 +59,10 @@ class IsmChatMentionRichText extends StatelessWidget {
       textAlign: textAlign ?? TextAlign.start,
       text: TextSpan(
         style: resolvedStyle,
-        children: _segments
-            .map((e) => _spanForSegment(e, resolvedStyle))
-            .toList(),
+        children: [
+          ..._segments.map((e) => _spanForSegment(e, resolvedStyle)),
+          if (trailingSpan != null) trailingSpan!,
+        ],
       ),
       softWrap: true,
       maxLines: maxLines,

@@ -403,6 +403,12 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
     return CustomWillPopScope(
       onWillPop: () async {
         if (!GetPlatform.isAndroid) return false;
+        // Back closes an open emoji / attachment panel first (WhatsApp).
+        if (IsmChatUtility.chatPageControllerRegistered &&
+            IsmChatUtility.chatPageController.isComposerPanelOpen) {
+          IsmChatUtility.chatPageController.closeComposerPanels();
+          return false;
+        }
         return IsmChat.i.chatPageTag == null ? await navigateBack() : false;
       },
       child: GetPlatform.isIOS
@@ -443,7 +449,8 @@ class _IsmChatPageView extends StatelessWidget {
         decoration:
             IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme?.decoration,
         child: SafeArea(
-          bottom: !controller.showEmojiBoard,
+          // The panel slot below pads the home indicator while it is open.
+          bottom: !controller.isComposerPanelOpen,
           child: const IsmChatMessageField(),
         ),
       );
@@ -634,10 +641,15 @@ class _IsmChatPageView extends StatelessWidget {
                                     child: controller.isMessagesLoading
                                         ? const IsmChatLoadingDialog()
                                         : GestureDetector(
-                                            // Close overlay when tapping on messages area
+                                            // Close overlay when tapping on messages area;
+                                            // otherwise a tap closes the attachment panel.
                                             onTap: controller.hasOverlay
                                                 ? controller.closeOverlay
-                                                : null,
+                                                : controller.showAttachmentBoard
+                                                    ? () => controller
+                                                        .toggleAttachmentBoard(
+                                                            false, false)
+                                                    : null,
                                             child: AbsorbPointer(
                                               // Prevent interactions when overlay is shown
                                               absorbing: controller.hasOverlay,
@@ -805,10 +817,19 @@ class _IsmChatPageView extends StatelessWidget {
                                       controller,
                                     ),
                                   ],
-                                  // Emoji board (hidden when not shown)
-                                  Offstage(
-                                    offstage: !controller.showEmojiBoard,
-                                    child: const EmojiBoard(),
+                                  // Keyboard-height area: emoji board or
+                                  // attachment panel, swapped with the
+                                  // keyboard without moving the composer.
+                                  IsmChatComposerPanelSlot(
+                                    showEmoji: controller.showEmojiBoard,
+                                    showAttachments:
+                                        controller.showAttachmentBoard,
+                                    focusNode: controller.messageFocusNode,
+                                    emojiBoard: const EmojiBoard(),
+                                    attachmentBoard: IsmChatAttachmentBoard(
+                                      onSelected: controller
+                                          .onAttachmentBoardItemTapped,
+                                    ),
                                   ),
                                 ],
                               ),

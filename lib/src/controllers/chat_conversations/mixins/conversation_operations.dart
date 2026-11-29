@@ -119,6 +119,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
               conversationId:
                   lastReal.conversationId ?? conv.conversationId ?? '',
               body: lastReal.body,
+              mentionedUsers: lastReal.mentionedUsers ?? const [],
               customType: lastReal.customType,
               action: lastReal.action,
               deliverCount: lastReal.deliveredTo?.length ?? 0,
@@ -150,6 +151,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
               conversationId:
                   lastReal.conversationId ?? conv.conversationId ?? '',
               body: lastReal.body,
+              mentionedUsers: lastReal.mentionedUsers ?? const [],
               deliverCount: lastReal.deliveredTo?.length ?? 0,
               readCount: lastReal.readBy?.length ?? 0,
               sentByMe: lastReal.sentByMe,

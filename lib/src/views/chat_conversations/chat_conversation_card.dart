@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
@@ -323,24 +324,14 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
             IsmChatDimens.boxWidth4,
           ],
           Flexible(
-            child: Text(
+            child: _lastMessageText(
               widget.subtitle?.call(
                       context,
                       widget.conversation,
                       widget.conversation.lastMessageDetails?.messageBody ??
                           '') ??
                   '',
-              style: IsmChatConfig
-                      .chatTheme.chatListCardThemData?.subTitleTextStyle ??
-                  IsmChatStyles.w400Black12.copyWith(
-                    fontStyle:
-                        widget.conversation.lastMessageDetails?.customType ==
-                                IsmChatCustomMessageType.deletedForEveryone
-                            ? FontStyle.italic
-                            : FontStyle.normal,
-                  ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              _lastMessageStyle,
             ),
           ),
         ],
@@ -366,22 +357,101 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
               IsmChatDimens.boxWidth4,
             ],
             Flexible(
-              child: Text(
+              child: _lastMessageText(
                 widget.conversation.lastMessageDetails?.messageBody ?? '',
-                style: IsmChatConfig
-                        .chatTheme.chatListCardThemData?.subTitleTextStyle ??
-                    IsmChatStyles.w400Black12.copyWith(
-                      fontStyle:
-                          widget.conversation.lastMessageDetails?.customType ==
-                                  IsmChatCustomMessageType.deletedForEveryone
-                              ? FontStyle.italic
-                              : FontStyle.normal,
-                    ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                _lastMessageStyle,
               ),
             ),
           ],
         );
+  }
+
+  TextStyle get _lastMessageStyle =>
+      IsmChatConfig.chatTheme.chatListCardThemData?.subTitleTextStyle ??
+      IsmChatStyles.w400Black12.copyWith(
+        fontStyle: widget.conversation.lastMessageDetails?.customType ==
+                IsmChatCustomMessageType.deletedForEveryone
+            ? FontStyle.italic
+            : FontStyle.normal,
+      );
+
+  /// One-line last-message preview. `@mentions` are bold and keep the
+  /// subtitle colour, so the row reads like the bubble without a second hue.
+  Widget _lastMessageText(String text, TextStyle style) {
+    final segments = _previewMentionSegments(text);
+    if (segments == null) {
+      return Text(
+        text,
+        style: style,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+    final mentionStyle = style.copyWith(fontWeight: FontWeight.bold);
+    return Text.rich(
+      TextSpan(
+        children: [
+          for (final segment in segments)
+            TextSpan(
+              text: segment.text,
+              style: _isMentionSegment(segment) ? mentionStyle : null,
+            ),
+        ],
+      ),
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  /// Only this many characters of a body are parsed: the row shows one
+  /// ellipsized line, and parsing cost grows with body length.
+  static const int _mentionPreviewMaxChars = 300;
+
+  String? _mentionSourceText;
+  List<UserDetails>? _mentionSourceUsers;
+  List<LocalMentionAndLinkData>? _mentionSegments;
+
+  static bool _isMentionSegment(LocalMentionAndLinkData segment) =>
+      segment.isLink && segment.text.startsWith('@');
+
+  /// Segments for [text] when it is the raw last-message body and holds at
+  /// least one mention; `null` means render it as plain text.
+  ///
+  /// Labels the list builds itself ("Image", reactions, deleted, system rows)
+  /// and host [IsmChatConversationCard.subtitle] strings that rewrite the body
+  /// never equal [LastMessageDetails.body], so they are left untouched.
+  List<LocalMentionAndLinkData>? _previewMentionSegments(String text) {
+    final details = widget.conversation.lastMessageDetails;
+    if (details == null || text != details.body || !text.contains('@')) {
+      return null;
+    }
+    final mentioned = details.mentionedUsers ?? const <UserDetails>[];
+    if (text == _mentionSourceText &&
+        listEquals(mentioned, _mentionSourceUsers)) {
+      return _mentionSegments;
+    }
+
+    List<LocalMentionAndLinkData>? result;
+    try {
+      final source = text.length > _mentionPreviewMaxChars
+          ? text.characters.take(_mentionPreviewMaxChars).toString()
+          : text;
+      // Only this message's mentions: the open chat's members (web) belong to
+      // a different conversation and must not drive matching here.
+      final segments = ismChatMentionSegmentsForBody(
+        source,
+        mentioned,
+        authoritativeMentionedUsers: mentioned,
+      );
+      result = segments.any(_isMentionSegment) ? segments : null;
+    } catch (e, st) {
+      IsmChatLog.error(e, st);
+      result = null;
+    }
+    _mentionSourceText = text;
+    _mentionSourceUsers = mentioned;
+    _mentionSegments = result;
+    return result;
   }
 }

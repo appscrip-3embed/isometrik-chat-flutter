@@ -796,6 +796,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
             messageId: message.messageId ?? '',
             conversationId: message.conversationId ?? '',
             body: IsmChatUtility.lastMessageBodyForConversationSync(message),
+            mentionedUsers: message.mentionedUsers ?? const [],
             senderId: message.senderInfo?.userId,
             customType: message.customType,
             readBy: [],

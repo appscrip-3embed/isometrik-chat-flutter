@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 /// Bubble content for a message whose media is past the owner's storage
 /// allowance (`restricted: true`).
@@ -19,8 +20,12 @@ class IsmChatRestrictedMediaMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final caption = message.attachmentDisplayCaption;
     final textColor = message.textColor ?? IsmChatColors.greyColor;
+    // Inside [MessageBubble] with a caption: time on the caption's last line.
+    final timeSpacer = ismChatInlineTimeSpacer(context);
     return Padding(
-      padding: IsmChatDimens.edgeInsets4,
+      padding: timeSpacer == null
+          ? IsmChatDimens.edgeInsets4
+          : IsmChatDimens.edgeInsets4.copyWith(bottom: 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,8 +58,11 @@ class IsmChatRestrictedMediaMessage extends StatelessWidget {
           ),
           if (caption.isNotEmpty) ...[
             IsmChatDimens.boxHeight4,
-            Text(
-              caption,
+            Text.rich(
+              TextSpan(
+                text: caption,
+                children: [if (timeSpacer != null) timeSpacer],
+              ),
               style: message.style,
             ),
           ],

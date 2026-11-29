@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/message_inner_time_metrics.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -46,13 +47,33 @@ class MessageBubble extends StatelessWidget {
           ?.shouldShowTimeStatusInner ??
       true;
 
+  /// Where this bubble shows its time (see [ismChatBubbleTimePlacement]).
+  IsmChatTimePlacement _timePlacement(
+    List<IsmChatMessageModel>? groupedMessages,
+  ) =>
+      showMessageInCenter
+          ? IsmChatTimePlacement.strip
+          : ismChatBubbleTimePlacement(
+              _message,
+              groupedMedia: groupedMessages,
+            );
+
   /// Stickers paint time in [IsmChatStickerTimeCapsule] under the art, so they
-  /// skip the overlay inset (`bottom: 20`) used by decorated bubbles.
-  EdgeInsets _resolveBubblePadding(IsmChatPageController controller) {
+  /// skip the overlay inset (`bottom: 20`) used by decorated bubbles. Bodies
+  /// that reserve / paint the time themselves skip it too.
+  EdgeInsets _resolveBubblePadding(
+    List<IsmChatMessageModel>? groupedMessages,
+    IsmChatTimePlacement placement,
+  ) {
     if (_message.isStickerMessage) {
       return IsmChatDimens.edgeInsets0;
     }
-    final groupedMessages = _getGroupedMediaMessages(controller);
+    if (placement != IsmChatTimePlacement.strip) {
+      return IsmChatPageTheme.resolveBubblePadding(
+        custom: IsmChatConfig.chatTheme.chatPageTheme?.messageBubblePadding,
+        timeStatusInContent: true,
+      );
+    }
     final isMultipleMediaGrid = _message.customType ==
             IsmChatCustomMessageType.multipleAttachments &&
         _message.multipleAttachmentLayout == MultipleAttachmentLayout.mediaGrid;
@@ -124,33 +145,9 @@ class MessageBubble extends StatelessWidget {
   }
 
   /// Gets the bottom position for time/status indicator
-  /// Adjusts position when grid message has caption to avoid overlap
-  double _getTimeBottomPosition(IsmChatPageController controller) {
-    final groupedMessages = _getGroupedMediaMessages(controller);
-    final isGridMessage = groupedMessages != null && groupedMessages.isNotEmpty;
-
-    if (isGridMessage) {
-      final hasCaption = groupedMessages.any(
-            (msg) => msg.mediaGridCaption.isNotEmpty,
-          ) ||
-          _message.mediaGridCaption.isNotEmpty;
-
-      if (hasCaption) {
-        // Position time lower when caption is present
-        return IsmChatDimens.four;
-      }
-    }
-
-    // Default position
-    return IsmChatDimens.four;
-  }
-
   Widget _buildMessageContent(
-    BuildContext context,
-    IsmChatPageController controller,
+    List<IsmChatMessageModel>? groupedMessages,
   ) {
-    final groupedMessages = _getGroupedMediaMessages(controller);
-
     if (groupedMessages != null && groupedMessages.isNotEmpty) {
       // If we got grouped messages, it means this IS the first message in the group
       // Show grid for the first message
@@ -277,7 +274,7 @@ class MessageBubble extends StatelessWidget {
             : CrossAxisAlignment.start,
         children: [
           _buildBubbleHeader(controller),
-          _buildMessageContent(context, controller),
+          _buildMessageContent(_getGroupedMediaMessages(controller)),
           if (!showMessageInCenter && _showTimeStatusInner) ...[
             IsmChatDimens.boxHeight4,
             IgnorePointer(
@@ -304,6 +301,10 @@ class MessageBubble extends StatelessWidget {
         child: _buildStickerBubbleBody(context, controller),
       );
     }
+
+    final groupedMessages = _getGroupedMediaMessages(controller);
+    final placement = _timePlacement(groupedMessages);
+    final showTime = !showMessageInCenter && _showTimeStatusInner;
 
     return Container(
       key: IsmChatResponsive.isWeb(context) ? _globalKey : null,
@@ -337,17 +338,24 @@ class MessageBubble extends StatelessWidget {
         children: [
           SingleChildScrollView(
             padding: !showMessageInCenter
-                ? _resolveBubblePadding(controller)
+                ? _resolveBubblePadding(groupedMessages, placement)
                 : IsmChatDimens.edgeInsets0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildBubbleHeader(controller),
-                _buildMessageContent(context, controller),
+                IsmChatBubbleScope(
+                  message: _message,
+                  timePlacement: placement,
+                  showTime: showTime,
+                  child: _buildMessageContent(groupedMessages),
+                ),
                 // Width floor so the bottom-right time / "edited" row is not
                 // painted outside the bubble (see [ismChatInnerTimeStatusMinWidth]).
-                if (!showMessageInCenter && _showTimeStatusInner)
+                // Other placements carry the width in the body (inline
+                // spacer, media, contact).
+                if (showTime && placement == IsmChatTimePlacement.strip)
                   SizedBox(
                     width: ismChatInnerTimeStatusMinWidth(context, _message),
                     height: 0,
@@ -355,9 +363,11 @@ class MessageBubble extends StatelessWidget {
               ],
             ),
           ),
-          if (!showMessageInCenter && _showTimeStatusInner) ...[
+          if (showTime &&
+              (placement == IsmChatTimePlacement.strip ||
+                  placement == IsmChatTimePlacement.inline)) ...[
             Positioned(
-              bottom: _getTimeBottomPosition(controller),
+              bottom: IsmChatDimens.four,
               right: IsmChatDimens.ten,
               child: IgnorePointer(
                 child: Material(

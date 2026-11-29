@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatImageMessage extends StatefulWidget {
   const IsmChatImageMessage(this.message, {super.key});
@@ -51,6 +52,8 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
           );
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
+    // Inside [MessageBubble]: time pill on uncaptioned media.
+    final timeChip = ismChatOnMediaTimeChip(context);
     return Material(
       color: Colors.transparent,
       child: BlurFilter(
@@ -74,23 +77,28 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                     );
                   }
                 },
-                child: Container(
-                  constraints: BoxConstraints(
-                    maxWidth: maxWidth,
-                    maxHeight: maxHeight,
-                  ),
-                  child: _MessageMediaImage(
-                    message: message,
-                    isSticker: isSticker,
-                    isGif: isGif,
-                    maxWidth: maxWidth,
-                    maxHeight: maxHeight,
-                  ),
+                child: Stack(
+                  children: [
+                    Container(
+                      constraints: BoxConstraints(
+                        maxWidth: maxWidth,
+                        maxHeight: maxHeight,
+                      ),
+                      child: _MessageMediaImage(
+                        message: message,
+                        isSticker: isSticker,
+                        isGif: isGif,
+                        maxWidth: maxWidth,
+                        maxHeight: maxHeight,
+                      ),
+                    ),
+                    if (timeChip != null) timeChip,
+                  ],
                 ),
               ),
               caption: (!isGif &&
                       !isSticker &&
-                      message.metaData?.caption?.isNotEmpty == true)
+                      ismChatShowsMediaCaption(message))
                   ? Padding(
                       padding: IsmChatDimens.edgeInsetsTop5,
                       child: LayoutBuilder(
@@ -129,6 +137,9 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                                       ? TextOverflow.visible
                                       : TextOverflow.ellipsis,
                                   maxLines: isExpanded ? null : 3,
+                                  // Room for the bubble's time on the last line.
+                                  trailingSpan:
+                                      ismChatInlineTimeSpacer(context),
                                 ),
                                 if (!isExpanded && didOverflow)
                                   Align(

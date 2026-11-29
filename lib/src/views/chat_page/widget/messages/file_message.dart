@@ -7,216 +7,249 @@ import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
+/// Document bubble, WhatsApp-style: a preview on top, then a row with the
+/// type icon, the file name and `size • TYPE`.
+///
+/// PDF: the preview is the `thumbnailUrl` image (page 1), cropped to the top
+/// of the page. Plain text: its first lines. Word and Excel: no preview, only
+/// the row. If the thumbnail cannot be loaded (e.g. 403 when the object is
+/// missing from storage) the preview collapses and the row stays.
+///
+/// Colors come from the bubble theme: the card fill is
+/// `message.fileAttachmentInsetColor` and the text uses
+/// `message.fileAttachmentNameStyle` / `message.fileAttachmentMetaStyle`.
 class IsmChatFileMessage extends StatelessWidget {
   const IsmChatFileMessage(this.message, {super.key});
 
   final IsmChatMessageModel message;
 
+  /// Preview width / height. Shows the top of page 1, like WhatsApp.
+  static const double previewAspectRatio = 2.4;
+
   @override
   Widget build(BuildContext context) {
-    final memoryImage = message.attachments?.first.mediaUrl?.isValidUrl == true
-        ? MemoryImage(Uint8List(0))
-        : IsmChatUtility.chatPageController.getMemoryImage(message.sentAt,
-            (message.attachments?.first.thumbnailUrl ?? '').strigToUnit8List);
     final attachment = message.attachments?.first;
-    final documentIcon = IsmChatDocumentIcon.assetFor(attachment);
-    final docKind = IsmChatDocumentIcon.kindFor(attachment);
-    // Word and Excel have no page render. The JPEG in thumbnailUrl is only
-    // for the API. Keep the type badge in the area above the file name.
-    final showTypeThumbnail = docKind == IsmChatDocumentKind.word ||
-        docKind == IsmChatDocumentKind.excel;
-    // Plain text: show the first lines from the file URL or local path.
-    final showTxtPreview = docKind == IsmChatDocumentKind.text;
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
+    final preview = _buildPreview(attachment);
+    // Same width cap as image bubbles. Inside a narrower parent (reply,
+    // multi-attachment, thread panel) the card takes the parent's width.
+    final maxWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      context.width,
+      isWeb: IsmChatResponsive.isWeb(context),
+    );
     return BlurFilter.widget(
       isBlured: data?.shouldBlured ?? false,
       sigmaX: data?.sigmaX ?? 3,
       sigmaY: data?.sigmaY ?? 3,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          IsmChatTapHandler(
-            onTap: () {
-              if (IsmChatUtility.chatPageControllerRegistered) {
-                IsmChatUtility.chatPageController.tapForMediaPreview(message);
-              }
-            },
-            onLongPress: () {
-              if (IsmChatUtility.chatPageControllerRegistered) {
-                IsmChatUtility.chatPageController.onMessageLongPress(
-                  context,
-                  message,
-                );
-              }
-            },
-            child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(IsmChatDimens.ten),
-            ),
-            child: kIsWeb
-                ? Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      Container(
-                        alignment: Alignment.topCenter,
-                        width: double.maxFinite,
-                        height: IsmChatDimens.twoHundredTwenty,
-                        child: showTxtPreview
-                            ? _TxtFilePreview(
-                                attachment: attachment,
-                              )
-                            : showTypeThumbnail
-                                ? _DocumentTypeThumbnail(asset: documentIcon)
-                                : IsmChatPdfView(
-                                    filePath: attachment?.mediaUrl,
-                                  ),
-                      ),
-                      Container(
-                        height: IsmChatDimens.fifty,
-                        width: double.maxFinite,
-                        color: message.backgroundColor,
-                        child: Container(
-                          color: (message.sentByMe
-                                  ? IsmChatColors.whiteColor
-                                  : IsmChatColors.greyColor)
-                              .applyIsmOpacity(0.2),
-                          padding: IsmChatDimens.edgeInsets4,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SvgPicture.asset(
-                                documentIcon,
-                                height: IsmChatDimens.thirtyTwo,
-                                width: IsmChatDimens.thirtyTwo,
-                              ),
-                              IsmChatDimens.boxWidth4,
-                              Flexible(
-                                child: Text(
-                                  attachment?.resolvedFileName(
-                                        messageBody: message.body,
-                                      ) ??
-                                      '',
-                                  style: message.fileAttachmentNameStyle,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                : Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [
-                      if (attachment?.mediaUrl?.isNotEmpty == true)
-                        SizedBox(
-                            width: IsmChatDimens.percentWidth(.5),
-                            height: IsmChatDimens.oneHundredThirty,
-                            child: showTxtPreview
-                                ? _TxtFilePreview(
-                                    attachment: attachment,
-                                  )
-                                : showTypeThumbnail
-                                    ? _DocumentTypeThumbnail(
-                                        asset: documentIcon,
-                                      )
-                                    : IsmChatPdfThumbnail.shouldRenderPage(
-                                            attachment)
-                                        // Web used to store the PDF URL in thumbnailUrl.
-                                        // Image.network cannot decode that; render page 1.
-                                        ? IsmChatPdfThumbnail(
-                                            pdfUrl: attachment?.mediaUrl ?? '',
-                                          )
-                                        : attachment?.mediaUrl?.isValidUrl ==
-                                                true
-                                            ? Image.network(
-                                                attachment?.thumbnailUrl ?? '',
-                                                fit: BoxFit.fill,
-                                              )
-                                            : Image(
-                                                image: memoryImage,
-                                                fit: BoxFit.fill,
-                                                gaplessPlayback: true,
-                                              )),
-                      Container(
-                        height: context.width * 0.15,
-                        width: double.maxFinite,
-                        color: message.backgroundColor,
-                        child: Container(
-                          color: (message.sentByMe
-                                  ? IsmChatColors.whiteColor
-                                  : IsmChatColors.greyColor)
-                              .applyIsmOpacity(0.2),
-                          padding: IsmChatDimens.edgeInsets4,
-                          child: Material(
-                            color: Colors.transparent,
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: [
-                                SvgPicture.asset(
-                                  documentIcon,
-                                  height: IsmChatDimens.thirtyTwo,
-                                  width: IsmChatDimens.thirtyTwo,
-                                ),
-                                IsmChatDimens.boxWidth4,
-                                Flexible(
-                                  child: Text(
-                                    attachment?.resolvedFileName(
-                                          messageBody: message.body,
-                                        ) ??
-                                        '',
-                                    style: message.fileAttachmentNameStyle,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-            ),
-          ),
-          if (message.isUploading == true)
-            IsmChatUtility.circularProgressBar(
-                IsmChatColors.blackColor, IsmChatColors.whiteColor),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fills the document preview when the file is Word or Excel.
-///
-/// pdfx can only render PDFs. The badge sits above the file-name bar, which
-/// overlays the bottom of this box. Reuse [IsmChatDocumentIcon.assetFor].
-class _DocumentTypeThumbnail extends StatelessWidget {
-  const _DocumentTypeThumbnail({required this.asset});
-
-  final String asset;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.expand(
-        child: ColoredBox(
-          color: const Color(0xFFF4F6F8),
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: Padding(
-              padding: EdgeInsets.only(top: IsmChatDimens.eight),
-              child: SvgPicture.asset(
-                asset,
-                height: IsmChatDimens.fortyEight,
-                width: IsmChatDimens.fortyEight,
+      child: IsmChatTapHandler(
+        onTap: () {
+          if (IsmChatUtility.chatPageControllerRegistered) {
+            IsmChatUtility.chatPageController.tapForMediaPreview(message);
+          }
+        },
+        onLongPress: () {
+          if (IsmChatUtility.chatPageControllerRegistered) {
+            IsmChatUtility.chatPageController.onMessageLongPress(
+              context,
+              message,
+            );
+          }
+        },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: SizedBox(
+            width: double.infinity,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(IsmChatDimens.eight),
+              child: ColoredBox(
+                color: message.fileAttachmentInsetColor,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (preview != null) preview,
+                    _DocumentInfoRow(message: message, attachment: attachment),
+                  ],
+                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget? _buildPreview(AttachmentModel? attachment) {
+    switch (IsmChatDocumentIcon.kindFor(attachment)) {
+      case IsmChatDocumentKind.word:
+      case IsmChatDocumentKind.excel:
+        // The JPEG in thumbnailUrl is only a type badge for the API; the row
+        // already shows the icon.
+        return null;
+      case IsmChatDocumentKind.text:
+        return AspectRatio(
+          aspectRatio: previewAspectRatio,
+          child: _TxtFilePreview(attachment: attachment),
+        );
+      case IsmChatDocumentKind.pdf:
+        break;
+    }
+    // Older web messages stored the PDF URL in thumbnailUrl, so there is no
+    // image to show: draw page 1 from the PDF.
+    if (IsmChatPdfThumbnail.shouldRenderPage(attachment)) {
+      return AspectRatio(
+        aspectRatio: previewAspectRatio,
+        child: IsmChatPdfThumbnail(pdfUrl: attachment?.mediaUrl ?? ''),
       );
+    }
+    final image = _thumbnailImage(attachment);
+    if (image == null) return null;
+    return _DocumentThumbnail(image: image);
+  }
+
+  /// Network thumbnail once uploaded; while uploading, the page rendered at
+  /// pick time, stored as `Uint8List.toString()`.
+  ImageProvider? _thumbnailImage(AttachmentModel? attachment) {
+    final thumb = (attachment?.thumbnailUrl ?? '').trim();
+    if (thumb.isEmpty || thumb == 'null') return null;
+    if (thumb.isValidUrl) {
+      return _DocumentThumbnail.isDead(thumb) ? null : NetworkImage(thumb);
+    }
+    final bytes = thumb.strigToUnit8List;
+    if (bytes.isEmpty) return null;
+    return IsmChatUtility.chatPageControllerRegistered
+        ? IsmChatUtility.chatPageController.getMemoryImage(
+            message.sentAt,
+            bytes,
+          )
+        : MemoryImage(bytes);
+  }
+}
+
+/// Top of page 1, full card width.
+///
+/// `gaplessPlayback` keeps the local page on screen while the uploaded URL
+/// loads, so the bubble does not flash after sending.
+class _DocumentThumbnail extends StatelessWidget {
+  const _DocumentThumbnail({required this.image});
+
+  final ImageProvider image;
+
+  /// Thumbnail URLs that answered 4xx (object missing or denied). The image
+  /// cache keeps no failures, so without this every rebuild of the bubble
+  /// would request the dead URL again.
+  static final Set<String> _deadUrls = {};
+
+  static bool isDead(String url) =>
+      _deadUrls.contains(Uri.tryParse(url)?.toString() ?? url);
+
+  static void _remember(Object error) {
+    if (error is! NetworkImageLoadException) return;
+    if (error.statusCode < 400 || error.statusCode >= 500) return;
+    if (_deadUrls.length > 200) _deadUrls.remove(_deadUrls.first);
+    _deadUrls.add(error.uri.toString());
+  }
+
+  @override
+  Widget build(BuildContext context) => Image(
+        image: image,
+        fit: BoxFit.cover,
+        alignment: Alignment.topCenter,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, __, ___) => AspectRatio(
+          aspectRatio: IsmChatFileMessage.previewAspectRatio,
+          child: child,
+        ),
+        // Collapse the preview; the name row stays.
+        errorBuilder: (_, error, __) {
+          _remember(error);
+          return const SizedBox.shrink();
+        },
+      );
+}
+
+/// Icon, file name, and `size • TYPE`, like WhatsApp's document footer.
+/// Shows a spinner in place of the icon while the file uploads.
+class _DocumentInfoRow extends StatelessWidget {
+  const _DocumentInfoRow({required this.message, required this.attachment});
+
+  final IsmChatMessageModel message;
+  final AttachmentModel? attachment;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = _metaLine(attachment);
+    return Padding(
+      padding: IsmChatDimens.edgeInsets8,
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: IsmChatDimens.thirtyTwo,
+            child: message.isUploading == true
+                ? Padding(
+                    padding: EdgeInsets.all(IsmChatDimens.six),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: message.textColor,
+                    ),
+                  )
+                : SvgPicture.asset(IsmChatDocumentIcon.assetFor(attachment)),
+          ),
+          IsmChatDimens.boxWidth8,
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  attachment?.resolvedFileName(messageBody: message.body) ?? '',
+                  style: message.fileAttachmentNameStyle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (meta.isNotEmpty) ...[
+                  IsmChatDimens.boxHeight2,
+                  Text(
+                    meta,
+                    style: message.fileAttachmentMetaStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// `186 KB • PDF`. Either part is left out when unknown.
+  static String _metaLine(AttachmentModel? attachment) {
+    final parts = <String>[];
+    final size = attachment?.size ?? 0;
+    if (size > 0) {
+      parts.add(
+        IsmChatUtility.formatBytes(size, size < 1024 * 1024 ? 0 : 1),
+      );
+    }
+    final type = _typeLabel(attachment);
+    if (type.isNotEmpty) parts.add(type);
+    return parts.join(' • ');
+  }
+
+  static String _typeLabel(AttachmentModel? attachment) {
+    var extension = (attachment?.extension ?? '').trim();
+    if (extension.isEmpty) {
+      final name = (attachment?.name ?? '').trim();
+      final dot = name.lastIndexOf('.');
+      if (dot >= 0 && dot < name.length - 1) {
+        extension = name.substring(dot + 1);
+      }
+    }
+    return extension.replaceAll('.', '').toUpperCase();
+  }
 }
 
 /// First chunk of a plain-text file for the bubble preview (not the API JPG).

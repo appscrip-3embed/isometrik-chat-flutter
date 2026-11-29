@@ -11,6 +11,23 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
   IsmChatConversationsController get _controller =>
       this as IsmChatConversationsController;
 
+  /// Pending rows being retried right now, keyed `conversationId:sentAt`.
+  ///
+  /// A reconnect fires several connectivity events, and opening a chat also
+  /// flushes. A media retry uploads before it sends, so without this guard
+  /// two flushes would both upload and both send the same row.
+  static final Set<String> _retryingPendingKeys = <String>{};
+
+  /// Attachment types whose bytes must be uploaded before the message is sent.
+  static const Set<IsmChatMediaType> _uploadableAttachmentTypes = {
+    IsmChatMediaType.image,
+    IsmChatMediaType.video,
+    IsmChatMediaType.audio,
+    IsmChatMediaType.file,
+    IsmChatMediaType.gif,
+    IsmChatMediaType.sticker,
+  };
+
   /// Sends any pending messages stored in the local database.
   ///
   /// `conversationId`: The ID of the conversation to send pending messages for.
@@ -36,145 +53,306 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
             '';
 
     for (final x in messages.values) {
-      final conversation = _controller.getConversation(x.conversationId ?? '') ??
-          await IsmChatConfig.dbWrapper?.getConversation(x.conversationId ?? '');
-      final notificationTitle = IsmChatUtility.resolveSendNotificationTitle(
-        conversation: conversation,
-        conversationId: x.conversationId,
-        senderDetails: _controller.userDetails,
-        senderUserName: senderUserName,
-      );
-      List<Map<String, dynamic>>? attachments;
-      if ([
-        IsmChatCustomMessageType.image,
-        IsmChatCustomMessageType.audio,
-        IsmChatCustomMessageType.video,
-        IsmChatCustomMessageType.file
-      ].contains(x.customType)) {
-        final attachment = x.attachments?.first;
-        final bytes = File(attachment?.mediaUrl ?? '').readAsBytesSync();
-        final mediaOutcome = await _controller.commonController
-            .postMediaUrlWithSameNameHandling(
-          conversationId: x.conversationId ?? '',
-          nameWithExtension: attachment?.name ?? '',
-          mediaType: attachment?.attachmentType?.value ?? 0,
-          mediaId: attachment?.mediaId ?? '',
-          isLoading: false,
-          bytes: bytes,
-        );
-        if (mediaOutcome == null || mediaOutcome.cancelled) {
+      final key = '${x.conversationId}:${x.sentAt}';
+      if (!_retryingPendingKeys.add(key)) {
+        continue;
+      }
+      try {
+        // The list above is a snapshot. Another flush may have sent this row
+        // while earlier rows were uploading.
+        final stillPending = await IsmChatConfig.dbWrapper
+            ?.getMessage(x.conversationId ?? '', IsmChatDbBox.pending);
+        if (stillPending?.containsKey('${x.sentAt}') != true) {
           continue;
         }
-        final presignedUrlModel = mediaOutcome.presigned;
-        final forceUploadOnMessage = mediaOutcome.forceUploadOnMessage;
-        final outgoingMediaId = mediaOutcome.resolveOutgoingMediaId(
-          clientMediaId: attachment?.mediaId ?? '',
+        await _retryPendingMessage(
+          x,
+          senderUserName: senderUserName,
+          conversationId: conversationId,
         );
-
-        var mediaUrlPath = presignedUrlModel?.mediaUrl ?? '';
-        var thumbnailUrlPath = '';
-        if (IsmChatCustomMessageType.video == x.customType) {
-          if (mediaOutcome.isReshareExistingFile &&
-              (presignedUrlModel?.thumbnailUrl?.isNotEmpty ?? false)) {
-            thumbnailUrlPath = presignedUrlModel!.thumbnailUrl!;
-          } else {
-            final nameWithExtension = attachment?.thumbnailUrl?.split('/').last;
-            final thumbBytes =
-                File(attachment?.thumbnailUrl ?? '').readAsBytesSync();
-            final thumbOutcome = await _controller.commonController
-                .postMediaUrlWithSameNameHandling(
-              conversationId: x.conversationId ?? '',
-              nameWithExtension: nameWithExtension ?? '',
-              mediaType: 0,
-              mediaId: DateTime.now().millisecondsSinceEpoch.toString(),
-              isLoading: false,
-              bytes: thumbBytes,
-              isUpdateThumbnail: true,
-            );
-            if (thumbOutcome == null || thumbOutcome.cancelled) {
-              continue;
-            }
-            thumbnailUrlPath = thumbOutcome.presigned?.thumbnailUrl ?? '';
-          }
-        }
-        if (mediaUrlPath.isNotEmpty && (outgoingMediaId?.isNotEmpty ?? false)) {
-          attachments = [
-            {
-              'thumbnailUrl': IsmChatCustomMessageType.video == x.customType
-                  ? thumbnailUrlPath
-                  : mediaUrlPath,
-              'size': attachment?.size,
-              'name': attachment?.name,
-              'mimeType': attachment?.mimeType,
-              'mediaUrl': mediaUrlPath,
-              'mediaId': outgoingMediaId,
-              'extension': attachment?.extension,
-              'attachmentType': attachment?.attachmentType?.value,
-              if (forceUploadOnMessage) 'forceUpload': true,
-            }
-          ];
-        }
-      }
-      final isMessageSent = await _controller.commonController.sendMessage(
-        // Slack-style threads: a queued thread reply must be retried as a
-        // thread reply. Stored rows default to `true`, so channel messages
-        // keep the exact behaviour they had before threading existed.
-        showInConversation: x.showInConversation ?? true,
-        encrypted: x.customType == IsmChatCustomMessageType.text
-            ? (IsmChatConfig.messageEncrypted ?? false)
-            : false,
-        events: {'updateUnreadCount': true, 'sendPushNotification': true},
-        attachments: attachments,
-        mentionedUsers: x.mentionedUsers?.map((e) => e.toMap()).toList(),
-        metaData: IsmChatSensitiveContentMasker.stripLocalUnmaskedFromMeta(
-          x.metaData,
-        ),
-        messageType: x.messageType?.value ?? 0,
-        customType: x.customType?.name ?? '',
-        parentMessageId: x.parentMessageId,
-        deviceId: x.deviceId ?? '',
-        conversationId: x.conversationId ?? '',
-        notificationBody: () {
-          final apiPlain = IsmChatSensitiveContentMasker.resolveApiBody(
-            storedBody: x.body,
-            metaData: x.metaData,
-          );
-          final encrypted = x.customType == IsmChatCustomMessageType.text &&
-              (IsmChatConfig.messageEncrypted ?? false);
-          return encrypted
-              ? IsmChatUtility.truncateNotificationBody(apiPlain)
-              : apiPlain;
-        }(),
-        notificationTitle: notificationTitle,
-        body: () {
-          final apiPlain = IsmChatSensitiveContentMasker.resolveApiBody(
-            storedBody: x.body,
-            metaData: x.metaData,
-          );
-          final encrypted = x.customType == IsmChatCustomMessageType.text &&
-              (IsmChatConfig.messageEncrypted ?? false);
-          return encrypted
-              ? IsmChatUtility.encryptMessage(
-                  apiPlain,
-                  x.conversationId ?? '',
-                )
-              : apiPlain;
-        }(),
-        createdAt: x.sentAt,
-        isBroadcast: IsmChatUtility.chatPageControllerRegistered
-            ? IsmChatUtility.chatPageController.isBroadcast
-            : false,
-      );
-      if (isMessageSent && IsmChatUtility.chatPageControllerRegistered) {
-        final controller = IsmChatUtility.chatPageController;
-        if (!controller.isBroadcast) {
-          controller.didReactedLast = false;
-          await controller.getMessagesFromDB(conversationId);
-        }
-      } else if (isMessageSent) {
-        await _controller.getChatConversations();
+      } catch (e, st) {
+        // One bad row (missing file, bad bytes) must not block the rest.
+        IsmChatLog.error(e, st);
+      } finally {
+        _retryingPendingKeys.remove(key);
       }
     }
   }
-}
 
+  Future<void> _retryPendingMessage(
+    IsmChatMessageModel x, {
+    required String senderUserName,
+    required String conversationId,
+  }) async {
+    final conversation = _controller.getConversation(x.conversationId ?? '') ??
+        await IsmChatConfig.dbWrapper?.getConversation(x.conversationId ?? '');
+    final notificationTitle = IsmChatUtility.resolveSendNotificationTitle(
+      conversation: conversation,
+      conversationId: x.conversationId,
+      senderDetails: _controller.userDetails,
+      senderUserName: senderUserName,
+    );
+
+    final resolved = await _resolvePendingAttachments(x);
+    if (!resolved.ok) {
+      // Leave the row pending so the next reconnect or chat open retries it.
+      // Sending now would deliver only the caption or the "Image" label.
+      return;
+    }
+    final attachments = resolved.attachments;
+    final singleAttachmentType =
+        (attachments?.length == 1) ? x.attachments?.first.attachmentType : null;
+
+    final isMessageSent = await _controller.commonController.sendMessage(
+      // Slack-style threads: a queued thread reply must be retried as a
+      // thread reply. Stored rows default to `true`, so channel messages
+      // keep the exact behaviour they had before threading existed.
+      showInConversation: x.showInConversation ?? true,
+      encrypted: x.customType == IsmChatCustomMessageType.text
+          ? (IsmChatConfig.messageEncrypted ?? false)
+          : false,
+      events: {'updateUnreadCount': true, 'sendPushNotification': true},
+      attachments: attachments,
+      searchableTags: _pendingGifStickerSearchableTags(
+        x,
+        singleAttachmentType,
+      ),
+      mentionedUsers: x.mentionedUsers?.map((e) => e.toMap()).toList(),
+      metaData: IsmChatSensitiveContentMasker.stripLocalUnmaskedFromMeta(
+        x.metaData,
+      ),
+      messageType: x.messageType?.value ?? 0,
+      customType: _pendingOutgoingCustomType(x),
+      parentMessageId: x.parentMessageId,
+      deviceId: x.deviceId ?? '',
+      conversationId: x.conversationId ?? '',
+      notificationBody: () {
+        final apiPlain = IsmChatSensitiveContentMasker.resolveApiBody(
+          storedBody: x.body,
+          metaData: x.metaData,
+        );
+        final encrypted = x.customType == IsmChatCustomMessageType.text &&
+            (IsmChatConfig.messageEncrypted ?? false);
+        return encrypted
+            ? IsmChatUtility.truncateNotificationBody(apiPlain)
+            : apiPlain;
+      }(),
+      notificationTitle: notificationTitle,
+      body: () {
+        final apiPlain = IsmChatSensitiveContentMasker.resolveApiBody(
+          storedBody: x.body,
+          metaData: x.metaData,
+        );
+        final encrypted = x.customType == IsmChatCustomMessageType.text &&
+            (IsmChatConfig.messageEncrypted ?? false);
+        return encrypted
+            ? IsmChatUtility.encryptMessage(
+                apiPlain,
+                x.conversationId ?? '',
+              )
+            : apiPlain;
+      }(),
+      createdAt: x.sentAt,
+      isBroadcast: IsmChatUtility.chatPageControllerRegistered
+          ? IsmChatUtility.chatPageController.isBroadcast
+          : false,
+    );
+    if (isMessageSent && IsmChatUtility.chatPageControllerRegistered) {
+      final controller = IsmChatUtility.chatPageController;
+      if (!controller.isBroadcast) {
+        controller.didReactedLast = false;
+        await controller.getMessagesFromDB(conversationId);
+      }
+    } else if (isMessageSent) {
+      await _controller.getChatConversations();
+    }
+  }
+
+  /// Builds the outgoing attachments for a pending row.
+  ///
+  /// Every attachment that still points at local bytes is presigned and
+  /// uploaded; remote ones (location, story, Giphy) go out unchanged. This
+  /// covers single media, replies with media, and `AttachmentMessage:Multiple`.
+  /// `ok` is false when any upload fails: the caller must not send then.
+  Future<({bool ok, List<Map<String, dynamic>>? attachments})>
+      _resolvePendingAttachments(IsmChatMessageModel message) async {
+    final local = message.attachments ?? const <AttachmentModel>[];
+    if (local.isEmpty) {
+      return (ok: true, attachments: null);
+    }
+    final isMultiple =
+        message.customType == IsmChatCustomMessageType.multipleAttachments;
+    final outgoing = <Map<String, dynamic>>[];
+    for (final attachment in local) {
+      final type = attachment.attachmentType;
+      final source = attachment.mediaUrl?.trim() ?? '';
+      if (type == null ||
+          !_uploadableAttachmentTypes.contains(type) ||
+          source.isForceValidUrl) {
+        outgoing.add(attachment.toOutgoingMap());
+        continue;
+      }
+      final uploaded = await _uploadPendingAttachment(
+        conversationId: message.conversationId ?? '',
+        attachment: attachment,
+        type: type,
+        isMultiple: isMultiple,
+      );
+      if (uploaded == null) {
+        return (ok: false, attachments: null);
+      }
+      outgoing.add(uploaded);
+    }
+    return (ok: true, attachments: outgoing);
+  }
+
+  /// Presign + upload for one local attachment, with the same steps the
+  /// chat page uses on a live send (video also uploads its thumbnail).
+  Future<Map<String, dynamic>?> _uploadPendingAttachment({
+    required String conversationId,
+    required AttachmentModel attachment,
+    required IsmChatMediaType type,
+    required bool isMultiple,
+  }) async {
+    final bytes = await _pendingAttachmentBytes(
+      attachment.mediaUrl,
+      stored: attachment.bytes,
+    );
+    if (bytes.isEmpty) {
+      IsmChatLog.error(
+        'sendPendingMessgae: no local bytes for ${attachment.name}; '
+        'keeping message pending',
+      );
+      return null;
+    }
+    final clientMediaId = attachment.mediaId ?? '';
+    final outcome =
+        await _controller.commonController.postMediaUrlWithSameNameHandling(
+      conversationId: conversationId,
+      nameWithExtension: attachment.name ?? '',
+      // GIFs and stickers presign as images, same as the live send.
+      mediaType: type.usesGifStickerSchema
+          ? IsmChatMediaType.image.value
+          : type.value,
+      mediaId: clientMediaId,
+      bytes: bytes,
+      isLoading: false,
+    );
+    if (outcome == null || outcome.cancelled) {
+      return null;
+    }
+    final presigned = outcome.presigned;
+    final mediaUrl = presigned?.mediaUrl ?? '';
+    final mediaId =
+        outcome.resolveOutgoingMediaId(clientMediaId: clientMediaId) ?? '';
+    if (mediaUrl.isEmpty || mediaId.isEmpty) {
+      return null;
+    }
+
+    var thumbnailUrl = mediaUrl;
+    if (type == IsmChatMediaType.video) {
+      final reshareThumb = presigned?.thumbnailUrl ?? '';
+      if (outcome.isReshareExistingFile && reshareThumb.isNotEmpty) {
+        thumbnailUrl = reshareThumb;
+      } else {
+        final thumbBytes = await _pendingAttachmentBytes(
+          attachment.thumbnailUrl,
+        );
+        if (thumbBytes.isNotEmpty) {
+          final thumbOutcome = await _controller.commonController
+              .postMediaUrlWithSameNameHandling(
+            conversationId: conversationId,
+            nameWithExtension: '$clientMediaId.png',
+            mediaType: IsmChatMediaType.image.value,
+            mediaId: clientMediaId,
+            bytes: thumbBytes,
+            isLoading: false,
+            isUpdateThumbnail: true,
+          );
+          if (thumbOutcome == null || thumbOutcome.cancelled) {
+            return null;
+          }
+          final uploadedThumb = thumbOutcome.presigned?.thumbnailUrl ?? '';
+          if (uploadedThumb.isNotEmpty) {
+            thumbnailUrl = uploadedThumb;
+          }
+        }
+      }
+    }
+
+    return AttachmentModel(
+      thumbnailUrl: thumbnailUrl,
+      size: attachment.size,
+      name: attachment.name,
+      mimeType: attachment.mimeType,
+      mediaUrl: mediaUrl,
+      mediaId: mediaId,
+      extension: attachment.extension,
+      attachmentType: type,
+      // Matches the live send: the grid uses the thumbnail, single uses the file.
+      stillUrl: isMultiple ? thumbnailUrl : mediaUrl,
+      mediaWidth: attachment.mediaWidth,
+      mediaHeight: attachment.mediaHeight,
+      forceUpload: outcome.forceUploadOnMessage ? true : null,
+    ).toOutgoingMap();
+  }
+
+  /// Bytes for a pending attachment, from whatever the row kept.
+  ///
+  /// Rows store either the bytes themselves, a file path (mobile), or
+  /// `Uint8List.toString()` (web files, video thumbnails).
+  Future<Uint8List> _pendingAttachmentBytes(
+    String? source, {
+    Uint8List? stored,
+  }) async {
+    if (stored != null && stored.isNotEmpty) {
+      return stored;
+    }
+    final value = source?.trim() ?? '';
+    if (value.isEmpty || value == 'null') {
+      return Uint8List(0);
+    }
+    if (value.startsWith('[')) {
+      return value.strigToUnit8List;
+    }
+    if (kIsWeb) {
+      return Uint8List(0);
+    }
+    final file = File(value);
+    if (!await file.exists()) {
+      return Uint8List(0);
+    }
+    return file.readAsBytes();
+  }
+
+  /// Wire `customType`, same rules as the chat page's live send.
+  ///
+  /// Uses [IsmChatCustomMessageType.value] (`AttachmentMessage:Multiple`),
+  /// never the Dart enum name: receivers map unknown names to text.
+  String _pendingOutgoingCustomType(IsmChatMessageModel message) {
+    if (message.messageType == IsmChatMessageType.reply) {
+      return IsmChatCustomMessageType.reply.value;
+    }
+    if (message.customType != IsmChatCustomMessageType.multipleAttachments) {
+      final type = message.attachments?.firstOrNull?.attachmentType;
+      if (type != null && type.usesGifStickerSchema) {
+        return type.attachmentMessageCustomType;
+      }
+    }
+    return message.customType?.value ?? '';
+  }
+
+  List<String>? _pendingGifStickerSearchableTags(
+    IsmChatMessageModel message,
+    IsmChatMediaType? type,
+  ) {
+    final name = message.attachments?.firstOrNull?.name ?? '';
+    if (type == IsmChatMediaType.gif) {
+      return ['/@gif', name];
+    }
+    if (type == IsmChatMediaType.sticker) {
+      return ['/@sticker', name];
+    }
+    return null;
+  }
+}

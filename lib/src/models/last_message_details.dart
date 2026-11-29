@@ -10,7 +10,8 @@ class LastMessageDetails {
 
   /// Resolves ciphertext/plaintext for list preview — root [body] or MQTT
   /// `messageDetailsUpdated` nested `details.body`.
-  static String _resolveWireBody(Map<String, dynamic> map, String decryptionId) {
+  static String _resolveWireBody(
+      Map<String, dynamic> map, String decryptionId) {
     final root = (map['body'] as String? ?? '').trim();
     if (root.isNotEmpty) {
       return IsmChatUtility.decryptMessage(root, decryptionId);
@@ -45,6 +46,19 @@ class LastMessageDetails {
       return groupcastId;
     }
     return conversationId;
+  }
+
+  /// Wire `mentionedUsers` rows (userId / wordCount / order). Malformed
+  /// entries are skipped so one bad row never drops the whole preview.
+  static List<UserDetails>? _mentionedUsersFromWire(Object? raw) {
+    if (raw is! List || raw.isEmpty) return null;
+    final users = <UserDetails>[];
+    for (final e in raw) {
+      if (e is Map) {
+        users.add(UserDetails.fromMap(Map<String, dynamic>.from(e)));
+      }
+    }
+    return users.isEmpty ? null : users;
   }
 
   factory LastMessageDetails.fromMap(Map<String, dynamic> map) {
@@ -149,6 +163,9 @@ class LastMessageDetails {
       meetingId: map['meetingId'] as String? ?? '',
       meetingType:
           map['meetingType'] != null ? map['meetingType'] as int? ?? 0 : null,
+      mentionedUsers: _mentionedUsersFromWire(
+        map['mentionedUsers'] ?? nestedDetails?['mentionedUsers'],
+      ),
     );
 
     details = _enrichGroupSystemLastMessageFromWire(details, map);
@@ -160,11 +177,11 @@ class LastMessageDetails {
           : details.body,
       // customType AttachmentMessage:Multiple stays multiple even when body
       // is a caption. The body placeholder still covers older payloads.
-      customType: details.customType ==
-                  IsmChatCustomMessageType.multipleAttachments ||
-              details.body == 'AttachmentMessage:Multiple'
-          ? IsmChatCustomMessageType.multipleAttachments
-          : details.customType,
+      customType:
+          details.customType == IsmChatCustomMessageType.multipleAttachments ||
+                  details.body == 'AttachmentMessage:Multiple'
+              ? IsmChatCustomMessageType.multipleAttachments
+              : details.customType,
       sentByMe: details.senderId.isNotEmpty
           ? details.senderId ==
               IsmChatConfig.communicationConfig.userConfig.userId
@@ -217,9 +234,7 @@ class LastMessageDetails {
 
     final wireUserId = (map['userId'] as String? ?? '').trim();
     final wireUserName = (map['userName'] as String? ?? '').trim();
-    if (actorId.isEmpty &&
-        wireUserId.isNotEmpty &&
-        wireUserId != subjectId) {
+    if (actorId.isEmpty && wireUserId.isNotEmpty && wireUserId != subjectId) {
       actorId = wireUserId;
       if (actorName.isEmpty && wireUserName.isNotEmpty) {
         actorName = wireUserName;
@@ -277,6 +292,7 @@ class LastMessageDetails {
     this.meetingId,
     this.meetingType,
     this.isInvalidMessage,
+    this.mentionedUsers,
   });
 
   final bool showInConversation;
@@ -306,6 +322,12 @@ class LastMessageDetails {
   final int? meetingType;
   final bool? audioOnly;
   final bool? isInvalidMessage;
+
+  /// Mentions in [body], used to bold `@name` spans in the conversation list.
+  ///
+  /// Belongs to [body]: [copyWith] drops it when [body] changes and no new
+  /// list is passed, so a stale list never styles a different message.
+  final List<UserDetails>? mentionedUsers;
 
   String get adminOpponentName =>
       memberId == IsmChatConfig.communicationConfig.userConfig.userId
@@ -340,6 +362,7 @@ class LastMessageDetails {
     int? meetingType,
     bool? audioOnly,
     bool? isInvalidMessage,
+    List<UserDetails>? mentionedUsers,
   }) =>
       LastMessageDetails(
         showInConversation: showInConversation ?? this.showInConversation,
@@ -368,6 +391,8 @@ class LastMessageDetails {
         meetingType: meetingType ?? this.meetingType,
         audioOnly: audioOnly ?? this.audioOnly,
         isInvalidMessage: isInvalidMessage ?? this.isInvalidMessage,
+        mentionedUsers: mentionedUsers ??
+            (body == null || body == this.body ? this.mentionedUsers : null),
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -397,6 +422,7 @@ class LastMessageDetails {
         'meetingType': meetingType,
         'audioOnly': audioOnly,
         'isInvalidMessage': isInvalidMessage,
+        'mentionedUsers': mentionedUsers?.map((e) => e.toMap()).toList(),
       }.removeNullValues();
 
   String toJson() => json.encode(toMap());

@@ -457,6 +457,7 @@ IsmChatConversationModel _conversationWithResyncedLastMessage(
           messageId: last.messageId ?? '',
           conversationId: last.conversationId ?? conversationId,
           body: IsmChatUtility.lastMessageBodyForConversationSync(last),
+          mentionedUsers: last.mentionedUsers ?? const [],
           customType: last.customType,
           action: last.action,
         )
@@ -472,6 +473,7 @@ IsmChatConversationModel _conversationWithResyncedLastMessage(
           messageId: last.messageId ?? '',
           conversationId: last.conversationId ?? conversationId,
           body: IsmChatUtility.lastMessageBodyForConversationSync(last),
+          mentionedUsers: last.mentionedUsers ?? const [],
           sentByMe: last.sentByMe,
           customType: last.customType,
           action: last.action,

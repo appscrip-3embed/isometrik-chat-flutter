@@ -8,6 +8,7 @@ export 'contact_info.dart';
 export 'conversation_info.dart';
 export 'conversation_media_widget.dart';
 export 'composer_emoji_board.dart';
+export 'composer_panel_slot.dart';
 export 'emoji_board.dart';
 export 'giphy_picker_panel.dart';
 export 'focus_menu.dart';

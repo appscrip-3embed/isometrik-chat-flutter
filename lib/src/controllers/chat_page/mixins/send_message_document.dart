@@ -296,7 +296,11 @@ mixin IsmChatPageSendMessageDocumentMixin {
   }
 
   /// First-page image for a PDF. Returns null for Word and Excel.
-  Future<({Uint8List bytes, String name})?> _renderPdfPageThumbnail(
+  ///
+  /// `extension` is the image format (`png`). Name the upload
+  /// `{mediaId}-thumb.{extension}`. Do not use the format's `toString()`:
+  /// that gave every PDF thumbnail the same name, `PdfPageImageFormat.png`.
+  Future<({Uint8List bytes, String extension})?> _renderPdfPageThumbnail(
     PlatformFile file,
     Uint8List bytes,
   ) async {
@@ -315,7 +319,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
     if (thumbnailBytes == null || thumbnailBytes.isEmpty) return null;
     return (
       bytes: thumbnailBytes,
-      name: pdfImage?.format.toString() ?? 'png',
+      extension: pdfImage?.format.name ?? 'png',
     );
   }
 
@@ -336,7 +340,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
       final thumbnailBytes = pdfThumbnail?.bytes ??
           (isPdf ? Uint8List(0) : _officeDocumentThumbnailJpeg(file));
       final thumbnailNameWithExtension =
-          pdfThumbnail?.name ?? '$mediaId-thumb.jpg';
+          '$mediaId-thumb.${pdfThumbnail?.extension ?? 'jpg'}';
       final nameWithExtension = file.name;
 
       PresignedUrlModel? presignedUrlModel;
@@ -494,7 +498,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
     final thumbnailBytes = pdfThumbnail?.bytes ??
         (isPdf ? null : _officeDocumentThumbnailJpeg(file));
     final thumbnailNameWithExtension =
-        pdfThumbnail?.name ?? '$mediaId-thumb.jpg';
+        '$mediaId-thumb.${pdfThumbnail?.extension ?? 'jpg'}';
     final thumbnailMediaId = mediaId;
     final nameWithExtension = file.name;
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatTextMessage extends StatefulWidget {
   const IsmChatTextMessage(
@@ -67,9 +68,10 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
                 style: message.style,
                 message: message,
                 maxLines: isExpanded ? null : 15,
-                overflow: isExpanded
-                    ? TextOverflow.visible
-                    : TextOverflow.ellipsis,
+                overflow:
+                    isExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
+                // Inside [MessageBubble]: room for the time on the last line.
+                trailingSpan: ismChatInlineTimeSpacer(context),
               ),
               if (isOverflowing)
                 Align(
@@ -134,17 +136,13 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
         width: widget.useIntrinsicBubbleWidth ? null : double.infinity,
         alignment:
             message.sentByMe ? Alignment.centerRight : Alignment.centerLeft,
-        constraints: BoxConstraints(
-          minHeight: (IsmChatResponsive.isWeb(context))
-              ? context.height * .04
-              : context.height * .05,
-        ),
+        // Reply-nested text (not intrinsic): the bubble already reserves the
+        // time strip, or the text keeps the time inline.
         padding: widget.useIntrinsicBubbleWidth
-            ? IsmChatDimens.edgeInsets4
-            : IsmChatDimens.edgeInsets4.copyWith(
-                // Room for [MessageBubble]'s bottom-right time overlay.
-                bottom: IsmChatDimens.sixteen + IsmChatDimens.four,
-              ),
+            ? IsmChatDimens.edgeInsets6_2
+            : ismChatInlineTimeReserve(context) != null
+                ? IsmChatDimens.edgeInsets4_2
+                : IsmChatDimens.edgeInsets4,
         child: _buildMessageBody(context, message),
       ),
     );

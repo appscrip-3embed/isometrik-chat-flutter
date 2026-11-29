@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 /// Renders AttachmentMessage:Multiple.
 ///
@@ -181,6 +182,8 @@ class _MultipleAttachmentCaption extends StatelessWidget {
         style: message.style,
         message: message,
         textAlign: TextAlign.start,
+        // Room for the bubble's time on the last line.
+        trailingSpan: ismChatInlineTimeSpacer(context),
       ),
     );
   }
