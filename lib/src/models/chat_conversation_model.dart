@@ -119,8 +119,11 @@ class IsmChatConversationModel {
         model.lastMessageDetails?.action ==
             IsmChatActionEvents.conversationDetailsUpdated.name) {
       IsmChatMessageModel? message;
-      if (IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context) &&
+      // Model parsing can run headless (push handler, cold start) before any
+      // navigator exists; the late context used to throw here.
+      final context = IsmChatConfig.contextOrNull;
+      if (context != null &&
+          IsmChatResponsive.isWeb(context) &&
           IsmChatUtility.chatPageControllerRegistered) {
         final controller = IsmChatUtility.chatPageController;
         if (controller.messages.isNotEmpty) {

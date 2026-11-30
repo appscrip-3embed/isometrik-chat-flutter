@@ -73,10 +73,17 @@ mixin IsmChatPageSendMessageDocumentMixin {
       return;
     }
 
-    final picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
-    );
+    // Throws when permission is denied or a picker is already open.
+    List<PlatformFile> picked;
+    try {
+      picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Document picker failed: $e', st);
+      return;
+    }
 
     if (picked.isNotEmpty) {
       final files = IsmChatUtility.clampOutboundPickerSelection(picked);

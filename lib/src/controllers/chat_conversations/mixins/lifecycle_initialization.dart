@@ -16,48 +16,65 @@ mixin IsmChatConversationsLifecycleInitializationMixin on GetxController {
   onInit() async {
     super.onInit();
     _controller.intilizedContrller = false;
-    _controller._isInterNetConnect();
-    _generateReactionList();
+    // Each step is isolated: one failure (e.g. the profile request on first
+    // login) used to skip everything after it — list load, pending-message
+    // flush and the MQTT health check — and surfaced as an uncaught error.
+    await _initStep('connectivity', () async => _controller._isInterNetConnect());
+    await _initStep('reactions', () async => _generateReactionList());
     // Cached conversations first so the list renders before user/API work.
-    await _controller.getConversationsFromDB();
-    _controller.conversationDrafts.assignAll(
-      await IsmChatConfig.dbWrapper?.getAllDrafts() ?? {},
-    );
-    var users = await IsmChatConfig.dbWrapper?.userDetailsBox
-        .get(IsmChatStrings.userData);
-    if (users != null) {
-      _controller.userDetails = UserDetails.fromJson(users);
-    }
-    // Refresh from API when cache is missing or has no first/last name —
-    // needed so FCM notificationTitle can use full name for 1:1 chats.
-    final cachedFullName =
-        '${_controller.userDetails?.metaData?.firstName ?? ''} ${_controller.userDetails?.metaData?.lastName ?? ''}'
-            .trim();
-    if (users == null || cachedFullName.isEmpty) {
-      await _controller.getUserData();
-    }
-    await _controller.getChatConversations();
-    if (Get.isRegistered<IsmChatMqttController>()) {
-      final mqttController = Get.find<IsmChatMqttController>();
-      await Future.wait([
-        mqttController.getChatConversationsUnreadCount(),
-        mqttController.getUserMessges(
-          senderIds: [
-            IsmChatConfig.communicationConfig.userConfig.userId.isNotEmpty
-                ? IsmChatConfig.communicationConfig.userConfig.userId
-                : _controller.userDetails?.userId ?? ''
-          ],
-        ),
-      ]);
-    }
-    await _controller.getBackGroundAssets();
-    unawaited(_controller.getBlockUser());
+    await _initStep('conversations from DB', _controller.getConversationsFromDB);
+    await _initStep('drafts', () async {
+      _controller.conversationDrafts.assignAll(
+        await IsmChatConfig.dbWrapper?.getAllDrafts() ?? {},
+      );
+    });
+    await _initStep('user details', () async {
+      var users = await IsmChatConfig.dbWrapper?.userDetailsBox
+          .get(IsmChatStrings.userData);
+      if (users != null) {
+        _controller.userDetails = UserDetails.fromJson(users);
+      }
+      // Refresh from API when cache is missing or has no first/last name —
+      // needed so FCM notificationTitle can use full name for 1:1 chats.
+      final cachedFullName =
+          '${_controller.userDetails?.metaData?.firstName ?? ''} ${_controller.userDetails?.metaData?.lastName ?? ''}'
+              .trim();
+      if (users == null || cachedFullName.isEmpty) {
+        await _controller.getUserData();
+      }
+    });
+    await _initStep('conversations from API', _controller.getChatConversations);
+    await _initStep('unread counts', () async {
+      if (Get.isRegistered<IsmChatMqttController>()) {
+        final mqttController = Get.find<IsmChatMqttController>();
+        await Future.wait([
+          mqttController.getChatConversationsUnreadCount(),
+          mqttController.getUserMessges(
+            senderIds: [
+              IsmChatConfig.communicationConfig.userConfig.userId.isNotEmpty
+                  ? IsmChatConfig.communicationConfig.userConfig.userId
+                  : _controller.userDetails?.userId ?? ''
+            ],
+          ),
+        ]);
+      }
+    });
+    await _initStep('background assets', _controller.getBackGroundAssets);
+    unawaited(_initStep('blocked users', _controller.getBlockUser));
     _controller
       ..intilizedContrller = true
-      ..scrollListener()
-      ..sendPendingMessgae();
-    unawaited(IsmChat.i.getStorageUsage());
+      ..scrollListener();
+    unawaited(_initStep('pending messages', _controller.sendPendingMessgae));
+    unawaited(_initStep('storage usage', IsmChat.i.getStorageUsage));
     _controller.startMqttHealthCheckForChatList();
+  }
+
+  Future<void> _initStep(String label, Future<Object?> Function() step) async {
+    try {
+      await step();
+    } catch (e, st) {
+      IsmChatLog.error('Chat list init step "$label" failed: $e', st);
+    }
   }
 
   /// Cleans up resources when the controller is closed.

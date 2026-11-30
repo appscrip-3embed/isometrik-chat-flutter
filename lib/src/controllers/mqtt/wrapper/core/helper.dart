@@ -120,6 +120,12 @@ class MqttHelper {
   bool get isConnected =>
       _client?.connectionStatus?.state == MqttConnectionState.connected;
 
+  /// Broker return code of the last connect attempt (null before any).
+  ///
+  /// `notAuthorized` / `badUsernameOrPassword` mean retrying with the same
+  /// credentials cannot succeed.
+  MqttConnectReturnCode? lastConnectReturnCode;
+
   /// Subscription for inbound MQTT messages; replaced on each successful connect.
   StreamSubscription<List<MqttReceivedMessage<MqttMessage>>>? _updatesSub;
 
@@ -389,6 +395,7 @@ class MqttHelper {
               : null,
         ),
       );
+      lastConnectReturnCode = res?.returnCode;
       if (res?.state == MqttConnectionState.connected) {
         _debugLog(
           'MQTT connect() finished (state: ${res?.state}, '
@@ -402,6 +409,8 @@ class MqttHelper {
         throw Exception('Failed MQTT connect: ${res?.state}');
       }
     } on NoConnectionException catch (e, st) {
+      lastConnectReturnCode =
+          _client?.connectionStatus?.returnCode ?? lastConnectReturnCode;
       disconnect();
       log('[MQTTHelper] - $e', stackTrace: st);
     } catch (e, st) {
@@ -510,6 +519,21 @@ class MqttHelper {
       _runZoneGuarded<void>(
         'requestAutoReconnectIfDisconnected',
         () async => client.doAutoReconnect(force: false),
+      ),
+    );
+  }
+
+  /// Forces the client's own auto-reconnect even if it believes it is
+  /// connected. Used when no PONG arrived for a while (dead socket after a
+  /// network switch or iOS resume, which is otherwise noticed only after the
+  /// keep-alive timeout, losing messages meanwhile).
+  void forceReconnect() {
+    final client = _client;
+    if (!_initialized || client == null || !client.autoReconnect) return;
+    unawaited(
+      _runZoneGuarded<void>(
+        'forceReconnect',
+        () async => client.doAutoReconnect(force: true),
       ),
     );
   }

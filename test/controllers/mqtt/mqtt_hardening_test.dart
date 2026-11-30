@@ -25,17 +25,15 @@ void main() {
     ctx.page.currentUser = me();
     final mqtt = putMqtt(ctx.api);
 
-    // `reactions` entries must be strings; a map used to throw a TypeError
-    // out of the MQTT listener.
+    // A conversationId that is not a string still fails the strict cast in
+    // the message model; it must be logged, not reach the host.
     await mqtt.onMqttEvent(
       event: EventModel(
         topic: 'msg',
         payload: {
           ...messageJson(messageId: 'bad-1', senderId: kOpponentId),
           'action': 'chatMessageSent',
-          'reactions': [
-            {'not': 'a string'},
-          ],
+          'conversationId': 12345,
         },
       ),
     );

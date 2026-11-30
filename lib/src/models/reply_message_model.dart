@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 
 class IsmChatReplyMessageModel {
   IsmChatReplyMessageModel({
@@ -23,16 +24,15 @@ class IsmChatReplyMessageModel {
         parentMessageUserId: map['parentMessageUserId'] as String? ?? '',
         parentMessageUserName: map['parentMessageUserName'] as String? ?? '',
         parentMessageMessageType: map['parentMessageMessageType'] != null
-            ? IsmChatCustomMessageType.fromMap(
-                map['parentMessageMessageType'] as String? ?? '')
+            ? IsmChatCustomMessageType.fromMap(map['parentMessageMessageType'])
             : null,
         parentMessageAttachmentUrl:
             map['parentMessageAttachmentUrl'] as String? ?? '',
         forMessageType: map['forMessageType'] != null
-            ? IsmChatCustomMessageType.fromMap(map['forMessageType'] as String)
+            ? IsmChatCustomMessageType.fromMap(map['forMessageType'])
             : null,
         parentMessageAttachmentDuration:
-            map['parentMessageAttachmentDuration'] as int? ?? 0,
+            ismReadInt(map['parentMessageAttachmentDuration']) ?? 0,
       );
 
   factory IsmChatReplyMessageModel.fromJson(String source) =>

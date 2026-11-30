@@ -123,8 +123,8 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
                   }
 
                   final mediaUrl = isImage
-                      ? message.attachments?.first.mediaUrl ?? ''
-                      : message.attachments?.first.thumbnailUrl ?? '';
+                      ? message.attachments?.firstOrNull?.mediaUrl ?? ''
+                      : message.attachments?.firstOrNull?.thumbnailUrl ?? '';
 
                   // Check if it's a valid network URL
                   final isNetworkImage = mediaUrl.isValidUrl;

@@ -16,6 +16,10 @@ mixin IsmChatConversationsConnectivityMixin on GetxController {
     _controller.connectivity = Connectivity();
     _controller.connectivitySubscription =
         _controller.connectivity?.onConnectivityChanged.listen((event) async {
+      if (Get.isRegistered<IsmChatMqttController>()) {
+        // Network switch: drop a socket that is probably dead already.
+        Get.find<IsmChatMqttController>().onNetworkChanged(event);
+      }
       await _controller.ensureMqttConnectionForChatList();
       _sendPendingMessage();
     });

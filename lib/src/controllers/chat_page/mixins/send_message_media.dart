@@ -1920,16 +1920,22 @@ Future<Uint8List> _compressedOrRawVideoBytes(
       !kIsWeb) {
     final compressionQuality = _resolveVideoCompressionQuality();
     if (compressionQuality != null) {
-      final mediaInfo = await VideoCompress.compressVideo(
-        webMediaModel.platformFile.path ?? '',
-        quality: compressionQuality,
-        deleteOrigin: false,
-      );
-      if (mediaInfo != null) {
-        final compressed = await mediaInfo.file?.readAsBytes();
-        if (compressed != null && compressed.isNotEmpty) {
-          return compressed;
+      // MediaCodec / AVFoundation failures and low storage throw here; send
+      // the original instead of leaving the bubble stuck on "uploading".
+      try {
+        final mediaInfo = await VideoCompress.compressVideo(
+          webMediaModel.platformFile.path ?? '',
+          quality: compressionQuality,
+          deleteOrigin: false,
+        );
+        if (mediaInfo != null) {
+          final compressed = await mediaInfo.file?.readAsBytes();
+          if (compressed != null && compressed.isNotEmpty) {
+            return compressed;
+          }
         }
+      } catch (e, st) {
+        IsmChatLog.error('Video compression failed, sending original: $e', st);
       }
     }
     return (await _readVideoBytes(webMediaModel)) ?? Uint8List(0);

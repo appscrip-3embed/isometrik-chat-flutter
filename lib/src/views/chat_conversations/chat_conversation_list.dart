@@ -204,8 +204,14 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       key: _listKey,
       padding: IsmChatDimens.edgeInsets0_10,
       itemCount: _itemCount(items),
-      findChildIndexCallback: (key) =>
-          key is ValueKey<String> ? indexById[key.value] : null,
+      // Separated lists interleave separators, so item i is child 2 * i.
+      // (findItemIndexCallback replaces this in newer Flutter, but host apps
+      // on older Flutter versions do not have it.)
+      // ignore: deprecated_member_use
+      findChildIndexCallback: (key) {
+        final item = key is ValueKey<String> ? indexById[key.value] : null;
+        return item == null ? null : item * 2;
+      },
       controller: _controller.conversationScrollController,
       physics: const AlwaysScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),

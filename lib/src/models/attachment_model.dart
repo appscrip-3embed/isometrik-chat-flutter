@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 import 'package:isometrik_chat_flutter/src/utilities/utilities.dart';
 
 class AttachmentModel {
@@ -32,18 +32,15 @@ class AttachmentModel {
 
   factory AttachmentModel.fromMap(Map<String, dynamic> map) => AttachmentModel(
         thumbnailUrl: map['thumbnailUrl'] as String? ?? '',
-        size: map['size'].runtimeType == double
-            ? int.tryParse(
-                (map['size'] as double? ?? 0).toString(),
-              )
-            : map['size'] as int? ?? 0,
+        size: ismReadInt(map['size']) ?? 0,
         name: _parseAttachmentName(map),
         mimeType: map['mimeType'] as String? ?? '',
         mediaUrl: map['mediaUrl'] as String? ?? '',
         mediaId: map['mediaId'] as String? ?? '',
         extension: map['extension'] as String? ?? '',
-        latitude: map['latitude'] as double? ?? 0,
-        longitude: map['longitude'] as double? ?? 0,
+        // Whole-degree coordinates decode as int; strings from some clients.
+        latitude: ismReadDouble(map['latitude']) ?? 0,
+        longitude: ismReadDouble(map['longitude']) ?? 0,
         title: map['title'] as String? ?? '',
         address: map['address'] as String? ?? '',
         stillUrl: map['stillUrl'] as String? ?? '',

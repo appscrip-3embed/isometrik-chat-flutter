@@ -52,9 +52,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     if (generation != _controller.chatOpenGeneration) return;
     if (!IsmChatUtility.chatPageControllerRegistered) return;
 
+    if (!_controller._hasRecorder) {
+      _controller
+        ..recordVoice = AudioRecorder()
+        .._hasRecorder = true;
+    }
     _controller
       ..chatInputController.clear()
-      ..recordVoice = AudioRecorder()
       ..isActionAllowed = false
       .._generateReactionList()
       .._startAnimated()
@@ -154,6 +158,12 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller.fabAnimationController?.dispose();
     _controller.holdController?.dispose();
     _controller.ifTimerMounted();
+    // Stops an in-progress recording (mic indicator) and frees the recorder.
+    _controller.forRecordTimer?.cancel();
+    if (_controller._hasRecorder) {
+      _controller._hasRecorder = false;
+      unawaited(_controller.recordVoice.dispose());
+    }
   }
 
   /// Sets up the current user details from configuration / loaded profile.

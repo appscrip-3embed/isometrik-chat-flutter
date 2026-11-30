@@ -530,6 +530,14 @@ mixin IsmChatPageVariablesMixin on GetxController {
 
   late AudioRecorder recordVoice;
 
+  /// Whether [recordVoice] was created (it is `late`). One recorder per
+  /// controller: a new native recorder used to be created on every chat open.
+  bool _hasRecorder = false;
+
+  /// Composer input / focus listeners are attached once per controller;
+  /// every chat open used to add another copy of each.
+  bool _inputListenersAdded = false;
+
   var _cameras = <CameraDescription>[];
 
   late CameraController _frontCameraController;

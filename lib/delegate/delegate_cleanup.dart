@@ -52,9 +52,9 @@ mixin IsmChatDelegateCleanupMixin {
   /// Disconnects from MQTT.
   Future<void> disconnectMQTT() async {
     if (Get.isRegistered<IsmChatMqttController>()) {
-      // Safe when already down; the connected flag is debounced and could
-      // skip a client that is still reconnecting.
-      Get.find<IsmChatMqttController>().mqttHelper.disconnect();
+      // Stays disconnected: health checks / connectivity / resume used to
+      // reconnect within ~90 s. Safe when already down.
+      Get.find<IsmChatMqttController>().disconnectByUser();
     }
   }
 
@@ -69,6 +69,12 @@ mixin IsmChatDelegateCleanupMixin {
     bool deleteFromServer = true,
     bool shouldUpdateLocal = true,
   }) async {
+    if (!IsmChatUtility.conversationControllerRegistered) {
+      IsmChatLog.error(
+        'IsmChat.i.deleteChat ignored: the chat list controller is not initialized',
+      );
+      return;
+    }
     await IsmChatUtility.conversationController.deleteChat(
       conversationId,
       deleteFromServer: deleteFromServer,
@@ -78,9 +84,11 @@ mixin IsmChatDelegateCleanupMixin {
 
   /// Deletes a chat from the database.
   Future<bool> deleteChatFormDB(String isometrickChatId,
-          {String conversationId = ''}) async =>
-      await Get.find<IsmChatMqttController>()
-          .deleteChatFormDB(isometrickChatId, conversationId: conversationId);
+      {String conversationId = ''}) async {
+    if (!Get.isRegistered<IsmChatMqttController>()) return false;
+    return Get.find<IsmChatMqttController>()
+        .deleteChatFormDB(isometrickChatId, conversationId: conversationId);
+  }
 
   /// Exits a group conversation.
   Future<void> exitGroup({

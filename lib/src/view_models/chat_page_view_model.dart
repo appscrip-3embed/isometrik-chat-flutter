@@ -129,8 +129,11 @@ class IsmChatPageViewModel {
         await IsmChatConfig.dbWrapper?.getConversation(conversationId);
     messages.removeWhere((m) => !m.isVisibleInGroupChat(conversation));
     if (searchText == null || searchText.isEmpty) {
-      final controller = IsmChatUtility.chatPageController;
-      if (controller.messages.isNotEmpty) {
+      // The chat may have closed while the request was in flight.
+      final controller = IsmChatUtility.chatPageControllerRegistered
+          ? IsmChatUtility.chatPageController
+          : null;
+      if (controller != null && controller.messages.isNotEmpty) {
         messages.removeWhere(
             (e) => e.messageId == controller.messages.last.messageId);
       }
@@ -145,7 +148,7 @@ class IsmChatPageViewModel {
         await IsmChatConfig.dbWrapper?.updateConversation(
           conversationId: conversationId,
           update: (latest) {
-            final openConversation = controller.conversation;
+            final openConversation = controller?.conversation;
             final base = latest ??
                 (openConversation?.conversationId == conversationId
                     ? openConversation
@@ -220,8 +223,11 @@ class IsmChatPageViewModel {
           IsmChatActionEvents.conversationDetailsUpdated.name,
         ].contains(e.action));
     if (searchText == null || searchText.isEmpty) {
-      final controller = IsmChatUtility.chatPageController;
-      if (controller.messages.isNotEmpty) {
+      // The chat may have closed while the request was in flight.
+      final controller = IsmChatUtility.chatPageControllerRegistered
+          ? IsmChatUtility.chatPageController
+          : null;
+      if (controller != null && controller.messages.isNotEmpty) {
         messages.removeWhere(
             (e) => e.messageId == controller.messages.last.messageId);
       }

@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 
 /// Data model representing a chat message.
 ///
@@ -344,7 +345,7 @@ class IsmChatMessageModel {
 
   factory IsmChatMessageModel.fromMap(Map<String, dynamic> map) {
     // Check if this is a broadcast message and get groupcastId from metaData for decryption
-    final metaDataMap = map['metaData'] as Map<String, dynamic>?;
+    final metaDataMap = ismReadMap(map['metaData']);
     final isBroadcastMessage =
         metaDataMap?['isBroadCastMessage'] as bool? ?? false;
     final groupcastIdFromMetaData =
@@ -363,9 +364,9 @@ class IsmChatMessageModel {
         decryptionId,
       ),
       action: map['action'] as String? ?? '',
-      updatedAt: map['updatedAt'] as int? ?? 0,
-      sentAt: map['sentAt'] as int? ?? 0,
-      unreadMessagesCount: map['unreadMessagesCount'] as int? ?? 0,
+      updatedAt: ismReadInt(map['updatedAt']) ?? 0,
+      sentAt: ismReadInt(map['sentAt']) ?? 0,
+      unreadMessagesCount: ismReadInt(map['unreadMessagesCount']) ?? 0,
       userId: map['userId'] as String? ?? map['initiatorId'] as String? ?? '',
       userName:
           map['userName'] as String? ?? map['initiatorName'] as String? ?? '',
@@ -375,29 +376,31 @@ class IsmChatMessageModel {
       privateOneToOne: map['privateOneToOne'] as bool? ?? false,
       showInConversation: map['showInConversation'] as bool? ?? true,
       readByAll: map['readByAll'] as bool? ?? false,
-      senderInfo: map['senderInfo'] != null &&
-              (map['senderInfo'] as Map<String, dynamic>).keys.isNotEmpty
-          ? UserDetails.fromMap(map['senderInfo'] as Map<String, dynamic>)
+      senderInfo: ismReadMap(map['senderInfo'])?.isNotEmpty == true
+          ? UserDetails.fromMap(ismReadMap(map['senderInfo'])!)
           : map['senderId'] != null
               ? UserDetails(
                   userProfileImageUrl:
                       map['senderProfileImageUrl'] as String? ?? '',
                   userName: map['senderName'] as String? ?? '',
                   userIdentifier: map['senderIdentifier'] as String? ?? '',
-                  userId: map['senderId'] as String,
+                  userId: ismReadString(map['senderId']) ?? '',
                   online: false,
                   lastSeen: 0,
-                  metaData: map['senderMetaData'] != null
+                  metaData: ismReadMap(map['senderMetaData']) != null
                       ? IsmChatMetaData(
-                          firstName:
-                              map['senderMetaData']['firstName'] as String? ??
-                                  '',
-                          lastName:
-                              map['senderMetaData']['lastName'] as String? ??
-                                  '',
-                          profilePic:
-                              map['senderMetaData']['profilePic'] as String? ??
-                                  '',
+                          firstName: ismReadString(
+                                ismReadMap(map['senderMetaData'])!['firstName'],
+                              ) ??
+                              '',
+                          lastName: ismReadString(
+                                ismReadMap(map['senderMetaData'])!['lastName'],
+                              ) ??
+                              '',
+                          profilePic: ismReadString(
+                                ismReadMap(map['senderMetaData'])!['profilePic'],
+                              ) ??
+                              '',
                         )
                       : IsmChatMetaData(
                           firstName: map['senderName'] as String? ?? '',
@@ -406,31 +409,30 @@ class IsmChatMessageModel {
                         ),
                 )
               : null,
-      metaData: map['metaData'] is Map
-          ? IsmChatMetaData.fromMap(
-              Map<String, dynamic>.from(map['metaData'] as Map),
-            )
-          : null,
+      metaData: metaDataMap != null ? IsmChatMetaData.fromMap(metaDataMap) : null,
       messagingDisabled: map['messagingDisabled'] as bool? ?? false,
-      membersCount: map['membersCount'] as int? ?? 0,
+      membersCount: ismReadInt(map['membersCount']) ?? 0,
       lastReadAt: parseLastReadAt(map['lastReadAt']),
-      attachments: map['attachments'] != null
-          ? (map['attachments'] as List<dynamic>)
-              .map((e) => AttachmentModel.fromMap(e as Map<String, dynamic>))
+      attachments: map['attachments'] is List
+          ? (map['attachments'] as List)
+              .map(ismReadMap)
+              .whereType<Map<String, dynamic>>()
+              .map(AttachmentModel.fromMap)
               .toList()
           : null,
-      lastMessageSentAt: map['lastMessageSentAt'] as int? ?? 0,
+      lastMessageSentAt: ismReadInt(map['lastMessageSentAt']) ?? 0,
       isGroup: map['isGroup'] as bool? ?? false,
       deliveredToAll: map['deliveredToAll'] as bool? ?? false,
+      // fromMap accepts the int form too; the `as String` cast threw on it.
       customType: map['customType'] != null
-          ? IsmChatCustomMessageType.fromMap(map['customType'] as String)
-          : map['action'] != null
+          ? IsmChatCustomMessageType.fromMap(map['customType'])
+          : map['action'] is String
               ? IsmChatCustomMessageType.fromAction(map['action'] as String)
               : null,
       createdByUserName: map['createdByUserName'] as String? ?? '',
       createdByUserImageUrl: map['createdByUserImageUrl'] as String? ?? '',
       createdBy: map['createdBy'] as String? ?? '',
-      conversationType: map['conversationType'] as int? ?? 0,
+      conversationType: ismReadInt(map['conversationType']) ?? 0,
       conversationTitle: map['conversationTitle'] as String?,
       conversationImageUrl: map['conversationImageUrl'] as String?,
       conversationId: map['conversationId'] as String? ?? '',
@@ -443,9 +445,9 @@ class IsmChatMessageModel {
       threadRootId: map['threadRootId'] as String?,
       replyCount: (map['replyCount'] as num?)?.toInt(),
       lastThreadReplyAt: (map['lastThreadReplyAt'] as num?)?.toInt(),
-      adminCount: map['adminCount'] as int? ?? 0,
+      adminCount: ismReadInt(map['adminCount']) ?? 0,
       messageType:
-          IsmChatMessageType.fromValue(map['messageType'] as int? ?? 0),
+          IsmChatMessageType.fromValue(ismReadInt(map['messageType']) ?? 0),
       memberId: map['memberId'] as String?,
       memberName: map['memberName'] as String?,
       sentByMe: true,
@@ -497,21 +499,26 @@ class IsmChatMessageModel {
             ),
       notificationTitle: map['notificationTitle'] as String? ?? '',
       notificationBody: map['notificationBody'] as String? ?? '',
+      // Stored rows hold JSON strings, the API sends maps, and an emoji key
+      // can map to null.
       reactions: (map['reactions'] is List)
-          ? (map['reactions'] as List)
-              .map((e) => MessageReactionModel.fromJson(e as String))
-              .toList()
+          ? [
+              for (final e in map['reactions'] as List)
+                if (e is String)
+                  MessageReactionModel.fromJson(e)
+                else if (ismReadMap(e) != null)
+                  MessageReactionModel.fromMap(ismReadMap(e)!),
+            ]
           : (map['reactions'] is Map)
-              ? (map['reactions'] as Map<String, dynamic>?)
-                  ?.keys
-                  .map(
-                    (e) => MessageReactionModel(
-                      emojiKey: e,
-                      userIds:
-                          (map['reactions'][e] as List<dynamic>).cast<String>(),
+              ? [
+                  for (final entry in (map['reactions'] as Map).entries)
+                    MessageReactionModel(
+                      emojiKey: '${entry.key}',
+                      userIds: entry.value is List
+                          ? [for (final id in entry.value as List) '$id']
+                          : <String>[],
                     ),
-                  )
-                  .toList()
+                ]
               : [],
       isUploading: map['isUploading'] as bool? ?? false,
       conversationDetails:
@@ -528,7 +535,7 @@ class IsmChatMessageModel {
       encrypted: map['encrypted'] as bool? ?? false,
       isInvalidMessage: map['isInvalidMessage'] as bool? ?? false,
       meetingType:
-          map['meetingType'] == null ? null : map['meetingType'] as int? ?? 0,
+          map['meetingType'] == null ? null : ismReadInt(map['meetingType']) ?? 0,
       messageUpdated: map['messageUpdated'] as bool? ?? false,
     );
 

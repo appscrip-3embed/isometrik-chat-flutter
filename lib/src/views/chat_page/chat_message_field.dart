@@ -404,11 +404,19 @@ class _MicOrSendButton extends StatelessWidget {
               }
               if (controller.showSendButton) {
                 if (controller.isEnableRecordingAudio) {
-                  var audioPath = await controller.recordVoice.stop() ?? '';
+                  var audioPath = '';
+                  try {
+                    audioPath = await controller.recordVoice.stop() ?? '';
+                  } catch (e, st) {
+                    IsmChatLog.error('Stopping voice recording failed: $e', st);
+                  }
                   controller
                     ..forRecordTimer?.cancel()
                     ..showSendButton = false
                     ..isEnableRecordingAudio = false;
+                  // Nothing was recorded (start failed, mic taken by a call):
+                  // reading File('') below used to throw.
+                  if (audioPath.isEmpty) return;
                   String? sizeMedia;
                   WebMediaModel? webMediaModel;
                   final audioAllowed = await IsmChatProperties
@@ -518,13 +526,6 @@ class _MicOrSendButton extends StatelessWidget {
                       controller.conversation?.lastMessageDetails?.userId ==
                           IsmChatConfig
                               .communicationConfig.userConfig.userId)) {
-                    controller
-                      ..isEnableRecordingAudio = true
-                      ..showSendButton = true
-                      ..forRecordTimer =
-                          Timer.periodic(const Duration(seconds: 1), (_) {
-                        controller.seconds++;
-                      });
                     String? audioPath;
                     if (!kIsWeb) {
                       final dir = await getApplicationDocumentsDirectory();
@@ -537,24 +538,40 @@ class _MicOrSendButton extends StatelessWidget {
                           'audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
                     }
 
-                    if (!kIsWeb) {
-                      const encoder = AudioEncoder.aacLc;
-                      if (!await controller.isEncoderSupported(encoder)) {
-                        return;
-                      }
+                    // Enter recording mode only once the recorder really
+                    // started: `start` throws when the mic is busy (a call,
+                    // another app), and the UI used to be stuck recording.
+                    try {
+                      if (!kIsWeb) {
+                        const encoder = AudioEncoder.aacLc;
+                        if (!await controller.isEncoderSupported(encoder)) {
+                          return;
+                        }
 
-                      const config =
-                          RecordConfig(encoder: encoder, numChannels: 1);
-                      await controller.recordVoice.start(
-                        config,
-                        path: audioPath,
-                      );
-                    } else {
-                      await controller.recordVoice.start(
-                        const RecordConfig(encoder: AudioEncoder.wav),
-                        path: audioPath,
-                      );
+                        const config =
+                            RecordConfig(encoder: encoder, numChannels: 1);
+                        await controller.recordVoice.start(
+                          config,
+                          path: audioPath,
+                        );
+                      } else {
+                        await controller.recordVoice.start(
+                          const RecordConfig(encoder: AudioEncoder.wav),
+                          path: audioPath,
+                        );
+                      }
+                    } catch (e, st) {
+                      IsmChatLog.error('Starting voice recording failed: $e', st);
+                      return;
                     }
+                    controller
+                      ..isEnableRecordingAudio = true
+                      ..showSendButton = true
+                      ..forRecordTimer?.cancel()
+                      ..forRecordTimer =
+                          Timer.periodic(const Duration(seconds: 1), (_) {
+                        controller.seconds++;
+                      });
                   }
                 }
               }

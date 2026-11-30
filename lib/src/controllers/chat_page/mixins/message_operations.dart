@@ -444,14 +444,14 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
       case IsmChatCustomMessageType.audio:
       case IsmChatCustomMessageType.file:
       case IsmChatCustomMessageType.multipleAttachments:
-        return replayMessage.attachments?.first.name;
+        return replayMessage.attachments?.firstOrNull?.name;
       case IsmChatCustomMessageType.contact:
-        return replayMessage.metaData?.contacts?.first.contactIdentifier;
+        return replayMessage.metaData?.contacts?.firstOrNull?.contactIdentifier;
       case IsmChatCustomMessageType.location:
       case IsmChatCustomMessageType.image:
-        return replayMessage.attachments?.first.mediaUrl;
+        return replayMessage.attachments?.firstOrNull?.mediaUrl;
       case IsmChatCustomMessageType.video:
-        return replayMessage.attachments?.first.thumbnailUrl;
+        return replayMessage.attachments?.firstOrNull?.thumbnailUrl;
       default:
         return replayMessage.body;
     }
@@ -674,15 +674,15 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
       await _openGalleryForMessage(message);
     } else if (message.metaData?.replyMessage?.parentMessageMessageType ==
         IsmChatCustomMessageType.file) {
-      var localPath = message.attachments?.first.mediaUrl;
+      var localPath = message.attachments?.firstOrNull?.mediaUrl;
       if (localPath == null) {
         return;
       }
       try {
         if (!kIsWeb) {
           final path = await IsmChatUtility.makeDirectoryWithUrl(
-              urlPath: message.attachments?.first.mediaUrl ?? '',
-              fileName: message.attachments?.first.name ?? '');
+              urlPath: message.attachments?.firstOrNull?.mediaUrl ?? '',
+              fileName: message.attachments?.firstOrNull?.name ?? '');
 
           if (path.path.isNotEmpty) {
             localPath = path.path;
@@ -695,7 +695,7 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
           } else {
             IsmChatBlob.fileDownloadWithBytes(
               localPath.strigToUnit8List,
-              downloadName: message.attachments?.first.name,
+              downloadName: message.attachments?.firstOrNull?.name,
             );
           }
         } else {

@@ -77,7 +77,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
     final message = widget.message;
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
-    final thumbnailUrl = message.attachments?.first.thumbnailUrl ?? '';
+    final thumbnailUrl = message.attachments?.firstOrNull?.thumbnailUrl ?? '';
     final isNetworkThumbnail = thumbnailUrl.isValidUrl;
     final frame = _frameSize(context);
     // Inside [MessageBubble]: time pill on an uncaptioned video.

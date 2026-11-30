@@ -29,7 +29,7 @@ class IsmChatFileMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final attachment = message.attachments?.first;
+    final attachment = message.attachments?.firstOrNull;
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
     final preview = _buildPreview(attachment);

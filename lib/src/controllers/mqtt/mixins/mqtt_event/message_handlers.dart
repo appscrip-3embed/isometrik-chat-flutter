@@ -264,10 +264,11 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     if (chatController.conversation?.conversationId != conversationId) {
       return;
     }
-    chatController.scheduleMessagesReload(conversationId);
     // Opponent replied / messaged — refresh our sent-message ticks from server
     // in case the read MQTT event was dropped (e.g. shared debouncer race).
-    chatController.requestMessageStatusSync();
+    chatController
+      ..scheduleMessagesReload(conversationId)
+      ..requestMessageStatusSync();
     await Future.delayed(const Duration(milliseconds: 50));
     final self2 = this;
     if (self2 is IsmChatMqttEventVariablesMixin) {

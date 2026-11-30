@@ -338,23 +338,36 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
 
   /// Shares media from a message.
   Future<void> shareMedia(IsmChatMessageModel message) async {
+    final attachment = message.attachments?.firstOrNull;
+    final mediaUrl = attachment?.mediaUrl ?? '';
+    if (mediaUrl.isEmpty) return;
+    // A download / file / share failure used to leave the (non-dismissible)
+    // loader up and throw unhandled.
+    var loaderOpen = true;
     IsmChatUtility.showLoader();
-    final path = await IsmChatUtility.makeDirectoryWithUrl(
-        urlPath: message.attachments?.first.mediaUrl ?? '',
-        fileName: message.attachments?.first.name ?? '');
-    if (path.path.isNotEmpty) {
-      final file = XFile(path.path);
+    try {
+      final name = (attachment?.name ?? '').trim();
+      final path = await IsmChatUtility.makeDirectoryWithUrl(
+        urlPath: mediaUrl,
+        fileName: name.isNotEmpty
+            ? name
+            : '${message.sentAt}.${attachment?.extension ?? 'bin'}',
+      );
       IsmChatUtility.closeLoader();
+      loaderOpen = false;
+      if (path.path.isEmpty) return;
       final result = await SharePlus.instance.share(ShareParams(
-        files: [file],
+        files: [XFile(path.path)],
       ));
       if (result.status == ShareResultStatus.success) {
         IsmChatUtility.showToast('Share your media');
         IsmChatLog.success('File shared: ${result.status}');
         IsmChatRoute.goBack();
       }
-    } else {
-      IsmChatUtility.closeLoader();
+    } catch (e, st) {
+      IsmChatLog.error('Sharing media failed: $e', st);
+    } finally {
+      if (loaderOpen) IsmChatUtility.closeLoader();
     }
   }
 

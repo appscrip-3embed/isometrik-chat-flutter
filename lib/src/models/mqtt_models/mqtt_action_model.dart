@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 
 /// Nested `details` object on `messageDetailsUpdated` MQTT payloads.
 class IsmChatMqttMessageDetails {
@@ -21,7 +22,7 @@ class IsmChatMqttMessageDetails {
             ? List<String>.from(map['searchableTags'] as List<dynamic>)
             : null,
         customType: map['customType'] != null
-            ? IsmChatCustomMessageType.fromMap(map['customType'] as String)
+            ? IsmChatCustomMessageType.fromMap(map['customType'])
             : null,
         metaData: map['metaData'] is Map
             ? IsmChatMetaData.fromMap(
@@ -127,8 +128,8 @@ class IsmChatMqttActionModel {
             ? IsmChatConversationModel.fromMap(
                 map['conversationDetails'] as Map<String, dynamic>)
             : null,
-        sentAt: map['sentAt'] as int? ?? 0,
-        lastMessageSentAt: map['lastMessageSentAt'] as int? ?? 0,
+        sentAt: ismReadInt(map['sentAt']) ?? 0,
+        lastMessageSentAt: ismReadInt(map['lastMessageSentAt']) ?? 0,
         initiatorId: () {
           final createdBy = map['createdBy']?.toString().trim() ?? '';
           if (createdBy.isNotEmpty) {
@@ -137,18 +138,18 @@ class IsmChatMqttActionModel {
           return map['initiatorId']?.toString().trim() ?? '';
         }(),
         initiatorName: map['initiatorName']?.toString().trim() ?? '',
-        memberId: map['memberId'] as String? ?? '',
-        memberName: map['memberName'] as String? ?? '',
-        action: IsmChatActionEvents.fromName(map['action'] as String? ?? ''),
-        reactionType: map['reactionType'] as String? ?? '',
-        reactionsCount: map['reactionsCount'] as int? ?? 0,
-        senderId: map['senderId'] as String? ?? '',
+        memberId: ismReadString(map['memberId']) ?? '',
+        memberName: ismReadString(map['memberName']) ?? '',
+        action: IsmChatActionEvents.fromName(ismReadString(map['action']) ?? ''),
+        reactionType: ismReadString(map['reactionType']) ?? '',
+        reactionsCount: ismReadInt(map['reactionsCount']) ?? 0,
+        senderId: ismReadString(map['senderId']) ?? '',
         senderName: map['senderName'] as String? ??
             map['userName'] as String? ??
             '',
         body: () {
           // Check metaData map directly for broadcast message info before parsing
-          final metaDataMap = map['metaData'] as Map<String, dynamic>?;
+          final metaDataMap = ismReadMap(map['metaData']);
           final isBroadcastMessage =
               metaDataMap?['isBroadCastMessage'] as bool? ?? false;
           final groupcastId = metaDataMap?['groupCastId'] as String? ?? '';
@@ -164,15 +165,17 @@ class IsmChatMqttActionModel {
           );
         }(),
         messageType:
-            IsmChatMessageType.fromValue(map['messageType'] as int? ?? 0),
+            IsmChatMessageType.fromValue(ismReadInt(map['messageType']) ?? 0),
         customType: map['customType'] != null
             ? IsmChatCustomMessageType.fromMap(map['customType'])
-            : map['action'] != null
+            : map['action'] is String
                 ? IsmChatCustomMessageType.fromAction(map['action'] as String)
                 : null,
-        attachments: map['attachments'] != null
-            ? (map['attachments'] as List<dynamic>)
-                .map((e) => AttachmentModel.fromMap(e as Map<String, dynamic>))
+        attachments: map['attachments'] is List
+            ? (map['attachments'] as List)
+                .map(ismReadMap)
+                .whereType<Map<String, dynamic>>()
+                .map(AttachmentModel.fromMap)
                 .toList()
             : null,
         metaData: map['metaData'] is Map

@@ -72,8 +72,11 @@ mixin IsmChatDelegateMqttMixin {
   /// Reconnects MQTT when disconnected (e.g. while on chat list).
   Future<void> ensureMqttConnected({bool refreshChatList = true}) async {
     if (Get.isRegistered<IsmChatMqttController>()) {
-      await Get.find<IsmChatMqttController>()
-          .ensureMqttConnected(refreshChatList: refreshChatList);
+      await Get.find<IsmChatMqttController>().ensureMqttConnected(
+        refreshChatList: refreshChatList,
+        // The host asking explicitly lifts a disconnectMQTT() stop.
+        userInitiated: true,
+      );
     }
   }
 }

@@ -46,9 +46,12 @@ void main() {
     });
 
     test('fromMap parses double size, width aliases and byte forms', () {
-      // int.tryParse('12.7') returns null — double sizes are not truncated.
+      // Double sizes (other clients) are truncated; they used to become null.
       final fromDouble = AttachmentModel.fromMap({'size': 12.7});
-      expect(fromDouble.size, isNull);
+      expect(fromDouble.size, 12);
+      expect(AttachmentModel.fromMap({'size': '34'}).size, 34);
+      // Whole-degree coordinates arrive as int.
+      expect(AttachmentModel.fromMap({'latitude': 12}).latitude, 12.0);
       expect(AttachmentModel.fromMap({'size': 12}).size, 12);
       final fromWidth = AttachmentModel.fromMap({
         'width': '320',

@@ -125,7 +125,7 @@ mixin IsmChatPageContactGroupOperationsMixin on GetxController {
 
   /// Shows or hides the mention user list based on the input value.
   void showMentionsUserList(String value) async {
-    if (!_controller.conversation!.isGroup!) {
+    if (_controller.conversation?.isGroup != true) {
       return;
     }
     final suggestions =

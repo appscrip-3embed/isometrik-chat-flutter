@@ -5,7 +5,7 @@ class IsmChatAudioMessage extends StatelessWidget {
   IsmChatAudioMessage(
     this.message, {
     super.key,
-  })  : url = message.attachments?.first.mediaUrl ?? '',
+  })  : url = message.attachments?.firstOrNull?.mediaUrl ?? '',
         duration = message.metaData?.duration,
         noise = IsmChatUtility.chatPageController
             .getNoise(message.sentAt, message.sentByMe);

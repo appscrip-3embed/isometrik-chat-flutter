@@ -60,6 +60,33 @@ mixin IsmChatMqttEventVariablesMixin {
   /// Stores messages pending to be processed.
   IsmChatConversationModel? chatPendingMessages;
 
+  /// Recently handled MQTT actions (bounded), see [markActionHandled].
+  final LinkedHashSet<String> _handledActionKeys = LinkedHashSet<String>();
+
+  /// True the first time [action] is seen; false for a duplicate delivery.
+  ///
+  /// Actions used to share the chat-message dedupe slot keyed only by
+  /// `sentAt`, so two different actions with the same timestamp (e.g. two
+  /// admins added in one operation) dropped the second one.
+  bool markActionHandled(IsmChatMqttActionModel action) {
+    final members =
+        action.members?.map((m) => m.userId).join(',') ?? '';
+    final key = [
+      action.action.name,
+      action.sentAt,
+      action.conversationId ?? '',
+      action.messageId ?? '',
+      action.memberId ?? '',
+      action.meetingId ?? '',
+      members,
+    ].join('|');
+    if (!_handledActionKeys.add(key)) return false;
+    if (_handledActionKeys.length > 256) {
+      _handledActionKeys.remove(_handledActionKeys.first);
+    }
+    return true;
+  }
+
   /// Last conversation-details refresh triggered by a typing event, per
   /// conversation (see typing_events.dart).
   final Map<String, DateTime> typingDetailsRefreshedAt = {};

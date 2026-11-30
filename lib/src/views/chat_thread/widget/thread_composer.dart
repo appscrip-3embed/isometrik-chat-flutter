@@ -529,25 +529,36 @@ class _ThreadMicOrSendButton extends StatelessWidget {
       audioPath = 'audio_thread_${DateTime.now().millisecondsSinceEpoch}.m4a';
     }
 
-    if (!kIsWeb) {
-      const encoder = AudioEncoder.aacLc;
-      if (!await page.isEncoderSupported(encoder)) {
-        controller.cancelRecordingUi();
-        return;
+    // `start` throws when the mic is busy (a call, another app).
+    try {
+      if (!kIsWeb) {
+        const encoder = AudioEncoder.aacLc;
+        if (!await page.isEncoderSupported(encoder)) {
+          controller.cancelRecordingUi();
+          return;
+        }
+        const config = RecordConfig(encoder: encoder, numChannels: 1);
+        await page.recordVoice.start(config, path: audioPath);
+      } else {
+        await page.recordVoice.start(
+          const RecordConfig(encoder: AudioEncoder.wav),
+          path: audioPath,
+        );
       }
-      const config = RecordConfig(encoder: encoder, numChannels: 1);
-      await page.recordVoice.start(config, path: audioPath);
-    } else {
-      await page.recordVoice.start(
-        const RecordConfig(encoder: AudioEncoder.wav),
-        path: audioPath,
-      );
+    } catch (e, st) {
+      IsmChatLog.error('Starting thread voice recording failed: $e', st);
+      controller.cancelRecordingUi();
     }
   }
 
   Future<void> _finishRecordingAndSend(IsmChatPageController page) async {
     final secondsCaptured = controller.recordingSeconds;
-    final audioPath = await page.recordVoice.stop() ?? '';
+    var audioPath = '';
+    try {
+      audioPath = await page.recordVoice.stop() ?? '';
+    } catch (e, st) {
+      IsmChatLog.error('Stopping thread voice recording failed: $e', st);
+    }
     controller.cancelRecordingUi();
     if (audioPath.isEmpty) return;
 

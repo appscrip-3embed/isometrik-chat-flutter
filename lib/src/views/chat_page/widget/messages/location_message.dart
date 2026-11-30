@@ -10,13 +10,11 @@ class IsmChatLocationMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var latLong = const LatLng(0, 0);
-    if (message.body.isValidUrl) {
-      latLong = message.body.position;
-    } else {
-      latLong = LatLng(message.attachments?.first.latitude ?? 0,
-          message.attachments?.first.longitude ?? 0);
-    }
+    // A link the SDK cannot parse (short link, Apple Maps) falls back to the
+    // attachment's coordinates instead of throwing in build.
+    final attachment = message.attachments?.firstOrNull;
+    final latLong = (message.body.isValidUrl ? message.body.tryPosition : null) ??
+        LatLng(attachment?.latitude ?? 0, attachment?.longitude ?? 0);
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
     return BlurFilter.widget(
@@ -81,14 +79,14 @@ class IsmChatLocationMessage extends StatelessWidget {
                       Text(
                         message.body.isValidUrl
                             ? message.metaData?.locationAddress ?? ''
-                            : message.attachments?.first.title ?? '',
+                            : message.attachments?.firstOrNull?.title ?? '',
                         style: message.style,
                         textAlign: TextAlign.start,
                       ),
                       Text(
                         message.body.isValidUrl
                             ? message.metaData?.locationSubAddress ?? ''
-                            : message.attachments?.first.address ?? '',
+                            : message.attachments?.firstOrNull?.address ?? '',
                         overflow: TextOverflow.ellipsis,
                         maxLines: 2,
                         textAlign: TextAlign.start,

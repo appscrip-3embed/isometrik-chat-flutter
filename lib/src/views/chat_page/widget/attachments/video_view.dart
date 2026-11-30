@@ -87,11 +87,13 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
         platformFile: platformFile,
       );
 
+      if (!mounted) return;
       setState(() {
         isLoading = false;
         hasError = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         isLoading = false;
         hasError = true;

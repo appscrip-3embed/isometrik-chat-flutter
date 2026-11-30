@@ -206,14 +206,13 @@ enum IsmChatCustomMessageType {
   }
 
   factory IsmChatCustomMessageType.fromMap(dynamic value) {
-    if (value.runtimeType != int && value.runtimeType != String) {
-      return IsmChatCustomMessageType.text;
+    if (value is int) {
+      return IsmChatCustomMessageType.fromValue(value);
     }
-    if (value.runtimeType == int) {
-      return IsmChatCustomMessageType.fromValue(value as int);
-    } else {
-      return IsmChatCustomMessageType.fromString(value as String);
+    if (value is String) {
+      return IsmChatCustomMessageType.fromString(value);
     }
+    return IsmChatCustomMessageType.text;
   }
 
   factory IsmChatCustomMessageType.withBody(IsmChatMessageModel message) {
@@ -910,6 +909,12 @@ enum IsmChatEmoji {
 
   final String value;
   final String emojiKeyword;
+
+  /// The emoji for a reaction key, or null when this SDK does not know it
+  /// (sent by another platform or a newer SDK version).
+  static IsmChatEmoji? tryFromValue(String? value) => value == null
+      ? null
+      : IsmChatEmoji.values.where((e) => e.value == value).firstOrNull;
 
   @override
   String toString() =>

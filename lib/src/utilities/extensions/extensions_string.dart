@@ -91,12 +91,19 @@ extension MatchString on String {
 /// Extension for String to get color from hex string.
 extension ColorExtension on String {
   /// Converts a hex color string to a Color object.
+  ///
+  /// Accepts `RRGGBB`, `#RRGGBB`, `#RGB` and `AARRGGBB`. Returns null for
+  /// anything else (a value from another platform used to throw while the
+  /// chat page was building).
   Color? get toColor {
-    var hexString = this;
-    final buffer = StringBuffer();
-    if (hexString.length == 6 || hexString.length == 7) buffer.write('ff');
-    buffer.write(hexString.replaceFirst('#', ''));
-    return Color(int.parse(buffer.toString(), radix: 16));
+    var hex = trim().replaceFirst('#', '');
+    if (hex.length == 3) {
+      hex = hex.split('').map((c) => '$c$c').join();
+    }
+    if (hex.length == 6) hex = 'ff$hex';
+    if (hex.length != 8) return null;
+    final value = int.tryParse(hex, radix: 16);
+    return value == null ? null : Color(value);
   }
 
   /// Gets a Color from a hex string (alternative method).
@@ -124,6 +131,16 @@ extension GetLink on String {
         .toList();
 
     return LatLng(position.first, position.last);
+  }
+
+  /// [position], or null when this is not a parsable map link (short links,
+  /// other map providers) instead of throwing.
+  LatLng? get tryPosition {
+    try {
+      return position;
+    } catch (_) {
+      return null;
+    }
   }
 }
 
@@ -250,7 +267,13 @@ extension LastMessageWidget on String {
 extension ReactionLastMessgae on String {
   /// Converts a reaction value to its emoji string representation.
   String get reactionString {
-    var reactionValue = IsmChatEmoji.values.firstWhere((e) => e.value == this);
+    // Unknown keys (other platforms / newer SDKs) used to throw here while
+    // building the chat-list preview.
+    final reactionValue = IsmChatEmoji.tryFromValue(this);
+    if (reactionValue == null ||
+        !IsmChatUtility.conversationControllerRegistered) {
+      return '';
+    }
     var emoji = '';
     for (var x in IsmChatUtility.conversationController.reactions) {
       if (x.name == reactionValue.emojiKeyword) {

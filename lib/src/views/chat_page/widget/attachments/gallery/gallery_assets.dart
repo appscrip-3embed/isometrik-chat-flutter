@@ -158,11 +158,17 @@ class IsmChatGalleryAssetsView extends StatelessWidget {
                                     maxVideoTrim: 30,
                                   ));
                                   if (mediaFile == null) return;
-                                  final thumb =
-                                      await VideoCompress.getByteThumbnail(
-                                          mediaFile.path,
-                                          quality: 50,
-                                          position: 1);
+                                  Uint8List? thumb;
+                                  try {
+                                    thumb =
+                                        await VideoCompress.getByteThumbnail(
+                                            mediaFile.path,
+                                            quality: 50,
+                                            position: 1);
+                                  } catch (e, st) {
+                                    IsmChatLog.error(
+                                        'Video thumbnail failed: $e', st);
+                                  }
 
                                   final currentMedia = controller
                                       .webMedia[controller.assetsIndex];

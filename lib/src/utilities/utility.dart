@@ -137,11 +137,19 @@ class IsmChatUtility {
   /// Show loader
   static void showLoader() async {
     closeLoader();
+    // No navigator yet (headless start, push handler): skip the loader rather
+    // than throwing from this fire-and-forget call.
+    if (IsmChatContextWidget.tryDialogContext(null) == null) return;
     isLoading = true;
-    await IsmChatContextWidget.showDialogContext(
-      content: const IsmChatLoadingDialog(),
-      barrierDismissible: false,
-    );
+    try {
+      await IsmChatContextWidget.showDialogContext(
+        content: const IsmChatLoadingDialog(),
+        barrierDismissible: false,
+      );
+    } catch (e, st) {
+      isLoading = false;
+      IsmChatLog.error('showLoader failed: $e', st);
+    }
   }
 
   static void closeLoader() {
@@ -819,26 +827,41 @@ class IsmChatUtility {
   }) async {
     final completer = Completer<Uint8List>();
     final httpClient = http.Client();
+    // The client was never closed, and an S3 403/404 XML body came back as
+    // the "file" bytes.
+    void fail(Object error, [StackTrace? stackTrace]) {
+      httpClient.close();
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+    }
+
     final request = http.Request(method, Uri.parse(url));
     final response = httpClient.send(request);
-    var bytesList = <int>[];
+    final bytes = BytesBuilder(copy: false);
     var receivedLength = 0;
     response.asStream().listen((http.StreamedResponse request) {
+      if (request.statusCode < 200 || request.statusCode >= 300) {
+        fail(http.ClientException(
+          'Download failed with HTTP ${request.statusCode}',
+          Uri.tryParse(url),
+        ));
+        return;
+      }
       request.stream.listen(
         (List<int> chunk) {
           receivedLength += chunk.length;
           final contentLength = request.contentLength ?? receivedLength;
           progress?.call(receivedLength, contentLength);
 
-          bytesList.addAll(chunk);
+          bytes.add(chunk);
         },
         onDone: () {
-          final bytes = Uint8List.fromList(bytesList);
-          completer.complete(bytes);
+          httpClient.close();
+          if (!completer.isCompleted) completer.complete(bytes.takeBytes());
         },
-        onError: completer.completeError,
+        onError: fail,
+        cancelOnError: true,
       );
-    }, onError: completer.completeError);
+    }, onError: fail);
     return completer.future;
   }
 

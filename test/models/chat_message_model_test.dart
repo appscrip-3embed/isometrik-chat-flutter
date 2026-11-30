@@ -102,6 +102,64 @@ void main() {
     });
   });
 
+  group('tolerant server payloads', () {
+    test('int ids, numeric strings, string metaData and reaction maps', () {
+      final model = IsmChatMessageModel.fromMap({
+        'messageId': 'm-1',
+        'body': 'hi',
+        'conversationId': kDirectConversationId,
+        'sentAt': '1700',
+        'senderId': 42,
+        'senderMetaData': 'not a map',
+        'customType': 1,
+        'metaData': '{"locationAddress":"Pune"}',
+        'messageType': 0.0,
+        'reactions': [
+          {
+            'emojiKey': 'like',
+            'userIds': ['u1'],
+          },
+          '{"emojiKey":"love","userIds":["u2"]}',
+        ],
+      });
+      expect(model.sentAt, 1700);
+      expect(model.senderInfo?.userId, '42');
+      expect(model.customType, IsmChatCustomMessageType.text);
+      expect(model.metaData?.locationAddress, 'Pune');
+      expect(model.reactions?.map((r) => r.emojiKey), ['like', 'love']);
+    });
+
+    test('reactions as an emoji map tolerate null user lists', () {
+      final model = IsmChatMessageModel.fromMap({
+        'messageId': 'm-2',
+        'body': '',
+        'sentAt': 1,
+        'reactions': {
+          'like': ['u1', 7],
+          'love': null,
+        },
+      });
+      final byKey = {for (final r in model.reactions!) r.emojiKey: r.userIds};
+      expect(byKey['like'], ['u1', '7']);
+      expect(byKey['love'], isEmpty);
+    });
+
+    test('MQTT action numbers and ids of other types do not throw', () {
+      final action = IsmChatMqttActionModel.fromMap({
+        'action': IsmChatActionEvents.messageDelivered.name,
+        'conversationId': kDirectConversationId,
+        'messageId': 'm1',
+        'sentAt': 12.0,
+        'senderId': 99,
+        'reactionsCount': '3',
+        'customType': 1,
+      });
+      expect(action.sentAt, 12);
+      expect(action.senderId, '99');
+      expect(action.reactionsCount, 3);
+    });
+  });
+
   group('stored-row parsing', () {
     test('a non-empty lastReadAt survives a storage round trip', () {
       final original = message(sentAt: 3)
