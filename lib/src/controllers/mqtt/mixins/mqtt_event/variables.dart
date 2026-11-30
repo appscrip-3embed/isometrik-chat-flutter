@@ -5,6 +5,7 @@ import 'dart:collection';
 
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/keyed_task_queue.dart';
 
 /// Variables mixin for IsmChatMqttEventMixin.
 ///
@@ -17,6 +18,11 @@ mixin IsmChatMqttEventVariablesMixin {
 
   /// Queue for storing incoming chat messages that need to be processed.
   final Queue<IsmChatMessageModel> eventQueue = Queue();
+
+  /// Delivered and read requests, in order per conversation.
+  ///
+  /// Separate from [eventQueue], so a slow request never delays a message.
+  final messageAcks = IsmChatKeyedTaskQueue();
 
   /// Flag indicating whether event processing is currently in progress.
   var isEventProcessing = false;
@@ -101,6 +107,7 @@ mixin IsmChatMqttEventVariablesMixin {
     ismChatDeliveredDebounce.cancel();
     ismChatReadDebounce.cancel();
     eventQueue.clear();
+    messageAcks.clear();
     deliverdActions.clear();
     readActions.clear();
   }

@@ -349,6 +349,9 @@ extension ModelConversion on IsmChatConversationModel {
   Widget get sender {
     if (!(isGroup ?? false) ||
         lastMessageDetails!.messageBody.isEmpty ||
+        // Pin/unpin copy already starts with "You have…".
+        IsmChatConversationPinCoordinator.isStatusAction(
+            lastMessageDetails?.action) ||
         [IsmChatCustomMessageType.memberLeave]
             .contains(lastMessageDetails?.customType)) {
       return const SizedBox.shrink();
@@ -379,6 +382,11 @@ extension ModelConversion on IsmChatConversationModel {
         return IsmChatDimens.box0;
       }
       if (lastMessageDetails?.messageBody.isEmpty == true) {
+        return IsmChatDimens.box0;
+      }
+      // Pin/unpin are user-only status events, not delivered messages.
+      if (IsmChatConversationPinCoordinator.isStatusAction(
+          lastMessageDetails?.action)) {
         return IsmChatDimens.box0;
       }
 
@@ -537,6 +545,13 @@ extension LastMessageGroupBannerPreview on LastMessageDetails {
 extension LastMessageBody on LastMessageDetails {
   /// Returns the formatted message body based on custom type.
   String get messageBody {
+    // Pin/unpin status last messages have no body; synthesize the subtitle
+    // here so every list card (default + host builders) stays consistent.
+    // See [IsmChatConversationPinCoordinator.listPreviewText].
+    final pinPreview = IsmChatConversationPinCoordinator.listPreviewText(action);
+    if (pinPreview != null) {
+      return pinPreview;
+    }
     switch (customType) {
       case IsmChatCustomMessageType.reply:
         //return 'Replied to $body';
@@ -2266,11 +2281,21 @@ extension MentionMessage on IsmChatMessageModel {
       (isGridEligibleMedia && customType == IsmChatCustomMessageType.image);
 
   /// Bubble sized by [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth] on mobile:
-  /// still image, GIF, video or media grid (not stickers).
+  /// still image, GIF, video, document, contact, location, link (incl. text with
+  /// a link preview), or media grid (not stickers).
+  ///
+  /// Keep this list in sync with surfaces that call
+  /// [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth] (image, file, contact,
+  /// location, link / [LinkPreviewView]).
   bool get isWideMediaBubble =>
       (customType == IsmChatCustomMessageType.image && !isStickerMessage) ||
-      // Document card is as wide as an image ([IsmChatFileMessage]).
+      // Cards that match single-image width.
       customType == IsmChatCustomMessageType.file ||
+      customType == IsmChatCustomMessageType.contact ||
+      customType == IsmChatCustomMessageType.location ||
+      customType == IsmChatCustomMessageType.link ||
+      // Text / bulkAction with an embedded URL preview uses [LinkPreviewView].
+      hasValidWebLink ||
       isGridDisplayableMedia ||
       (customType == IsmChatCustomMessageType.multipleAttachments &&
           multipleAttachmentLayout == MultipleAttachmentLayout.mediaGrid);

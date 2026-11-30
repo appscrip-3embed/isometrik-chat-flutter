@@ -281,6 +281,9 @@ enum IsmChatCustomMessageType {
         return null;
       case IsmChatActionEvents.deleteConversationLocally:
         return null;
+      case IsmChatActionEvents.conversationPinned:
+      case IsmChatActionEvents.conversationUnpinned:
+        return null;
       case IsmChatActionEvents.reactionAdd:
         return null;
       case IsmChatActionEvents.reactionRemove:
@@ -610,7 +613,13 @@ enum IsmChatActionEvents {
   meetingEndedDueToRejectionByAll,
   meetingEndedDueToNoUserPublishing,
   joinRequestAccept,
-  messageDetailsUpdated;
+  messageDetailsUpdated,
+
+  /// The signed-in user pinned a conversation (sent only to that user).
+  conversationPinned,
+
+  /// The signed-in user unpinned a conversation (sent only to that user).
+  conversationUnpinned;
 
   factory IsmChatActionEvents.fromName(String name) {
     switch (name) {
@@ -682,6 +691,10 @@ enum IsmChatActionEvents {
         return IsmChatActionEvents.joinRequestAccept;
       case 'messageDetailsUpdated':
         return IsmChatActionEvents.messageDetailsUpdated;
+      case 'conversationPinned':
+        return IsmChatActionEvents.conversationPinned;
+      case 'conversationUnpinned':
+        return IsmChatActionEvents.conversationUnpinned;
       default:
         return IsmChatActionEvents.typingEvent;
     }
@@ -758,6 +771,10 @@ enum IsmChatActionEvents {
         return 'joinRequestAccept';
       case IsmChatActionEvents.messageDetailsUpdated:
         return 'messageDetailsUpdated';
+      case IsmChatActionEvents.conversationPinned:
+        return 'conversationPinned';
+      case IsmChatActionEvents.conversationUnpinned:
+        return 'conversationUnpinned';
     }
   }
 }
@@ -947,12 +964,20 @@ enum IsmChatFeature {
   /// Sender text edit (focus menu + PATCH `/chat/message`). **Opt-in:** omitted
   /// from [IsmChatPageProperties] default [features]; add explicitly. See
   /// `docs/EDIT_MESSAGE.md`.
-  edit;
+  edit,
+
+  /// Pin / unpin in the conversation list: swipe-right action, pin icon and
+  /// pinned-first order (PATCH `/chat/conversation/pin`). **Opt-in:** omitted
+  /// from [IsmChatPageProperties] default [features]; add explicitly. See
+  /// `docs/PIN_CONVERSATION.md`.
+  pinConversation;
 }
 
 /// Chat-page features enabled when [IsmChatPageProperties.features] is omitted.
 List<IsmChatFeature> get ismChatDefaultPageFeatures => IsmChatFeature.values
-    .where((f) => f != IsmChatFeature.edit)
+    .where(
+      (f) => f != IsmChatFeature.edit && f != IsmChatFeature.pinConversation,
+    )
     .toList(growable: false);
 
 /// Which slice of a conversation a message fetch should return.

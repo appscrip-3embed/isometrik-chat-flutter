@@ -110,7 +110,11 @@ class IsmChatConversationModel {
             : null,
         customType: map['customType'] as String? ?? '',
         searchableTags: map['searchableTags'] != null ? List<String>.from(map['searchableTags'] as List<dynamic>) : [],
-        pushNotifications: map['pushNotifications'] as bool? ?? false);
+        pushNotifications: map['pushNotifications'] as bool? ?? false,
+        // Missing means "unknown" (only the conversation list returns these),
+        // so it must stay null and never read as unpinned.
+        isPinned: map['isPinned'] as bool?,
+        pinnedAt: (map['pinnedAt'] as num?)?.toInt());
     if (model.lastMessageDetails?.action ==
         IsmChatActionEvents.conversationCreated.name) {
       return model.copyWith(unreadMessagesCount: 0);
@@ -265,6 +269,8 @@ class IsmChatConversationModel {
     this.pushNotifications,
     this.searchableTags,
     this.selfChat,
+    this.isPinned,
+    this.pinnedAt,
   });
 
   final int? updatedAt;
@@ -301,6 +307,16 @@ class IsmChatConversationModel {
   /// false. UI should use [chatName] / [profileUrl] (backed by
   /// [IsmChatSelfChatLabels]), not [opponentDetails].
   final bool? selfChat;
+
+  /// Whether the signed-in user pinned this conversation.
+  ///
+  /// Only `GET /chat/conversations` returns it. `null` means the source did not
+  /// say, not that the conversation is unpinned.
+  final bool? isPinned;
+
+  /// When the signed-in user pinned this conversation (epoch milliseconds).
+  /// `null` unless [isPinned] is `true`.
+  final int? pinnedAt;
 
   /// See [selfChat].
   bool get isSelfChat => selfChat == true;
@@ -396,6 +412,8 @@ class IsmChatConversationModel {
       pushNotifications: pushNotifications,
       searchableTags: searchableTags,
       selfChat: selfChat,
+      isPinned: isPinned,
+      pinnedAt: pinnedAt,
     );
   }
 
@@ -430,6 +448,8 @@ class IsmChatConversationModel {
     bool? pushNotifications,
     List<String>? userIds,
     bool? selfChat,
+    bool? isPinned,
+    int? pinnedAt,
   }) =>
       IsmChatConversationModel(
         updatedAt: updatedAt ?? this.updatedAt,
@@ -460,6 +480,9 @@ class IsmChatConversationModel {
         userIds: userIds ?? this.userIds,
         searchableTags: searchableTags ?? this.searchableTags,
         selfChat: selfChat ?? this.selfChat,
+        isPinned: isPinned ?? this.isPinned,
+        // Unpinning also drops the pin time, which a null could not clear.
+        pinnedAt: isPinned == false ? null : pinnedAt ?? this.pinnedAt,
       );
 
   Map<String, dynamic> toMap() => {
@@ -496,13 +519,15 @@ class IsmChatConversationModel {
         'customType': customType,
         'pushNotifications': pushNotifications,
         'selfChat': selfChat,
+        'isPinned': isPinned,
+        'pinnedAt': pinnedAt,
       }.removeNullValues();
 
   String toJson() => json.encode(toMap());
 
   @override
   String toString() =>
-      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags)';
+      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags, isPinned: $isPinned, pinnedAt: $pinnedAt)';
 
   @override
   bool operator ==(covariant IsmChatConversationModel other) {
@@ -536,6 +561,8 @@ class IsmChatConversationModel {
         other.customType == customType &&
         other.pushNotifications == pushNotifications &&
         other.selfChat == selfChat &&
+        other.isPinned == isPinned &&
+        other.pinnedAt == pinnedAt &&
         other.messages == messages;
   }
 
@@ -567,6 +594,8 @@ class IsmChatConversationModel {
       customType.hashCode ^
       pushNotifications.hashCode ^
       selfChat.hashCode ^
+      isPinned.hashCode ^
+      pinnedAt.hashCode ^
       userIds.hashCode ^
       messages.hashCode;
 }

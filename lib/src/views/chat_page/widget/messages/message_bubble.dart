@@ -95,9 +95,12 @@ class MessageBubble extends StatelessWidget {
 
   /// Theme / default width limits for the decorated bubble shell.
   ///
-  /// Reply and sticker messages use [minWidth] 0 so short quotes / sticker +
-  /// time capsule shrink-wrap; other types keep the theme minimum (e.g. 25%
-  /// on mobile in host apps).
+  /// Long text and media share one outer max via
+  /// [IsmChatMediaGridLayout.chatBubbleShellMaxWidth] (content width +
+  /// padding + border). Theme overrides larger than that are clamped so text
+  /// cannot outgrow media. Reply and sticker use [minWidth] 0 so short
+  /// quotes / sticker + time shrink-wrap; other types keep the theme minimum
+  /// (e.g. 25% on mobile in host apps).
   BoxConstraints _messageBubbleConstraints(BuildContext context) {
     if (showMessageInCenter) {
       return BoxConstraints(
@@ -106,43 +109,37 @@ class MessageBubble extends StatelessWidget {
       );
     }
 
-    final base = IsmChatConfig.chatTheme.chatPageTheme?.messageConstraints
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWeb = IsmChatResponsive.isWeb(context);
+    final padding = IsmChatPageTheme.resolveBubblePadding(
+      custom: IsmChatConfig.chatTheme.chatPageTheme?.messageBubblePadding,
+    );
+    // Border.all(width: 1) insets content on both sides.
+    final border = _message.borderColor != null ? 2.0 : 0.0;
+    // Same painted max for text and media — content is
+    // [chatMediaBubbleMaxWidth], chrome is padding + border.
+    final shellMax = IsmChatMediaGridLayout.chatBubbleShellMaxWidth(
+      screenWidth,
+      isWeb: isWeb,
+      horizontalChrome: padding.horizontal + border,
+    );
+
+    var base = IsmChatConfig.chatTheme.chatPageTheme?.messageConstraints
             ?.messageConstraints ??
         BoxConstraints(
-          maxWidth: (IsmChatResponsive.isWeb(context))
-              ? MediaQuery.sizeOf(context).width * .25
-              : MediaQuery.sizeOf(context).width * .6,
-          minWidth: IsmChatResponsive.isWeb(context)
-              ? MediaQuery.sizeOf(context).width * .05
-              : MediaQuery.sizeOf(context).width * .25,
+          maxWidth: shellMax,
+          minWidth: isWeb ? screenWidth * .05 : screenWidth * .25,
         );
+    // Host theme may set e.g. 80% screen; still match media shell width.
+    if (base.maxWidth > shellMax) {
+      base = base.copyWith(maxWidth: shellMax);
+    }
 
     if (_message.customType == IsmChatCustomMessageType.reply ||
         _message.isStickerMessage) {
       return base.copyWith(minWidth: 0);
     }
-    return _widenForMedia(context, base);
-  }
-
-  /// Images, GIFs, videos and media grids are wider than the text-bubble max
-  /// on mobile ([IsmChatMediaGridLayout.chatMediaBubbleMaxWidth]); let the
-  /// bubble grow to hold them plus its padding and border instead of cropping.
-  BoxConstraints _widenForMedia(BuildContext context, BoxConstraints base) {
-    if (IsmChatResponsive.isWeb(context) || !_message.isWideMediaBubble) {
-      return base;
-    }
-    final padding = IsmChatPageTheme.resolveBubblePadding(
-      custom: IsmChatConfig.chatTheme.chatPageTheme?.messageBubblePadding,
-    );
-    // Border.all(width: 1) in the bubble decoration also insets the content.
-    final border = _message.borderColor != null ? 2.0 : 0.0;
-    final needed = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
-          MediaQuery.sizeOf(context).width,
-          isWeb: false,
-        ) +
-        padding.horizontal +
-        border;
-    return needed > base.maxWidth ? base.copyWith(maxWidth: needed) : base;
+    return base;
   }
 
   /// Gets the bottom position for time/status indicator

@@ -320,17 +320,14 @@ class IsmChatGroupSystemMessageCoordinator {
       return;
     }
 
-    final list =
-        List<IsmChatConversationModel>.from(controller.conversations);
+    var list = List<IsmChatConversationModel>.from(controller.conversations);
     final index =
         list.indexWhere((entry) => entry.conversationId == conversationId);
     if (index != -1) {
       list[index] = conversation;
     } else {
-      list.add(conversation);
-      int sortKey(IsmChatConversationModel c) =>
-          c.lastMessageDetails?.sentAt ?? c.lastMessageSentAt ?? 0;
-      list.sort((a, b) => sortKey(b).compareTo(sortKey(a)));
+      // Same order as a full reload, so a new row never lands above the pins.
+      list = controller.orderConversations(list..add(conversation));
     }
     controller.conversations = list;
 

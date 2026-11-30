@@ -113,6 +113,24 @@ mixin IsmChatMqttEventConversationOperationsMixin {
     }
   }
 
+  /// Applies `conversationPinned` / `conversationUnpinned`.
+  ///
+  /// Pins are per user, so this only follows the signed-in user's own devices.
+  /// This device's own event is applied too: repeating it is harmless, and it
+  /// carries the server's pin time.
+  void handleConversationPin(IsmChatMqttActionModel actionModel) async {
+    final self = this;
+    if (self is IsmChatMqttEventUtilitiesMixin) {
+      final utils = self as IsmChatMqttEventUtilitiesMixin;
+      if (!utils.isSenderMe(actionModel.userDetails?.userId)) return;
+      await IsmChatConversationPinCoordinator.applyChange(
+        conversationId: actionModel.conversationId?.trim() ?? '',
+        isPinned: actionModel.action == IsmChatActionEvents.conversationPinned,
+        pinnedAt: actionModel.sentAt > 0 ? actionModel.sentAt : null,
+      );
+    }
+  }
+
   /// Handles deletion of chat from local storage.
   ///
   /// * `actionModel`: The action model containing details for deletion.

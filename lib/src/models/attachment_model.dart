@@ -304,6 +304,10 @@ class AttachmentModel {
   /// reload decode them again and risked running out of memory. Bytes are
   /// kept only when nothing else can reproduce the file, up to
   /// [maxPersistedBytes].
+  ///
+  /// Outbound pending media must use an app-owned path from
+  /// [IsmChatPendingMediaStore] (not a gallery/content URI) before save, so
+  /// dropping bytes here stays safe for offline reconnect retry.
   Map<String, dynamic> toStorageMap() {
     final map = toMap();
     final data = bytes;

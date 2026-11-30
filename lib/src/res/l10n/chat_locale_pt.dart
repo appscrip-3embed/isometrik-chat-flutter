@@ -89,6 +89,13 @@ const Map<String, String> kIsmChatLocalePt = {
   'share': 'Compartilhar',
   'more': 'Mais',
   'archive': 'Arquivar',
+  'pin': 'Fixar',
+  'unpin': 'Desafixar',
+  'pinned': 'Fixada',
+  'pinConversationFailed': 'Não foi possível fixar a conversa',
+  'unpinConversationFailed': 'Não foi possível desafixar a conversa',
+  'youPinnedConversation': 'Você fixou esta conversa',
+  'youUnpinnedConversation': 'Você desafixou esta conversa',
   'deleteChat': 'Excluir conversa',
   'deleteGroup': 'Excluir grupo',
   'createGroupAlert':

@@ -51,6 +51,11 @@ class IsmChatConversationsViewModel {
     String? searchTag,
     bool includeConversationStatusMessagesInUnreadMessagesCount = false,
   }) async {
+    // A pin changed after this request started is newer than its response.
+    final pinRevision = IsmChatConversationPinCoordinator.revision;
+    bool isPinStateFresh() =>
+        pinRevision == IsmChatConversationPinCoordinator.revision;
+
     var conversations = await _repository.getChatConversations(
       skip: skip,
       limit: chatLimit,
@@ -67,8 +72,16 @@ class IsmChatConversationsViewModel {
       // messages) inside the write queue. The full-database snapshot that was
       // decoded here first only fed messages that merge then discarded.
       for (final conversation in conversations) {
-        await IsmChatConfig.dbWrapper
-            ?.createAndUpdateConversation(conversation);
+        await IsmChatConfig.dbWrapper?.createAndUpdateConversation(
+          conversation,
+          syncPinState: isPinStateFresh(),
+        );
+      }
+      if (skip == 0 && isPinStateFresh()) {
+        await IsmChatConversationPinCoordinator.clearStalePins(
+          conversations,
+          limit: chatLimit,
+        );
       }
     }
     return conversations;
@@ -230,6 +243,17 @@ class IsmChatConversationsViewModel {
       await _repository.updateConversationNotifications(
         conversationId: conversationId,
         pushNotification: pushNotification,
+        isLoading: isLoading,
+      );
+
+  Future<IsmChatResponseModel?> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async =>
+      await _repository.updateConversationPin(
+        conversationId: conversationId,
+        isPinned: isPinned,
         isLoading: isLoading,
       );
 

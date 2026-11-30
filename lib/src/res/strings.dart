@@ -130,6 +130,25 @@ class IsmChatStrings {
   static String get share => IsmChatL10n.get('share');
   static String get more => IsmChatL10n.get('more');
   static String get archive => IsmChatL10n.get('archive');
+  static String get pin => IsmChatL10n.get('pin');
+  static String get unpin => IsmChatL10n.get('unpin');
+
+  /// Screen-reader label of the pin icon on a pinned conversation.
+  static String get pinned => IsmChatL10n.get('pinned');
+  static String get pinConversationFailed =>
+      IsmChatL10n.get('pinConversationFailed');
+  static String get unpinConversationFailed =>
+      IsmChatL10n.get('unpinConversationFailed');
+
+  /// Chat-list subtitle when [lastMessageDetails.action] is
+  /// `conversationPinned`. Kept next to other pin strings for reuse.
+  static String get youPinnedConversation =>
+      IsmChatL10n.get('youPinnedConversation');
+
+  /// Chat-list subtitle when [lastMessageDetails.action] is
+  /// `conversationUnpinned`.
+  static String get youUnpinnedConversation =>
+      IsmChatL10n.get('youUnpinnedConversation');
   static String get deleteChat => IsmChatL10n.get('deleteChat');
   static String get deleteGroup => IsmChatL10n.get('deleteGroup');
   static String get createGroupAlert => IsmChatL10n.get('createGroupAlert');

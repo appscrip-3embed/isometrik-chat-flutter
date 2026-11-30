@@ -90,6 +90,13 @@ const Map<String, String> kIsmChatLocaleFr = {
   'share': 'Partager',
   'more': 'Plus',
   'archive': 'Archiver',
+  'pin': 'Épingler',
+  'unpin': 'Désépingler',
+  'pinned': 'Épinglée',
+  'pinConversationFailed': 'Impossible d\'épingler la discussion',
+  'unpinConversationFailed': 'Impossible de désépingler la discussion',
+  'youPinnedConversation': 'Vous avez épinglé cette discussion',
+  'youUnpinnedConversation': 'Vous avez désépinglé cette discussion',
   'deleteChat': 'Supprimer la discussion',
   'deleteGroup': 'Supprimer le groupe',
   'createGroupAlert':

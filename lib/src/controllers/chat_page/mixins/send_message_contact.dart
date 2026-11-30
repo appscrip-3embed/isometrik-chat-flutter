@@ -91,6 +91,7 @@ mixin IsmChatPageSendMessageContactMixin {
     if (!_controller.isBroadcast) {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(contactMessage, IsmChatDbBox.pending);
+      _controller.updateLastMessagOnCurrentTime(contactMessage);
     }
 
     final notificationTitle =

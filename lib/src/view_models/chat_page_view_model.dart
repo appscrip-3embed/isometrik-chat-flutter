@@ -123,6 +123,7 @@ class IsmChatPageViewModel {
           IsmChatActionEvents.conversationDetailsUpdated.name,
           IsmChatActionEvents.messageDetailsUpdated.name,
         ].contains(e.action));
+    messages.removeWhere(IsmChatConversationPinCoordinator.isStatusMessage);
     // Block/unblock banners are managed locally (Option A), not merged from API.
     messages.removeWhere(IsmChatBlockUnblockCoordinator.isBannerMessage);
     var conversation =
@@ -222,6 +223,7 @@ class IsmChatPageViewModel {
           IsmChatActionEvents.reactionRemove.name,
           IsmChatActionEvents.conversationDetailsUpdated.name,
         ].contains(e.action));
+    messages.removeWhere(IsmChatConversationPinCoordinator.isStatusMessage);
     if (searchText == null || searchText.isEmpty) {
       // The chat may have closed while the request was in flight.
       final controller = IsmChatUtility.chatPageControllerRegistered

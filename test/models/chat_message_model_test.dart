@@ -267,6 +267,31 @@ void main() {
     });
   });
 
+  group('isWideMediaBubble', () {
+    // Keep in sync with surfaces that use
+    // [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth].
+    test('media-width cards include file, contact, location, link', () {
+      final msgs = attachmentMessages();
+      expect(msgs[IsmChatCustomMessageType.file]!.isWideMediaBubble, isTrue);
+      expect(msgs[IsmChatCustomMessageType.contact]!.isWideMediaBubble, isTrue);
+      expect(
+        msgs[IsmChatCustomMessageType.location]!.isWideMediaBubble,
+        isTrue,
+      );
+      expect(
+        message(customType: IsmChatCustomMessageType.link, body: 'https://a.com')
+            .isWideMediaBubble,
+        isTrue,
+      );
+      expect(
+        message(body: 'see https://example.com').isWideMediaBubble,
+        isTrue,
+      );
+      expect(message(body: 'plain text').isWideMediaBubble, isFalse);
+      expect(msgs[IsmChatCustomMessageType.audio]!.isWideMediaBubble, isFalse);
+    });
+  });
+
   group('fixtures', () {
     test('every attachment message has the matching custom type', () {
       attachmentMessages().forEach((type, msg) {

@@ -413,11 +413,7 @@ mixin IsmChatPageSendMessageCoreMixin {
     if (!_controller.isBroadcast) {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(textMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(textMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(textMessage);
     }
 
     if ([
@@ -594,11 +590,7 @@ mixin IsmChatPageSendMessageCoreMixin {
     if (!_controller.isBroadcast) {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(aboutTextMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(aboutTextMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(aboutTextMessage);
     }
     final notificationTitle =
         IsmChatConfig.communicationConfig.userConfig.userName ??

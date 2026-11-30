@@ -57,6 +57,59 @@ void main() {
     );
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  chatTestWidgets('long text bubble shell matches media shell max',
+      (tester, ctx) async {
+    const screenWidth = 400.0;
+    // Enough characters to hit the shared shell max.
+    final longBody = List.filled(40, 'word').join(' ');
+    final textMsg = message(body: longBody);
+    seedChatPageForUi(ctx.page, messages: [textMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(screenWidth, 800),
+      child: MessageBubble(message: textMsg),
+    );
+
+    /// Outermost rounded Container: the bubble shell.
+    Finder shellOf(Finder root) => find
+        .descendant(
+          of: root,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).borderRadius != null,
+          ),
+        )
+        .first;
+
+    // Padding.horizontal (5+5) + Border.all(width: 1) on both sides (sent
+    // bubbles always resolve a borderColor → primaryColor fallback).
+    const horizontalChrome = 10.0 + 2.0;
+    final expectedShell = IsmChatMediaGridLayout.chatBubbleShellMaxWidth(
+      screenWidth,
+      isWeb: false,
+      horizontalChrome: horizontalChrome,
+    );
+    final textShellWidth =
+        tester.getSize(shellOf(find.byType(MessageBubble))).width;
+    expect(textShellWidth, closeTo(expectedShell, 1));
+
+    // Captioned image must paint the same outer shell width.
+    final imageMsg = _decodableImage(
+      metaData: IsmChatMetaData(caption: 'With caption'),
+    );
+    seedChatPageForUi(ctx.page, messages: [imageMsg]);
+    await pumpSdkScreen(
+      tester,
+      size: const Size(screenWidth, 800),
+      child: MessageBubble(message: imageMsg),
+    );
+    final imageShellWidth =
+        tester.getSize(shellOf(find.byType(MessageBubble))).width;
+    expect(textShellWidth, closeTo(imageShellWidth, 1));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
   chatTestWidgets('attachment message types construct MessageBubble widgets',
       (tester, ctx) async {
     final msgs = attachmentMessages();
@@ -125,7 +178,7 @@ void main() {
 
     final replyWidth = tester.getSize(find.byType(IsmChatReplyMessage)).width;
     // Content-sized (quote + body + inline time), not stretched toward the
-    // bubble maxWidth (0.6 × width).
+    // shared media/text maxWidth ([chatMediaBubbleMaxWidth]).
     expect(replyWidth, lessThan(surface.width * 0.4));
   }, setUpApi: (api) => api.registerSendDefaults());
 
@@ -344,9 +397,11 @@ void main() {
       (tester, ctx) async {
     final linkMsg = message(body: 'see https://example.com');
     expect(linkMsg.hasValidWebLink, isTrue);
+    expect(linkMsg.isWideMediaBubble, isTrue);
     seedChatPageForUi(ctx.page, messages: [linkMsg]);
     await pumpSdkScreen(
       tester,
+      size: const Size(400, 800),
       child: MessageBubble(message: linkMsg),
     );
     final bodyText = find.byWidgetPredicate(
@@ -354,6 +409,19 @@ void main() {
     );
     final span = tester.widget<RichText>(bodyText.first).text as TextSpan;
     expect(span.children!.whereType<WidgetSpan>(), isEmpty);
+
+    // Link preview fills the shared media width (same as document / image).
+    final preview = find.byType(LinkPreviewView);
+    expect(preview, findsOneWidget);
+    const screenWidth = 400.0;
+    final expectedMediaWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      screenWidth,
+      isWeb: false,
+    );
+    expect(
+      tester.getSize(preview).width,
+      closeTo(expectedMediaWidth, 1),
+    );
   }, setUpApi: (api) => api.registerSendDefaults());
 
   chatTestWidgets('contact bubble: flat layout with chevron and own time row',
@@ -396,9 +464,17 @@ void main() {
       greaterThan(tester.getTopLeft(divider).dy),
     );
 
-    // No inner tinted card: fills the bubble width.
+    // No inner tinted card: fills the bubble at media width (same as
+    // document / single image via chatMediaBubbleMaxWidth).
     final shellWidth = tester.getSize(messageBubbleShell()).width;
-    expect(tester.getSize(contact).width, greaterThan(shellWidth - 16));
+    final contactWidth = tester.getSize(contact).width;
+    expect(contactWidth, greaterThan(shellWidth - 16));
+    const screenWidth = 400.0;
+    final expectedMediaWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      screenWidth,
+      isWeb: false,
+    );
+    expect(contactWidth, closeTo(expectedMediaWidth, 1));
   }, setUpApi: (api) => api.registerSendDefaults());
 
   group('time placement per bubble type', () {

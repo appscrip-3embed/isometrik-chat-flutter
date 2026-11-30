@@ -101,11 +101,7 @@ mixin IsmChatPageSendMessageLocationMixin {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(locationMessage, IsmChatDbBox.pending);
 
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(locationMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(locationMessage);
     }
 
     final notificationTitle =

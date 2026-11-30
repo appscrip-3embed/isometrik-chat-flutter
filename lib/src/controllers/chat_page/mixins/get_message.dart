@@ -231,6 +231,8 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     messages.removeWhere(
       (m) => !m.isVisibleInGroupChat(_controller.conversation),
     );
+    // Also hides rows an older SDK version already cached as text messages.
+    messages.removeWhere(IsmChatConversationPinCoordinator.isStatusMessage);
     IsmChatGroupSystemMessageCoordinator.dedupeMemberLeaveTimelineRows(messages);
     // Slack-style threads: replies that live only in a thread never belong in
     // the channel list. No-op while IsmChatConfig.threadsEnabled is false, so
@@ -781,77 +783,92 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     _controller.userReactionList = response ?? [];
   }
 
-  void updateLastMessagOnCurrentTime(IsmChatMessageModel message) async {
+  /// Makes [message], which the user just sent, the chat-list preview.
+  ///
+  /// The row changes before the first await. Pass [save] false for all but
+  /// the last message of a batch, so the conversation is saved only once.
+  void updateLastMessagOnCurrentTime(
+    IsmChatMessageModel message, {
+    bool save = true,
+  }) async {
     // Slack-style threads: a reply that lives only in a thread is not the
     // conversation's latest message, so it must not move the preview or the
     // sort time. No-op while threads are off.
     if (IsmChatThreadCoordinator.isThreadOnlyReply(message)) {
       return;
     }
+    if (message.customType == IsmChatCustomMessageType.removeMember) return;
+    // This message is newer than any earlier reaction.
+    _controller.didReactedLast = false;
+
+    IsmChatConversationModel withMessage(
+      IsmChatConversationModel conversation,
+    ) =>
+        conversation.copyWith(
+          lastMessageDetails: conversation.lastMessageDetails?.copyWith(
+            sentByMe: message.sentByMe,
+            showInConversation: true,
+            sentAt: message.sentAt,
+            reactionType: '',
+            senderName: [
+              IsmChatCustomMessageType.removeAdmin,
+              IsmChatCustomMessageType.addAdmin
+            ].contains(message.customType)
+                ? message.initiatorName ?? ''
+                : message.chatName,
+            messageType: message.messageType?.value ?? 0,
+            messageId: message.messageId ?? '',
+            conversationId: message.conversationId ?? '',
+            body: IsmChatUtility.lastMessageBodyForConversationSync(message),
+            mentionedUsers: message.mentionedUsers ?? const [],
+            senderId: message.senderInfo?.userId,
+            customType: message.customType,
+            readBy: [],
+            deliveredTo: [],
+            readCount: conversation.isGroup == true
+                ? message.readByAll == true
+                    ? conversation.membersCount ?? 0
+                    : message.lastReadAt?.length
+                : message.readByAll == true
+                    ? 1
+                    : 0,
+            deliverCount: conversation.isGroup == true
+                ? message.deliveredToAll == true
+                    ? conversation.membersCount ?? 0
+                    : 0
+                : message.deliveredToAll == true
+                    ? 1
+                    : 0,
+            members:
+                message.members?.map((e) => e.memberName ?? '').toList() ?? [],
+            action: '',
+            metaData: message.metaData,
+            // Propagate local-only / failed sends so conversation list shows
+            // error. Never null: that would keep the previous message's flag.
+            isInvalidMessage: message.isInvalidMessage ?? false,
+          ),
+          unreadMessagesCount: 0,
+        );
+
     final conversationController = IsmChatUtility.conversationController;
     final conversationId = message.conversationId ?? '';
-    // Key check only; the row is read and edited inside the write queue.
-    if (!(await IsmChatConfig.dbWrapper?.hasConversation(conversationId) ??
-        false)) {
+    if (!save) {
+      conversationController.showConversationRow(conversationId, withMessage);
       return;
     }
-
-    if (!_controller.didReactedLast) {
-      if (message.customType != IsmChatCustomMessageType.removeMember) {
-        final saved = await IsmChatConfig.dbWrapper?.updateConversation(
-          conversationId: conversationId,
-          update: (conversation) => conversation?.copyWith(
-              lastMessageDetails: conversation.lastMessageDetails?.copyWith(
-                sentByMe: message.sentByMe,
-                showInConversation: true,
-                sentAt: conversation.lastMessageDetails?.reactionType?.isNotEmpty ==
-                        true
-                    ? conversation.lastMessageDetails?.sentAt
-                    : message.sentAt,
-                senderName: [
-                  IsmChatCustomMessageType.removeAdmin,
-                  IsmChatCustomMessageType.addAdmin
-                ].contains(message.customType)
-                    ? message.initiatorName ?? ''
-                    : message.chatName,
-                messageType: message.messageType?.value ?? 0,
-                messageId: message.messageId ?? '',
-                conversationId: message.conversationId ?? '',
-                body: IsmChatUtility.lastMessageBodyForConversationSync(message),
-                mentionedUsers: message.mentionedUsers ?? const [],
-                senderId: message.senderInfo?.userId,
-                customType: message.customType,
-                readBy: [],
-                deliveredTo: [],
-                readCount: conversation.isGroup == true
-                    ? message.readByAll == true
-                        ? conversation.membersCount ?? 0
-                        : message.lastReadAt?.length
-                    : message.readByAll == true
-                        ? 1
-                        : 0,
-                deliverCount: conversation.isGroup == true
-                    ? message.deliveredToAll == true
-                        ? conversation.membersCount ?? 0
-                        : 0
-                    : message.deliveredToAll == true
-                        ? 1
-                        : 0,
-                members:
-                    message.members?.map((e) => e.memberName ?? '').toList() ?? [],
-                action: '',
-                metaData: message.metaData,
-                // Propagate local-only / failed sends so conversation list shows error.
-                isInvalidMessage: message.isInvalidMessage,
-              ),
-              unreadMessagesCount: 0,
-            ),
-        );
-        if (saved == null) return;
-        await conversationController.getConversationsFromDB();
-      }
-    } else {
-      await conversationController.getChatConversations();
+    final saved = await conversationController.updateConversationRow(
+      conversationId: conversationId,
+      show: withMessage,
+      save: (stored) => stored == null ? null : withMessage(stored),
+    );
+    // On mobile the chat covers the list, so a full reload on every send would
+    // only slow the chat down.
+    if (saved != null &&
+        kIsWeb &&
+        IsmChatResponsive.isWeb(
+          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+        )) {
+      await conversationController.getConversationsFromDB();
     }
   }
 

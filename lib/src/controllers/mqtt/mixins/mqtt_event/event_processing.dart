@@ -203,6 +203,13 @@ mixin IsmChatMqttEventProcessingMixin {
               .handleUnreadMessages(actionModel.userDetails?.userId ?? '');
         }
         break;
+      case IsmChatActionEvents.conversationPinned:
+      case IsmChatActionEvents.conversationUnpinned:
+        if (self is IsmChatMqttEventConversationOperationsMixin) {
+          (self as IsmChatMqttEventConversationOperationsMixin)
+              .handleConversationPin(actionModel);
+        }
+        break;
       case IsmChatActionEvents.memberLeave:
       case IsmChatActionEvents.memberJoin:
         // Group-call presence (payload has meetingId). Conversation

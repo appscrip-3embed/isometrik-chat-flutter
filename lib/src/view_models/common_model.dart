@@ -260,21 +260,18 @@ class IsmChatCommonViewModel {
           // row in one of the boxes, or the sent bubble vanishes until the
           // next sync. Both go through the per-conversation write queue so a
           // concurrent receipt/insert cannot overwrite this row either.
-          final conversationModel = await dbBox?.updateConversation(
-            conversationId: conversationId,
-            update: (latest) {
+          final conversationModel = await _saveAndShowRow(
+            conversationId,
+            (latest) {
               if (latest == null) return null;
               final messages = Map<String, IsmChatMessageModel>.from(
                 latest.messages ?? const {},
               )..['$createdAt'] = pendingMessage;
               return latest.copyWith(
-                lastMessageDetails: isThreadOnlyReply
-                    ? latest.lastMessageDetails
-                    : latest.lastMessageDetails?.copyWith(
-                        reactionType: '',
-                        messageId: pendingMessage.messageId,
-                        action: '',
-                      ),
+                lastMessageDetails: _previewAfterSend(
+                  latest.lastMessageDetails,
+                  pendingMessage,
+                ),
                 messages: messages,
               );
             },
@@ -364,24 +361,31 @@ class IsmChatCommonViewModel {
           await _updatePendingRow(conversationId, createdAt);
 
           // Persist the failed message into main conversation so the user sees it.
-          await dbBox?.updateConversation(
-            conversationId: conversationId,
-            update: (conversationModel) => conversationModel?.copyWith(
-              messages: Map<String, IsmChatMessageModel>.from(
-                conversationModel.messages ?? const {},
-              )..['$createdAt'] = pendingMessage,
-              lastMessageDetails:
-                  conversationModel.lastMessageDetails?.copyWith(
-                reactionType: '',
-                messageId: '',
-                action: '',
-                customType: pendingMessage.customType,
-                body: pendingMessage.body,
-                mentionedUsers: pendingMessage.mentionedUsers ?? const [],
-                sentAt: pendingMessage.sentAt,
-              ),
-              lastMessageSentAt: pendingMessage.sentAt,
-            ),
+          await _saveAndShowRow(
+            conversationId,
+            (stored) {
+              if (stored == null) return null;
+              final next = stored.copyWith(
+                messages: Map<String, IsmChatMessageModel>.from(
+                  stored.messages ?? const {},
+                )..['$createdAt'] = pendingMessage,
+              );
+              final preview = stored.lastMessageDetails;
+              if (!_mayChangePreview(preview, pendingMessage)) return next;
+              return next.copyWith(
+                lastMessageDetails: preview?.copyWith(
+                  reactionType: '',
+                  messageId: '',
+                  action: '',
+                  customType: pendingMessage.customType,
+                  body: pendingMessage.body,
+                  mentionedUsers: pendingMessage.mentionedUsers ?? const [],
+                  sentAt: pendingMessage.sentAt,
+                  isInvalidMessage: true,
+                ),
+                lastMessageSentAt: pendingMessage.sentAt,
+              );
+            },
           );
 
           // Show the API error text (not a static "Message not sent").
@@ -456,12 +460,12 @@ class IsmChatCommonViewModel {
             ?.removeWhere((key, value) => key == '$createdAt');
         // Main first, then pending, both in the write queue (same order as
         // sendMessage) so a reload in between still finds the row.
-        await dbBox?.updateConversation(
-          conversationId: conversationId,
-          update: (conversationModel) => conversationModel?.copyWith(
-            lastMessageDetails: conversationModel.lastMessageDetails?.copyWith(
-              reactionType: '',
-              messageId: pendingMessage.messageId,
+        await _saveAndShowRow(
+          conversationId,
+          (conversationModel) => conversationModel?.copyWith(
+            lastMessageDetails: _previewAfterSend(
+              conversationModel.lastMessageDetails,
+              pendingMessage,
             ),
             messages: Map<String, IsmChatMessageModel>.from(
               conversationModel.messages ?? const {},
@@ -476,6 +480,47 @@ class IsmChatCommonViewModel {
       return (false, null);
     }
   }
+
+  /// Saves a conversation and, when the SDK chat list is in use, its row.
+  Future<IsmChatConversationModel?> _saveAndShowRow(
+    String conversationId,
+    IsmChatConversationModel? Function(IsmChatConversationModel? stored) save,
+  ) async =>
+      IsmChatUtility.conversationControllerRegistered
+          ? IsmChatUtility.conversationController.updateConversationRow(
+              conversationId: conversationId,
+              save: save,
+            )
+          : IsmChatConfig.dbWrapper?.updateConversation(
+              conversationId: conversationId,
+              update: save,
+            );
+
+  /// Whether the result of sending [message] may change [preview].
+  ///
+  /// A newer preview stays as it is: giving it this message's id made the next
+  /// list reload bring this older message back. A reply that lives only in its
+  /// thread is never the preview.
+  bool _mayChangePreview(
+    LastMessageDetails? preview,
+    IsmChatMessageModel message,
+  ) =>
+      !IsmChatThreadCoordinator.isThreadOnlyReply(message) &&
+      (preview?.sentAt ?? 0) <= message.sentAt;
+
+  /// [preview] after the server answered the send of [message].
+  LastMessageDetails? _previewAfterSend(
+    LastMessageDetails? preview,
+    IsmChatMessageModel message,
+  ) =>
+      _mayChangePreview(preview, message)
+          ? preview?.copyWith(
+              reactionType: '',
+              messageId: message.messageId,
+              action: '',
+              isInvalidMessage: message.isInvalidMessage ?? false,
+            )
+          : preview;
 
   /// Replaces ([row]) or removes (no [row]) the pending row keyed by
   /// [createdAt] on the latest stored pending copy, inside the write queue.
@@ -607,6 +652,7 @@ class IsmChatCommonViewModel {
           IsmChatActionEvents.reactionRemove.name,
           IsmChatActionEvents.conversationDetailsUpdated.name,
         ].contains(e.action));
+    messages.removeWhere(IsmChatConversationPinCoordinator.isStatusMessage);
     messages = sortMessages(messages);
     return messages;
   }

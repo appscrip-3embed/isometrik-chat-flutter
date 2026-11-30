@@ -149,7 +149,7 @@ class IsmChatMqttRepository {
           (a, b) => (a.lastMessageDetails?.sentAt ?? 0)
               .compareTo(b.lastMessageDetails?.sentAt ?? 0),
         );
-      return listData;
+      return IsmChatConversationPinCoordinator.pinnedFirst(listData);
     } catch (e, st) {
       IsmChatLog.error('GetChatConversations error $e', st);
       return null;

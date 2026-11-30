@@ -900,9 +900,13 @@ class IsmChatDBWrapper {
   }
 
   /// Create Db with user
+  ///
+  /// Set [syncPinState] only for rows from `GET /chat/conversations`: other
+  /// callers do not know the current pin, so an existing row keeps its own.
   Future<void> createAndUpdateConversation(
-    IsmChatConversationModel conversationModel,
-  ) async {
+    IsmChatConversationModel conversationModel, {
+    bool syncPinState = false,
+  }) async {
     try {
       // Through the write queue: list sync runs during reconnect bursts, and
       // a plain read-then-save here overwrote messages MQTT inserted between
@@ -945,6 +949,8 @@ class IsmChatDBWrapper {
             metaData: conversationModel.metaData,
             customType: conversationModel.customType,
             members: conversationModel.members,
+            isPinned: syncPinState ? conversationModel.isPinned : null,
+            pinnedAt: syncPinState ? conversationModel.pinnedAt : null,
           );
         },
       );

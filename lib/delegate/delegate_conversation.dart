@@ -89,6 +89,22 @@ mixin IsmChatDelegateConversationMixin {
     );
   }
 
+  /// Pins or unpins a conversation for the signed-in user.
+  ///
+  /// Returns `true` when the server accepts the change.
+  Future<bool> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async {
+    if (!_conversationControllerReady('updateConversationPin')) return false;
+    return IsmChatUtility.conversationController.updateConversationPin(
+      conversationId: conversationId,
+      isPinned: isPinned,
+      isLoading: isLoading,
+    );
+  }
+
   /// Gets chat conversations from the API.
   Future<void> getChatConversation() async {
     if (IsmChatUtility.conversationControllerRegistered) {

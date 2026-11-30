@@ -53,14 +53,31 @@ mixin IsmChatMqttEventUtilitiesMixin {
     );
   }
 
+  bool _unreadCountRunning = false;
+  bool _unreadCountQueued = false;
+
   /// Handles unread messages for a specific user.
+  ///
+  /// One request at a time, plus one more if events arrived meanwhile. A burst
+  /// used to send one request per event, and a late reply could bring back an
+  /// older count.
   ///
   /// * `userId`: The user ID to check for unread messages.
   void handleUnreadMessages(String userId) async {
     if (isSenderMe(userId)) return;
     final controller = this as IsmChatMqttController;
     if (controller.isMqttDisposed) return;
-    await controller.getChatConversationsUnreadCount();
+    _unreadCountQueued = true;
+    if (_unreadCountRunning) return;
+    _unreadCountRunning = true;
+    try {
+      while (_unreadCountQueued && !controller.isMqttDisposed) {
+        _unreadCountQueued = false;
+        await controller.getChatConversationsUnreadCount();
+      }
+    } finally {
+      _unreadCountRunning = false;
+    }
   }
 }
 

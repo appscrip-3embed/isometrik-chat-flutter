@@ -53,15 +53,18 @@ double _replyQuoteMaxTextWidth(
   IsmChatMessageModel message, {
   required bool hasThumb,
 }) {
+  // Same content max as text / image / document bubbles — reuse the shared
+  // helper instead of a one-off screen fraction.
   final screenWidth = MediaQuery.sizeOf(context).width;
-  final maxByScreen =
-      IsmChatResponsive.isWeb(context) ? screenWidth * .25 : screenWidth * .6;
   final themeConstraints = IsmChatConfig
       .chatTheme.chatPageTheme?.messageConstraints?.messageConstraints;
   final bubbleMax =
       themeConstraints?.maxWidth != null && themeConstraints!.maxWidth.isFinite
           ? themeConstraints.maxWidth
-          : maxByScreen;
+          : IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+              screenWidth,
+              isWeb: IsmChatResponsive.isWeb(context),
+            );
   final thumbWidth = hasThumb ? IsmChatDimens.fifty + IsmChatDimens.five : 0.0;
   final overhead = IsmChatDimens.four +
       (IsmChatDimens.four * 2) +

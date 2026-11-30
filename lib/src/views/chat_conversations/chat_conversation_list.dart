@@ -325,46 +325,102 @@ class _SlidableWidgetState extends State<_SlidableWidget>
     }
   }
 
+  /// Swipe-right actions: the host's own, then Pin / Unpin.
+  ///
+  /// Host [IsmChatConversationProperties.actions] keep their own opt-in rules.
+  /// [IsmChatFeature.pinConversation] is enough to show Pin, unless the host's
+  /// `isSlidableEnable` or `startActionSlidableEnable` turns this row off.
+  ActionPane? _startActionPane(
+    BuildContext context, {
+    required bool hostSlidable,
+  }) {
+    final properties = IsmChatProperties.conversationProperties;
+    final startEnabled = properties.startActionSlidableEnable
+        ?.call(context, widget.conversation);
+    final hostActions = hostSlidable && (startEnabled ?? false)
+        ? properties.actions ?? const <IsmChatConversationAction>[]
+        : const <IsmChatConversationAction>[];
+    final showPin = IsmChatConversationPinCoordinator.isEnabled &&
+        (widget.conversation.conversationId ?? '').isNotEmpty &&
+        (hostSlidable || properties.isSlidableEnable == null) &&
+        (startEnabled ?? true);
+
+    if (hostActions.isEmpty && !showPin) return null;
+    return ActionPane(
+      extentRatio: !showPin
+          ? 0.3
+          : hostActions.isEmpty
+              ? 0.25
+              : 0.5,
+      motion: const ScrollMotion(),
+      children: [
+        ...hostActions.map(
+          (e) => IsmChatActionWidget(
+            onTap: () {
+              slidableController?.close();
+              e.onTap.call(widget.conversation);
+            },
+            decoration: e.decoration,
+            icon: e.icon,
+            label: e.label,
+            labelStyle: e.labelStyle,
+          ),
+        ),
+        if (showPin) _pinAction(),
+      ],
+    );
+  }
+
+  Widget _pinAction() {
+    final theme = IsmChatConfig.chatTheme.chatListCardThemData;
+    final isPinned = widget.conversation.isPinned == true;
+    return SlidableAction(
+      onPressed: (_) => unawaited(
+        controller.updateConversationPin(
+          conversationId: widget.conversation.conversationId ?? '',
+          isPinned: !isPinned,
+        ),
+      ),
+      backgroundColor: theme?.pinActionBackgroundColor ??
+          IsmChatConfig.chatTheme.primaryColor ??
+          IsmChatColors.primaryColorLight,
+      foregroundColor: theme?.pinActionForegroundColor,
+      icon: isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+      label: isPinned ? IsmChatStrings.unpin : IsmChatStrings.pin,
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Slidable(
+  Widget build(BuildContext context) {
+    final hostSlidable = IsmChatProperties
+            .conversationProperties.isSlidableEnable
+            ?.call(context, widget.conversation) ??
+        false;
+    return _slidable(
+      context,
+      hostSlidable: hostSlidable,
+      startActionPane: _startActionPane(context, hostSlidable: hostSlidable),
+    );
+  }
+
+  Widget _slidable(
+    BuildContext context, {
+    required bool hostSlidable,
+    required ActionPane? startActionPane,
+  }) =>
+      Slidable(
         controller: slidableController,
         direction: Axis.horizontal,
-        enabled: IsmChatProperties.conversationProperties.isSlidableEnable
-                ?.call(context, widget.conversation) ??
-            false,
-        startActionPane: !(IsmChatProperties
-                    .conversationProperties.startActionSlidableEnable
-                    ?.call(context, widget.conversation) ??
-                false)
-            ? null
-            : (IsmChatProperties.conversationProperties.actions == null ||
-                    IsmChatProperties.conversationProperties.actions?.isEmpty ==
-                        true)
-                ? null
-                : ActionPane(
-                    extentRatio: 0.3,
-                    motion: const ScrollMotion(),
-                    children: [
-                      ...IsmChatProperties.conversationProperties.actions?.map(
-                            (e) => IsmChatActionWidget(
-                              onTap: () {
-                                slidableController?.close();
-                                e.onTap.call(widget.conversation);
-                              },
-                              decoration: e.decoration,
-                              icon: e.icon,
-                              label: e.label,
-                              labelStyle: e.labelStyle,
-                            ),
-                          ) ??
-                          [],
-                    ],
-                  ),
-        endActionPane: !IsmChatProperties.conversationProperties.allowDelete &&
-                !(IsmChatProperties
-                        .conversationProperties.endActionSlidableEnable
-                        ?.call(context, widget.conversation) ??
-                    true)
+        enabled: hostSlidable || startActionPane != null,
+        startActionPane: startActionPane,
+        // Pin can enable swiping by itself; that must not expose Delete or
+        // host end actions where the host never enabled swiping.
+        endActionPane: !hostSlidable ||
+                (!IsmChatProperties.conversationProperties.allowDelete &&
+                    !(IsmChatProperties
+                            .conversationProperties.endActionSlidableEnable
+                            ?.call(context, widget.conversation) ??
+                        true))
             ? null
             : !IsmChatProperties.conversationProperties.allowDelete &&
                     (IsmChatProperties.conversationProperties.endActions ==

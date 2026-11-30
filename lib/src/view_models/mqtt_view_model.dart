@@ -163,6 +163,7 @@ class IsmChatMqttViewModel {
         IsmChatActionEvents.meetingEndedDueToNoUserPublishing.name,
       ].contains(e.action),
     );
+    messages.removeWhere(IsmChatConversationPinCoordinator.isStatusMessage);
     return messages;
   }
 }

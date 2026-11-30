@@ -163,6 +163,35 @@ void main() {
       });
       expect(details.body, 'from root');
     });
+
+    // Pin/unpin status rows have empty body; list subtitle comes from action.
+    // Reuses [IsmChatConversationPinCoordinator.listPreviewText].
+    test('conversationPinned last message shows pinned subtitle', () {
+      final details = LastMessageDetails.fromMap({
+        'action': IsmChatActionEvents.conversationPinned.name,
+        'conversationId': kDirectConversationId,
+        'conversationStatusMessage': true,
+        'messageId': 'pin-1',
+        'sentAt': 2,
+        'userId': kMeId,
+        'body': '',
+      });
+      expect(details.body, isEmpty);
+      expect(details.messageBody, IsmChatStrings.youPinnedConversation);
+    });
+
+    test('conversationUnpinned last message shows unpinned subtitle', () {
+      final details = LastMessageDetails.fromMap({
+        'action': IsmChatActionEvents.conversationUnpinned.name,
+        'conversationId': kDirectConversationId,
+        'conversationStatusMessage': true,
+        'messageId': 'unpin-1',
+        'sentAt': 3,
+        'userId': kMeId,
+        'body': '',
+      });
+      expect(details.messageBody, IsmChatStrings.youUnpinnedConversation);
+    });
   });
 
   group('IsmChatSelfChatLabels.matchesUserListSearch', () {

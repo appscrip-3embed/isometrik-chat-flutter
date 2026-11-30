@@ -117,7 +117,7 @@ class IsmChatConversationsRepository {
           (a, b) => (a.lastMessageDetails?.sentAt ?? 0)
               .compareTo(b.lastMessageDetails?.sentAt ?? 0),
         );
-      return listData;
+      return IsmChatConversationPinCoordinator.pinnedFirst(listData);
     } catch (e, st) {
       IsmChatLog.error('GetChatConversations error $e', st);
       return null;
@@ -402,6 +402,29 @@ class IsmChatConversationsRepository {
       }
       return response;
     } catch (e) {
+      return null;
+    }
+  }
+
+  /// Pins or unpins a conversation for the signed-in user only
+  /// (`PATCH /chat/conversation/pin`). The user comes from `userToken`.
+  Future<IsmChatResponseModel?> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async {
+    try {
+      return await _apiWrapper.patch(
+        IsmChatAPI.conversationPin,
+        payload: {
+          'conversationId': conversationId,
+          'pinned': isPinned,
+        },
+        headers: IsmChatUtility.tokenCommonHeader(),
+        showLoader: isLoading,
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Update conversation pin error $e', st);
       return null;
     }
   }

@@ -232,34 +232,62 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
                           IsmChatStyles.w400Black10,
                     ),
                 IsmChatDimens.boxHeight4,
-                if (widget.conversation.unreadMessagesCount != 0) ...[
-                  FittedBox(
-                    child: CircleAvatar(
-                      radius: IsmChatConfig.chatTheme.chatListCardThemData
-                              ?.messageCountTheme?.padding ??
-                          IsmChatDimens.ten,
-                      backgroundColor: IsmChatConfig.chatTheme
-                              .chatListCardThemData?.trailingBackgroundColor ??
-                          IsmChatConfig.chatTheme.primaryColor ??
-                          IsmChatColors.whiteColor,
-                      child: Text(
-                        (widget.conversation.unreadMessagesCount ?? 0) < 99
-                            ? widget.conversation.unreadMessagesCount.toString()
-                            : '99+',
-                        style: IsmChatConfig.chatTheme.chatListCardThemData
-                                ?.messageCountTheme?.textStyle ??
-                            IsmChatStyles.w700White10,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                      ),
-                    ),
-                  ),
-                ]
+                if (IsmChatConversationPinCoordinator.isPinned(
+                  widget.conversation,
+                ))
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _pinnedIcon(),
+                      if (_hasUnreadBadge) ...[
+                        IsmChatDimens.boxWidth4,
+                        _unreadBadge(),
+                      ],
+                    ],
+                  )
+                else if (_hasUnreadBadge)
+                  _unreadBadge(),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  bool get _hasUnreadBadge => widget.conversation.unreadMessagesCount != 0;
+
+  Widget _unreadBadge() => FittedBox(
+        child: CircleAvatar(
+          radius: IsmChatConfig.chatTheme.chatListCardThemData
+                  ?.messageCountTheme?.padding ??
+              IsmChatDimens.ten,
+          backgroundColor: IsmChatConfig
+                  .chatTheme.chatListCardThemData?.trailingBackgroundColor ??
+              IsmChatConfig.chatTheme.primaryColor ??
+              IsmChatColors.whiteColor,
+          child: Text(
+            (widget.conversation.unreadMessagesCount ?? 0) < 99
+                ? widget.conversation.unreadMessagesCount.toString()
+                : '99+',
+            style: IsmChatConfig.chatTheme.chatListCardThemData
+                    ?.messageCountTheme?.textStyle ??
+                IsmChatStyles.w700White10,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+          ),
+        ),
+      );
+
+  Widget _pinnedIcon() {
+    final theme = IsmChatConfig.chatTheme.chatListCardThemData;
+    return Icon(
+      Icons.push_pin_rounded,
+      size: theme?.pinnedIconSize ?? IsmChatDimens.forteen,
+      color: theme?.pinnedIconColor ??
+          theme?.trailingTextStyle?.color ??
+          IsmChatColors.greyColor,
+      semanticLabel: IsmChatStrings.pinned,
     );
   }
 

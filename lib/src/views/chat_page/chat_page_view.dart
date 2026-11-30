@@ -132,6 +132,9 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
     _mountedPages.add(this);
     _notifySiblingChatPages();
     WidgetsBinding.instance.addObserver(this);
+    // Assignment is build-safe in the [IsmChat.i.chatPageTag] setter
+    // (skip equal / defer Rx notify). Do not write raw Rx here — conversation
+    // list Obx would markNeedsBuild while this route is still mounting.
     IsmChat.i.chatPageTag = widget.viewTag;
     if (!IsmChatUtility.chatPageControllerRegistered) {
       IsmChatPageBinding().dependencies();

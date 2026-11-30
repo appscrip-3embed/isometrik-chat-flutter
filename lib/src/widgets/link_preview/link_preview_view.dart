@@ -163,6 +163,13 @@ class _LinkPreviewViewState extends State<LinkPreviewView> {
         IsmChatColors.pureBlue;
   }
 
+  /// Defaults to [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth] so link
+  /// previews match document / image / contact / location. Callers (e.g.
+  /// [IsmChatLinkMessage]) may pass [width] explicitly; theme
+  /// `messageConstraints.maxWidth` still wins when set and finite.
+  ///
+  /// Keep in sync with [IsmChatMessageModel.isWideMediaBubble] (incl.
+  /// [IsmChatMessageModel.hasValidWebLink]) so the parent bubble can grow.
   double _resolvePreviewWidth(BuildContext context) {
     if (widget.width != null) {
       return widget.width!;
@@ -175,9 +182,10 @@ class _LinkPreviewViewState extends State<LinkPreviewView> {
       return themeConstraints.maxWidth;
     }
 
-    return IsmChatResponsive.isWeb(context)
-        ? MediaQuery.sizeOf(context).width * 0.25
-        : MediaQuery.sizeOf(context).width * 0.6;
+    return IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      MediaQuery.sizeOf(context).width,
+      isWeb: IsmChatResponsive.isWeb(context),
+    );
   }
 
   Future<void> _openLink(String url) async {

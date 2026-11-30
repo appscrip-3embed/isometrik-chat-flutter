@@ -26,15 +26,12 @@ mixin IsmChatConversationsConnectivityMixin on GetxController {
   }
 
   /// Sends any pending messages if the internet is available.
+  ///
+  /// Flushes **all** chats (empty conversationId): pending in background
+  /// conversations used to wait until that chat was opened again.
   void _sendPendingMessage() async {
     if (await IsmChatUtility.isNetworkAvailable) {
-      if (_controller.currentConversation?.conversationId?.isNotEmpty == true) {
-        {
-          _controller.sendPendingMessgae(
-              conversationId:
-                  _controller.currentConversation?.conversationId ?? '');
-        }
-      }
+      unawaited(_controller.sendPendingMessgae());
     }
   }
 }

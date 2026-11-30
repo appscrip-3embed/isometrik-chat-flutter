@@ -148,138 +148,138 @@ mixin IsmChatMqttEventMessageHandlersMixin {
             conversationId) {
       IsmChatUtility.chatPageController.bumpMessagesGeneration();
     }
+    // The chat open beside the list (web) has nothing unread.
+    int unreadAfter(IsmChatConversationModel row) {
+      final isOpenBesideList = IsmChatResponsive.isWeb(
+            IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+          ) &&
+          _isChatOpen(conversationId);
+      return isOpenBesideList ? 0 : (row.unreadMessagesCount ?? 0) + 1;
+    }
+
+    // Unread count and preview, for both the row on screen and the stored one.
+    IsmChatConversationModel withIncoming(IsmChatConversationModel row) {
+      if (hideMemberLeave) return row;
+      // Thread-only replies still bump the unread badge (product decision,
+      // matching the backend) but never replace the conversation preview.
+      if (isThreadOnlyReply) {
+        return isFromCurrentUser
+            ? row
+            : row.copyWith(unreadMessagesCount: unreadAfter(row));
+      }
+      final alreadyApplied = !isFromThisDevice &&
+          row.lastMessageDetails?.messageId == message.messageId;
+      if (alreadyApplied) return row;
+      return row.copyWith(
+        unreadMessagesCount:
+            isFromCurrentUser ? row.unreadMessagesCount : unreadAfter(row),
+        lastMessageDetails: row.lastMessageDetails?.copyWith(
+          sentByMe: message.sentByMe,
+          senderId: message.senderInfo?.userId ?? '',
+          showInConversation: true,
+          sentAt: message.sentAt,
+          senderName: message.senderInfo?.userName,
+          messageType: message.messageType?.value ?? 0,
+          messageId: message.messageId ?? '',
+          conversationId: conversationId,
+          body: message.body,
+          mentionedUsers: message.mentionedUsers ?? const [],
+          customType: message.customType,
+          action: message.action ?? '',
+          meetingId: message.meetingId,
+          meetingType: message.meetingType,
+          callDurations: message.callDurations,
+          deliverCount: 0,
+          deliveredTo: [],
+          readCount: 0,
+          readBy: [],
+          reactionType: '',
+        ),
+      );
+    }
+
     // Persist against the latest stored document. Delivery and read receipts
     // edit this same conversation and must not overwrite this insert.
-    await IsmChatConfig.dbWrapper?.updateConversation(
-      conversationId: conversationId,
-      update: (latest) {
-        if (latest == null || latest.conversationId != conversationId) {
-          return null;
-        }
-        final base = latest;
-        var next = base;
-        // Thread-only replies still bump the unread badge (product decision,
-        // matching the backend) but never replace the conversation preview.
-        if (!hideMemberLeave && isThreadOnlyReply) {
-          if (!isFromCurrentUser) {
-            next = next.copyWith(
-              unreadMessagesCount: IsmChatResponsive.isWeb(
-                        IsmChatConfig.kNavigatorKey.currentContext ??
-                            IsmChatConfig.context,
-                      ) &&
-                      (IsmChatUtility.chatPageControllerRegistered &&
-                          IsmChatUtility.chatPageController.conversation
-                                  ?.conversationId ==
-                              conversationId)
-                  ? 0
-                  : (next.unreadMessagesCount ?? 0) + 1,
-            );
-          }
-          // Only the root's replyCount / lastThreadReplyAt change on disk.
-          return next.copyWith(
-            messages: IsmChatThreadCoordinator.applyReplyToRootInMap(
-              Map<String, IsmChatMessageModel>.from(next.messages ?? {}),
-              message,
-            ),
-          );
-        }
-        if (!hideMemberLeave) {
-          final alreadyApplied = !isFromThisDevice &&
-              next.lastMessageDetails?.messageId == message.messageId;
-          if (!alreadyApplied) {
-            next = next.copyWith(
-              unreadMessagesCount: isFromCurrentUser
-                  ? next.unreadMessagesCount
-                  : IsmChatResponsive.isWeb(
-                          IsmChatConfig.kNavigatorKey.currentContext ??
-                              IsmChatConfig.context) &&
-                      (IsmChatUtility.chatPageControllerRegistered &&
-                          IsmChatUtility.chatPageController.conversation
-                                  ?.conversationId ==
-                              conversationId)
-                  ? 0
-                  : (next.unreadMessagesCount ?? 0) + 1,
-              lastMessageDetails: next.lastMessageDetails?.copyWith(
-                sentByMe: message.sentByMe,
-                senderId: message.senderInfo?.userId ?? '',
-                showInConversation: true,
-                sentAt: message.sentAt,
-                senderName: message.senderInfo?.userName,
-                messageType: message.messageType?.value ?? 0,
-                messageId: message.messageId ?? '',
-                conversationId: conversationId,
-                body: message.body,
-                mentionedUsers: message.mentionedUsers ?? const [],
-                customType: message.customType,
-                action: message.action ?? '',
-                meetingId: message.meetingId,
-                meetingType: message.meetingType,
-                callDurations: message.callDurations,
-                deliverCount: 0,
-                deliveredTo: [],
-                readCount: 0,
-                readBy: [],
-                reactionType: '',
-              ),
-            );
-          }
-        }
-        var messages = Map<String, IsmChatMessageModel>.from(
-          next.messages ?? {},
-        );
-        // Also-sent thread reply: persist the root's new replyCount too.
-        if (isIncomingThreadReply) {
-          messages =
-              IsmChatThreadCoordinator.applyReplyToRootInMap(messages, message);
-        }
-        return next.copyWith(
-          messages: IsmChatDBWrapper.mergeCallMessageIntoMap(messages, message),
-        );
-      },
-    );
+    IsmChatConversationModel? save(IsmChatConversationModel? latest) {
+      if (latest == null || latest.conversationId != conversationId) {
+        return null;
+      }
+      final next = withIncoming(latest);
+      var messages = Map<String, IsmChatMessageModel>.from(
+        next.messages ?? {},
+      );
+      // Persist the root's new replyCount. A thread-only reply changes
+      // nothing else on disk.
+      if (isIncomingThreadReply || (isThreadOnlyReply && !hideMemberLeave)) {
+        messages =
+            IsmChatThreadCoordinator.applyReplyToRootInMap(messages, message);
+      }
+      if (isThreadOnlyReply && !hideMemberLeave) {
+        return next.copyWith(messages: messages);
+      }
+      return next.copyWith(
+        messages: IsmChatDBWrapper.mergeCallMessageIntoMap(messages, message),
+      );
+    }
+
+    // Host apps with their own chat list have no row to update.
+    if (IsmChatUtility.conversationControllerRegistered) {
+      await IsmChatUtility.conversationController.updateConversationRow(
+        conversationId: conversationId,
+        show: withIncoming,
+        save: save,
+      );
+    } else {
+      await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conversationId,
+        update: save,
+      );
+    }
     final mqtt = this as IsmChatMqttController;
     if (mqtt.isMqttDisposed) return;
     if (IsmChatUtility.conversationControllerRegistered) {
       unawaited(IsmChatUtility.conversationController.getConversationsFromDB());
     }
-    if (isFromThisDevice) {
-      if (!IsmChatUtility.chatPageControllerRegistered) {
-        return;
-      }
-      var chatController = IsmChatUtility.chatPageController;
-      if (chatController.conversation?.conversationId != conversationId) {
-        return;
-      }
-      chatController.scheduleMessagesReload(conversationId);
-      return;
+    if (_isChatOpen(conversationId)) {
+      IsmChatUtility.chatPageController.scheduleMessagesReload(conversationId);
     }
-    await mqtt.pingMessageDelivered(
-      conversationId: message.conversationId ?? '',
-      messageId: message.messageId ?? '',
-    );
-    if (!IsmChatUtility.chatPageControllerRegistered) {
-      return;
-    }
-    var chatController = IsmChatUtility.chatPageController;
-    if (chatController.conversation?.conversationId != conversationId) {
-      return;
-    }
+    if (isFromThisDevice) return;
     // Opponent replied / messaged — refresh our sent-message ticks from server
     // in case the read MQTT event was dropped (e.g. shared debouncer race).
-    chatController
-      ..scheduleMessagesReload(conversationId)
-      ..requestMessageStatusSync();
-    await Future.delayed(const Duration(milliseconds: 50));
-    final self2 = this;
-    if (self2 is IsmChatMqttEventVariablesMixin) {
-      final vars = self2 as IsmChatMqttEventVariablesMixin;
-      if (vars.isAppInBackground == false && !vars.isMqttDisposed) {
-        await mqtt.readSingleMessage(
-          conversationId: message.conversationId ?? '',
-          messageId: message.messageId ?? '',
-        );
-      }
+    if (_isChatOpen(conversationId)) {
+      IsmChatUtility.chatPageController.requestMessageStatusSync();
     }
+    // Not awaited: the next message must not wait for these requests.
+    mqtt.messageAcks.add(
+      conversationId,
+      () => _acknowledge(mqtt, conversationId, message.messageId ?? ''),
+    );
+  }
+
+  bool _isChatOpen(String conversationId) =>
+      IsmChatUtility.chatPageControllerRegistered &&
+      IsmChatUtility.chatPageController.conversation?.conversationId ==
+          conversationId;
+
+  /// Reports a message as delivered, then as read when its chat is open.
+  Future<void> _acknowledge(
+    IsmChatMqttController mqtt,
+    String conversationId,
+    String messageId,
+  ) async {
+    // Requests use the signed-in user's token, so stop after a logout.
+    if (mqtt.isMqttDisposed) return;
+    await mqtt.pingMessageDelivered(
+      conversationId: conversationId,
+      messageId: messageId,
+    );
+    if (!_isChatOpen(conversationId)) return;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    if (mqtt.isAppInBackground || mqtt.isMqttDisposed) return;
+    await mqtt.readSingleMessage(
+      conversationId: conversationId,
+      messageId: messageId,
+    );
   }
 
   /// Handles a local notification.

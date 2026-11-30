@@ -172,6 +172,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     };
 
     final pendingUploads = <Future<void> Function()>[];
+    int? lastSentAt;
 
     for (var i = 0; i < mediaList.length; i++) {
       final media = mediaList[i];
@@ -191,6 +192,7 @@ mixin IsmChatPageSendMessageMediaMixin {
       if (!isAllowed) {
         continue;
       }
+      lastSentAt = sentAt;
 
       if (media.isVideo) {
         await sendVideo(
@@ -247,6 +249,13 @@ mixin IsmChatPageSendMessageMediaMixin {
 
     _controller.isreplying = false;
     unawaited(_controller.scrollDown());
+
+    // Every row above already showed its preview; save only the last one.
+    final lastRow =
+        lastSentAt == null ? null : _controller.localOutgoingRow(lastSentAt);
+    if (lastRow != null && !_controller.isBroadcast) {
+      _controller.updateLastMessagOnCurrentTime(lastRow);
+    }
 
     _controller.activeBatchMediaUploads++;
     try {
@@ -354,11 +363,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (!_controller.isBroadcast) {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(mediaMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(mediaMessage);
     }
 
     final notificationTitle =
@@ -377,13 +382,22 @@ mixin IsmChatPageSendMessageMediaMixin {
         return;
       }
       outgoingAttachments.add(map);
+      final uploadedAttachment = _attachmentFromOutgoingMap(
+        map,
+        fallback: localAttachments[i],
+      );
       _replaceMultipleAttachment(
         sentAt: sentAt,
         index: i,
-        attachment: _attachmentFromOutgoingMap(
-          map,
-          fallback: localAttachments[i],
-        ),
+        attachment: uploadedAttachment,
+      );
+      // Persist CDN URLs into the pending row so reconnect retry skips
+      // attachments that already uploaded and only re-uploads the rest.
+      await _persistPendingMultipleAttachment(
+        conversationId: conversationId,
+        sentAt: sentAt,
+        index: i,
+        attachment: uploadedAttachment,
       );
     }
 
@@ -435,6 +449,9 @@ mixin IsmChatPageSendMessageMediaMixin {
   ///
   /// GIFs picked with other files use image (mediaType 0). customType on
   /// the message stays AttachmentMessage:Multiple.
+  ///
+  /// [mediaUrl] is an [IsmChatPendingMediaStore] path (or web byte string) so
+  /// pending retry still has every file after the picker URI is gone.
   Future<AttachmentModel> _localAttachmentForPickedMedia({
     required WebMediaModel media,
     required int sentAt,
@@ -446,13 +463,13 @@ mixin IsmChatPageSendMessageMediaMixin {
     final bytes = media.platformFile.bytes ?? Uint8List(0);
     final name = media.platformFile.name ?? 'media_$index';
     final mediaId = '${sentAt}_$index';
-    final localPath = media.isVideo
-        ? (kIsWeb ? bytes.toString() : (media.platformFile.path ?? ''))
-        : await _resolveLocalMediaPath(
-            webMediaModel: media,
-            bytes: bytes,
-            nameWithExtension: name,
-          );
+    final localPath = await _resolveLocalMediaPath(
+      webMediaModel: media,
+      bytes: bytes,
+      nameWithExtension: name,
+      sentAt: sentAt,
+      index: index,
+    );
     final thumbnailBytes = media.platformFile.thumbnailBytes;
     final thumbnailUrl =
         media.isVideo && thumbnailBytes != null && thumbnailBytes.isNotEmpty
@@ -644,6 +661,47 @@ mixin IsmChatPageSendMessageMediaMixin {
     });
   }
 
+  /// Writes one uploaded attachment back into the pending Hive row.
+  ///
+  /// Live Multiple upload updates the in-memory echo via
+  /// [_replaceMultipleAttachment] only; without this, a mid-batch network
+  /// drop leaves pending with all local paths and reconnect re-uploads
+  /// everything (or fails if picker files are gone). CDN URLs are skipped
+  /// by [_resolvePendingAttachments] via `isForceValidUrl`.
+  Future<void> _persistPendingMultipleAttachment({
+    required String conversationId,
+    required int sentAt,
+    required int index,
+    required AttachmentModel attachment,
+  }) async {
+    if (_controller.isBroadcast || conversationId.isEmpty) {
+      return;
+    }
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      dbBox: IsmChatDbBox.pending,
+      update: (latest) {
+        final pending = latest?.messages;
+        final key = '$sentAt';
+        if (latest == null ||
+            pending == null ||
+            !pending.containsKey(key)) {
+          return null;
+        }
+        final row = pending[key]!;
+        final list = List<AttachmentModel>.from(row.attachments ?? const []);
+        if (index < 0 || index >= list.length) {
+          return null;
+        }
+        list[index] = attachment;
+        row.attachments = list;
+        return latest.copyWith(
+          messages: Map<String, IsmChatMessageModel>.from(pending)..[key] = row,
+        );
+      },
+    );
+  }
+
   /// Sends a video message.
   ///
   /// [conversationId] - ID of the conversation
@@ -676,7 +734,12 @@ mixin IsmChatPageSendMessageMediaMixin {
     final nameWithExtension = webMediaModel.platformFile.name;
     final mediaId = '$sentAt';
     final extension = webMediaModel.platformFile.extension;
-    final localPath = webMediaModel.platformFile.path ?? '';
+    final localPath = await _resolveLocalMediaPath(
+      webMediaModel: webMediaModel,
+      bytes: webMediaModel.platformFile.bytes ?? Uint8List(0),
+      nameWithExtension: nameWithExtension ?? 'video.mp4',
+      sentAt: sentAt,
+    );
     final caption = IsmChatUtility.resolveOutboundMediaCaption(
       mediaCaption: webMediaModel.caption,
       composerText: _controller.chatInputController.text,
@@ -704,8 +767,7 @@ mixin IsmChatPageSendMessageMediaMixin {
           size: webMediaModel.platformFile.size ?? 0,
           name: nameWithExtension,
           mimeType: extension,
-          mediaUrl:
-              kIsWeb ? webMediaModel.platformFile.bytes.toString() : localPath,
+          mediaUrl: localPath,
           mediaId: mediaId,
           extension: extension,
           mediaWidth: thumbnailSize?.width,
@@ -763,11 +825,10 @@ mixin IsmChatPageSendMessageMediaMixin {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(videoMessage, IsmChatDbBox.pending);
 
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(videoMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(
+        videoMessage,
+        save: !deferUpload,
+      );
     }
 
     if (deferUpload) {
@@ -786,10 +847,20 @@ mixin IsmChatPageSendMessageMediaMixin {
     required WebMediaModel webMediaModel,
     required String conversationId,
   }) async {
-    final bytes = await _bytesForOutgoingMedia(webMediaModel);
-
     final videoMessage = _controller.localOutgoingRow(sentAt);
     if (videoMessage == null) {
+      return;
+    }
+    var bytes = await _bytesForOutgoingMedia(webMediaModel);
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      final attachment = videoMessage.attachments?.firstOrNull;
+      bytes = await IsmChatPendingMediaStore.bytesFromSource(
+        source: attachment?.mediaUrl,
+        stored: attachment?.bytes,
+      );
+    }
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      _markUploadFailed(sentAt);
       return;
     }
     final thumbnailBytes = webMediaModel.platformFile.thumbnailBytes;
@@ -844,6 +915,12 @@ mixin IsmChatPageSendMessageMediaMixin {
     final nameWithExtension = webMediaModel.platformFile.name;
     final mediaId = sentAt.toString();
     final extension = webMediaModel.platformFile.extension;
+    final localPath = await _resolveLocalMediaPath(
+      webMediaModel: webMediaModel,
+      bytes: webMediaModel.platformFile.bytes ?? Uint8List(0),
+      nameWithExtension: nameWithExtension ?? 'image.jpg',
+      sentAt: sentAt,
+    );
     final caption = IsmChatUtility.resolveOutboundMediaCaption(
       mediaCaption: webMediaModel.caption,
       composerText: _controller.chatInputController.text,
@@ -858,7 +935,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     );
     final pixelSize = IsmChatImageAttachmentDimensions.forOutboundPick(
       bytes: webMediaModel.platformFile.bytes,
-      localPath: kIsWeb ? null : webMediaModel.platformFile.path,
+      localPath: kIsWeb ? null : localPath,
     );
     final imageMessage = IsmChatMessageModel(
       body: body,
@@ -870,11 +947,11 @@ mixin IsmChatPageSendMessageMediaMixin {
       attachments: [
         AttachmentModel(
           attachmentType: IsmChatMediaType.image,
-          thumbnailUrl: webMediaModel.platformFile.path,
+          thumbnailUrl: localPath,
           size: webMediaModel.platformFile.size,
           name: nameWithExtension,
           mimeType: extension,
-          mediaUrl: webMediaModel.platformFile.path,
+          mediaUrl: localPath,
           mediaId: mediaId,
           bytes: webMediaModel.platformFile.bytes,
           extension: extension,
@@ -933,11 +1010,10 @@ mixin IsmChatPageSendMessageMediaMixin {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(imageMessage, IsmChatDbBox.pending);
 
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(imageMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(
+        imageMessage,
+        save: !deferUpload,
+      );
     }
 
     if (deferUpload) {
@@ -958,7 +1034,20 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (imageMessage == null) {
       return;
     }
-    final bytes = webMediaModel.platformFile.bytes;
+    // Same as Multiple/video: picker bytes or disk. Fall back to the durable
+    // pending path when goBack() cleared the gallery URI.
+    var bytes = await _bytesForOutgoingMedia(webMediaModel);
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      final attachment = imageMessage.attachments?.firstOrNull;
+      bytes = await IsmChatPendingMediaStore.bytesFromSource(
+        source: attachment?.mediaUrl,
+        stored: attachment?.bytes,
+      );
+    }
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      _markUploadFailed(sentAt);
+      return;
+    }
     final nameWithExtension = webMediaModel.platformFile.name;
     final mediaId = sentAt.toString();
     final notificationTitle =
@@ -966,7 +1055,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             _controller.conversationController.userDetails?.userName ??
             '';
     await _controller.ismPostMediaUrl(
-      bytes: bytes ?? Uint8List(0),
+      bytes: bytes,
       createdAt: sentAt,
       ismChatChatMessageModel: imageMessage,
       mediaId: mediaId,
@@ -1099,11 +1188,7 @@ mixin IsmChatPageSendMessageMediaMixin {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
 
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(mediaMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(mediaMessage);
     }
 
     final notificationTitle =
@@ -1412,32 +1497,52 @@ mixin IsmChatPageSendMessageMediaMixin {
 
   bool _isGifExtension(String? extension) => extension?.toLowerCase() == 'gif';
 
+  /// App-owned path for a pending outbound media file.
+  ///
+  /// Never returns a gallery/content URI alone: those vanish after the
+  /// picker closes, and [AttachmentModel.toStorageMap] then drops bytes.
+  /// [IsmChatPendingMediaStore] keeps a durable copy for offline retry.
   Future<String> _resolveLocalMediaPath({
     required WebMediaModel webMediaModel,
     required Uint8List bytes,
     required String nameWithExtension,
+    int sentAt = 0,
+    int index = 0,
   }) async {
-    final existingPath = webMediaModel.platformFile.path ?? '';
-    if (existingPath.isNotEmpty) {
-      return existingPath;
-    }
-    if (bytes.isEmpty) {
-      return '';
-    }
     if (kIsWeb) {
-      return bytes.toString();
+      if (bytes.isNotEmpty) {
+        return bytes.toString();
+      }
+      return webMediaModel.platformFile.bytes?.toString() ?? '';
     }
-    try {
-      final dir = await getTemporaryDirectory();
-      final safeName =
-          nameWithExtension.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final file = File('${dir.path}/$safeName');
-      await file.writeAsBytes(bytes, flush: true);
-      return file.path;
-    } catch (e, st) {
-      IsmChatLog.error(e, st);
-      return '';
+
+    var data = bytes;
+    if (data.isEmpty) {
+      final existingPath = webMediaModel.platformFile.path ?? '';
+      if (existingPath.isNotEmpty) {
+        try {
+          data = await File(existingPath).readAsBytes();
+        } catch (e, st) {
+          IsmChatLog.error(e, st);
+        }
+      }
     }
+    if (data.isEmpty) {
+      // Live send this session may still read the picker path; pending
+      // retry will fail closed if the URI is already gone.
+      return webMediaModel.platformFile.path ?? '';
+    }
+
+    final durable = await IsmChatPendingMediaStore.copyToDurablePath(
+      bytes: data,
+      nameWithExtension: nameWithExtension,
+      sentAt: sentAt,
+      index: index,
+    );
+    if (durable.isNotEmpty) {
+      return durable;
+    }
+    return webMediaModel.platformFile.path ?? '';
   }
 
   List<String>? _gifStickerSearchableTags(
@@ -1709,6 +1814,7 @@ mixin IsmChatPageSendMessageMediaMixin {
       webMediaModel: webMediaModel,
       bytes: bytes,
       nameWithExtension: nameWithExtension ?? 'media.gif',
+      sentAt: sentAt,
     );
     final forMessageType = mediaType == IsmChatMediaType.sticker
         ? IsmChatCustomMessageType.image
@@ -1797,11 +1903,10 @@ mixin IsmChatPageSendMessageMediaMixin {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(visualMessage, IsmChatDbBox.pending);
 
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(visualMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(
+        visualMessage,
+        save: !deferUpload,
+      );
     }
 
     if (deferUpload) {
@@ -1824,7 +1929,18 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (visualMessage == null) {
       return;
     }
-    final bytes = webMediaModel.platformFile.bytes ?? Uint8List(0);
+    var bytes = await _bytesForOutgoingMedia(webMediaModel);
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      final attachment = visualMessage.attachments?.firstOrNull;
+      bytes = await IsmChatPendingMediaStore.bytesFromSource(
+        source: attachment?.mediaUrl,
+        stored: attachment?.bytes,
+      );
+    }
+    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+      _markUploadFailed(sentAt);
+      return;
+    }
     final nameWithExtension = webMediaModel.platformFile.name;
     final mediaId = sentAt.toString();
     final notificationTitle =
