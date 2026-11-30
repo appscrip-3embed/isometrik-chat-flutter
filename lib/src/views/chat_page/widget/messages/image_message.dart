@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatImageMessage extends StatefulWidget {
@@ -239,12 +241,16 @@ class _MessageMediaImage extends StatefulWidget {
     if (!kIsWeb && mediaUrl.isNotEmpty && File(mediaUrl).existsSync()) {
       return true;
     }
-    if (kIsWeb && mediaUrl.isNotEmpty && mediaUrl.strigToUnit8List.isNotEmpty) {
+    if (kIsWeb && mediaUrl.isNotEmpty && IsmChatLocalBytesCache.decode(mediaUrl).isNotEmpty) {
       return true;
     }
     return false;
   }
 }
+
+/// Decode width for the network aspect-ratio probe (height follows the
+/// image's own ratio).
+const int _aspectProbeWidth = 256;
 
 class _MessageMediaImageState extends State<_MessageMediaImage> {
   double? _aspectRatio;
@@ -257,17 +263,22 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
   double get maxWidth => widget.maxWidth;
   double get maxHeight => widget.maxHeight;
 
+  /// Media source the aspect ratio is being resolved for, so parent rebuilds
+  /// do not start the same decode again.
+  String? _aspectSource;
+
+  // Metadata only here: build, initState and didUpdateWidget used to decode
+  // the image synchronously (pure-Dart full decode after a sync file read)
+  // whenever width/height were missing, on every rebuild. The async
+  // resolution below fills [_aspectRatio] once instead.
   double? _layoutAspectRatio(AttachmentModel? attachment) =>
-      _aspectRatio ??
-      IsmChatImageAttachmentDimensions.aspectRatioFromAttachment(attachment);
+      _aspectRatio ?? attachment?.mediaAspectRatio;
 
   @override
   void initState() {
     super.initState();
     final attachment = message.attachments?.firstOrNull;
-    _aspectRatio = IsmChatImageAttachmentDimensions.aspectRatioFromAttachment(
-      attachment,
-    );
+    _aspectRatio = attachment?.mediaAspectRatio;
     if (_aspectRatio == null && !isSticker) {
       _scheduleAspectRatioResolution(attachment);
     }
@@ -280,18 +291,22 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
       return;
     }
     final attachment = message.attachments?.firstOrNull;
-    final fromMeta = IsmChatImageAttachmentDimensions.aspectRatioFromAttachment(
-      attachment,
-    );
+    final fromMeta = attachment?.mediaAspectRatio;
     if (fromMeta != null) {
       _stopNetworkAspectListen();
       setState(() => _aspectRatio = fromMeta);
       return;
     }
-    _scheduleAspectRatioResolution(attachment);
+    if (!isSticker) {
+      _scheduleAspectRatioResolution(attachment);
+    }
   }
 
   void _scheduleAspectRatioResolution(AttachmentModel? attachment) {
+    final source =
+        '${attachment?.mediaUrl ?? ''}|${attachment?.bytes?.length ?? 0}';
+    if (source == _aspectSource) return;
+    _aspectSource = source;
     final bytes = attachment?.bytes;
     if (bytes != null && bytes.isNotEmpty) {
       unawaited(_decodeAspectFromCodec(bytes));
@@ -345,7 +360,12 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
   void _listenNetworkAspectRatio(String url) {
     if (_aspectRatio != null) return;
     _stopNetworkAspectListen();
-    final provider = CachedNetworkImageProvider(url);
+    // Only the shape is needed: decode a small copy instead of a second
+    // full-resolution image next to the one the bubble displays.
+    final provider = ResizeImage(
+      CachedNetworkImageProvider(url),
+      width: _aspectProbeWidth,
+    );
     _imageStream = provider.resolve(const ImageConfiguration());
     _imageStreamListener = ImageStreamListener(
       (ImageInfo info, bool _) {
@@ -425,6 +445,12 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
             aspectRatio: layoutAspect,
           );
     final placeholderUrl = isGif ? _gifPlaceholderUrl(attachment) : null;
+    // Decode at display size, not full camera resolution.
+    final decodeWidth = IsmChatImageDecodeSize.cover(
+      context,
+      reservedSize,
+      imageAspectRatio: attachment?.mediaAspectRatio ?? _aspectRatio,
+    );
 
     Widget child;
     // Keep local preview while upload finishes — avoids swap to network spinner.
@@ -434,6 +460,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
         fit: fit,
         width: reservedSize?.width,
         height: reservedSize?.height,
+        cacheWidth: decodeWidth,
         gaplessPlayback: true,
       );
     } else if (hasLocalFile) {
@@ -442,6 +469,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
         fit: fit,
         width: reservedSize?.width,
         height: reservedSize?.height,
+        cacheWidth: decodeWidth,
         gaplessPlayback: true,
       );
     } else if (hasNetworkUrl) {
@@ -454,8 +482,9 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
         useOldImageOnUrlChange: true,
         width: reservedSize?.width,
         height: reservedSize?.height,
-        memCacheWidth: reservedSize?.width.round(),
-        memCacheHeight: reservedSize?.height.round(),
+        // Width only, in physical pixels: the old logical width + height
+        // pair was blurry on 2x/3x screens and stretched clamped ratios.
+        memCacheWidth: decodeWidth,
         placeholder: (_, __) => _placeholderImage(
           size: reservedSize ?? Size(maxWidth, maxHeight),
           imageUrl: placeholderUrl,
@@ -464,7 +493,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
         errorWidget: (_, __, ___) => _mediaError(reservedSize),
       );
     } else if (IsmChatResponsive.isWeb(context) && mediaUrl.isNotEmpty) {
-      final webBytes = mediaUrl.strigToUnit8List;
+      final webBytes = IsmChatLocalBytesCache.decode(mediaUrl);
       child = webBytes.isEmpty
           ? _mediaError(reservedSize)
           : Image.memory(

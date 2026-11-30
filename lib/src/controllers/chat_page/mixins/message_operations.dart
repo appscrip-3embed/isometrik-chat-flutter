@@ -168,16 +168,17 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
   /// Whether [message] is in the current multi-select set (stable identity).
   bool isMessageInSelection(IsmChatMessageModel message) {
     final selected = _controller.selectedMessage;
+    // Called for every row on every build; nothing selected is the common
+    // case and needs no scan of the message list.
+    if (selected.isEmpty) return false;
     if (selected.any(
       (item) => _messageIdentity(item) == _messageIdentity(message),
     )) {
       return true;
     }
 
-    final allMessages = _controller.messages
-        .where((msg) => msg.customType != IsmChatCustomMessageType.date)
-        .toList();
-    final group = IsmChatMediaGridGrouping.collect(allMessages, message);
+    final group = IsmChatMessageFrameCache.of(_controller.messages)
+        .mediaGroupFor(message);
     if (group.length < 2 ||
         !IsmChatMediaGridGrouping.isGridHost(group, message)) {
       return false;

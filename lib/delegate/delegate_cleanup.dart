@@ -32,6 +32,8 @@ mixin IsmChatDelegateCleanupMixin {
         _deleteIfRegistered<IsmChatThreadController>(),
       ]);
       await IsmChatConfig.dbWrapper?.clearChatLocalDb();
+      // Decoded local media of the previous account.
+      IsmChatLocalBytesCache.clear();
     } catch (e, st) {
       IsmChatLog.error('Error $e stackTree $st');
     }

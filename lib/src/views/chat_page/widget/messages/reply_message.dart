@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
+import 'package:isometrik_chat_flutter/src/utilities/message_frame_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/message_inner_time_metrics.dart';
 
 class IsmChatReplyMessage extends StatelessWidget {
@@ -245,15 +247,10 @@ class _ReplyMessage extends StatelessWidget {
                                           final parentId =
                                               (message.parentMessageId ?? '')
                                                   .trim();
-                                          final parentMessage = parentId.isEmpty
-                                              ? null
-                                              : controller.messages
-                                                  .firstWhereOrNull(
-                                                  (m) =>
-                                                      (m.messageId ?? '')
-                                                          .trim() ==
-                                                      parentId,
-                                                );
+                                          final parentMessage =
+                                              IsmChatMessageFrameCache.of(
+                                            controller.messages,
+                                          ).byMessageId(parentId);
                                           return IsmChatMentionRichText(
                                             body: parentBody,
                                             style: message.style,
@@ -336,7 +333,8 @@ class ReplayParentMessage extends StatelessWidget {
                 replayData?.parentMessageMessageType &&
             (replayData?.parentMessageAttachmentUrl?.isValidUrl == false)) {
           bytes =
-              (replayData?.parentMessageAttachmentUrl ?? '').strigToUnit8List;
+              IsmChatLocalBytesCache.decode(
+                  replayData?.parentMessageAttachmentUrl ?? '');
         }
         return Stack(
           alignment: Alignment.center,
@@ -390,6 +388,9 @@ class ReplayParentMessage extends StatelessWidget {
             zoomControlsEnabled: false,
             zoomGesturesEnabled: false,
             trafficEnabled: false,
+            // Android renders a static bitmap: this map is not interactive, and a
+            // live map view per row is costly while the chat scrolls.
+            liteModeEnabled: true,
           ),
         );
       }

@@ -162,6 +162,25 @@ void main() {
   });
 
   group('IsmChatMessageModel.contacts', () {
+    test('metadata contacts win over a JSON body (no decode per build)', () {
+      final model = message(
+        body: '[{"id":"c1","displayName":"Bob"}]',
+        customType: IsmChatCustomMessageType.contact,
+        metaData: IsmChatMetaData(
+          contacts: [IsmChatContactMetaDatModel(contactName: 'Alice')],
+        ),
+      );
+      expect(model.contacts.single.contactName, 'Alice');
+    });
+
+    test('a body that is not JSON falls back to metadata', () {
+      final model = message(
+        body: 'not json',
+        customType: IsmChatCustomMessageType.contact,
+      );
+      expect(model.contacts, isEmpty);
+    });
+
     test('empty body uses metadata instead of jsonDecode', () {
       final model = message(
         body: '',

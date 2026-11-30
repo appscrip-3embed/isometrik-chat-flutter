@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 
 /// Document bubble, WhatsApp-style: a preview on top, then a row with the
 /// type icon, the file name and `size • TYPE`.
@@ -116,7 +117,7 @@ class IsmChatFileMessage extends StatelessWidget {
     if (thumb.isValidUrl) {
       return _DocumentThumbnail.isDead(thumb) ? null : NetworkImage(thumb);
     }
-    final bytes = thumb.strigToUnit8List;
+    final bytes = IsmChatLocalBytesCache.decode(thumb);
     if (bytes.isEmpty) return null;
     return IsmChatUtility.chatPageControllerRegistered
         ? IsmChatUtility.chatPageController.getMemoryImage(
@@ -304,7 +305,7 @@ class _TxtFilePreviewState extends State<_TxtFilePreview> {
       } else if (!kIsWeb) {
         bytes = await File(media).readAsBytes();
       } else {
-        bytes = media.strigToUnit8List;
+        bytes = IsmChatLocalBytesCache.decode(media);
       }
 
       final raw = utf8.decode(bytes, allowMalformed: true);

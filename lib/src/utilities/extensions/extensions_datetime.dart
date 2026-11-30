@@ -53,6 +53,12 @@ DateTime _applyChatTimeZone(
 }
 
 /// Extension for int (timestamp) to convert to DateTime and format dates.
+/// `DateFormat.jm()` per locale. It was rebuilt (pattern parsed) on every
+/// call, several times per message bubble per build.
+final Map<String, DateFormat> _jmFormats = {};
+DateFormat _jmFormat() =>
+    _jmFormats.putIfAbsent(Intl.getCurrentLocale(), DateFormat.jm);
+
 extension DateConvertor on int {
   /// Converts a timestamp (milliseconds since epoch) to a DateTime object.
   ///
@@ -68,7 +74,7 @@ extension DateConvertor on int {
   ///
   /// This getter uses the device timezone by default.
   /// For per-user timezone support, use [toTimeStringForUser] method instead.
-  String get toTimeString => DateFormat.jm().format(
+  String get toTimeString => _jmFormat().format(
         _applyChatTimeZone(DateTime.fromMillisecondsSinceEpoch(this)),
       );
 
@@ -77,7 +83,7 @@ extension DateConvertor on int {
   /// Accepts [userId] and [conversationId] for per-user timezone support.
   /// Use this method when you need to display times according to a specific user's timezone.
   String toTimeStringForUser({String? userId, String? conversationId}) =>
-      DateFormat.jm().format(
+      _jmFormat().format(
         _applyChatTimeZone(
           DateTime.fromMillisecondsSinceEpoch(this),
           userId: userId,
@@ -101,10 +107,10 @@ extension DateConvertor on int {
     ).removeTime();
 
     if (now.day == timeStamp.day) {
-      return '${IsmChatStrings.lastSeen} ${IsmChatStrings.today} ${IsmChatStrings.at} ${DateFormat.jm().format(toDate(userId: userId, conversationId: conversationId))}';
+      return '${IsmChatStrings.lastSeen} ${IsmChatStrings.today} ${IsmChatStrings.at} ${_jmFormat().format(toDate(userId: userId, conversationId: conversationId))}';
     }
     if (now.difference(timeStamp) <= const Duration(days: 1)) {
-      return '${IsmChatStrings.lastSeen} ${IsmChatStrings.yesterday} ${IsmChatStrings.at} ${DateFormat.jm().format(toDate(userId: userId, conversationId: conversationId))}';
+      return '${IsmChatStrings.lastSeen} ${IsmChatStrings.yesterday} ${IsmChatStrings.at} ${_jmFormat().format(toDate(userId: userId, conversationId: conversationId))}';
     }
     if (now.difference(timeStamp) <= const Duration(days: 7)) {
       return '${IsmChatStrings.lastSeen} ${IsmChatStrings.at} ${DateFormat('E h:mm a').format(toDate(userId: userId, conversationId: conversationId))}';
@@ -123,7 +129,7 @@ extension DateConvertor on int {
     final timeStamp = toDate().removeTime();
     final now = _applyChatTimeZone(DateTime.now()).removeTime();
     if (now.day == timeStamp.day) {
-      return DateFormat.jm().format(toDate());
+      return _jmFormat().format(toDate());
     }
     if (now.difference(timeStamp) <= const Duration(days: 1)) {
       return IsmChatStrings.yesterday.capitalizeFirst!;
@@ -152,7 +158,7 @@ extension DateConvertor on int {
       conversationId: conversationId,
     ).removeTime();
     if (now.day == timeStamp.day) {
-      return DateFormat.jm()
+      return _jmFormat()
           .format(toDate(userId: userId, conversationId: conversationId));
     }
     if (now.difference(timeStamp) <= const Duration(days: 1)) {
@@ -264,7 +270,7 @@ extension DateConvertor on int {
   String get getTime {
     final timeStamp =
         _applyChatTimeZone(DateTime.fromMillisecondsSinceEpoch(this));
-    final time = DateFormat.jm().format(timeStamp);
+    final time = _jmFormat().format(timeStamp);
     final monthDay = DateFormat.MMMd().format(timeStamp);
     return '$monthDay, $time';
   }
@@ -273,7 +279,7 @@ extension DateConvertor on int {
 /// Extension for DateTime to format dates and compare dates.
 extension DateFormats on DateTime {
   /// Converts a DateTime to a time string (e.g., "3:45 PM").
-  String toTimeString() => DateFormat.jm().format(this);
+  String toTimeString() => _jmFormat().format(this);
 
   /// Checks if this DateTime is on the same day as another DateTime.
   bool isSameDay(DateTime other) => isSameMonth(other) && day == other.day;

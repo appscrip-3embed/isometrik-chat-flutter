@@ -520,5 +520,16 @@ void main() {
       expect(mentions.map((e) => e.order), [0, 1]);
     });
   });
-}
 
+  test('long text keeps links and plain text intact', () {
+    // 20k characters: link lookup used to be quadratic in text length.
+    final filler = 'lorem ipsum ' * 1700;
+    final text = '${filler}see https://example.com/page and $filler';
+    final segments = ismChatMentionSegmentsForBody(text, const []);
+    expect(segments.map((s) => s.text).join(), text);
+    expect(
+      segments.where((s) => s.isLink).map((s) => s.text),
+      ['https://example.com/page'],
+    );
+  });
+}

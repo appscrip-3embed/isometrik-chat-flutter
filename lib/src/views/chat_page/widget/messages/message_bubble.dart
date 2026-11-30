@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/message_frame_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/message_inner_time_metrics.dart';
 
@@ -35,10 +36,10 @@ class MessageBubble extends StatelessWidget {
   List<IsmChatMessageModel>? _getGroupedMediaMessages(
     IsmChatPageController controller,
   ) {
-    final allMessages = controller.messages
-        .where((msg) => msg.customType != IsmChatCustomMessageType.date)
-        .toList();
-    final group = IsmChatMediaGridGrouping.collect(allMessages, _message);
+    // Shared per frame: filtering the whole list here for every bubble was
+    // O(rows × messages) per update.
+    final group =
+        IsmChatMessageFrameCache.of(controller.messages).mediaGroupFor(_message);
     return IsmChatMediaGridGrouping.isGridHost(group, _message) ? group : null;
   }
 

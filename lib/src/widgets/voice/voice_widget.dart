@@ -64,8 +64,11 @@ class VoiceMessage extends StatefulWidget {
 
 class VoiceMessageState extends State<VoiceMessage>
     with SingleTickerProviderStateMixin {
-  late StreamSubscription stream;
-  final AudioPlayer _player = AudioPlayer();
+  // Created on first play, not per row: every audio bubble used to open a
+  // native player as soon as it was built.
+  AudioPlayer? _player;
+  StreamSubscription<PlayerState>? _stateSubscription;
+  StreamSubscription<Duration>? _positionSubscription;
   final double maxNoiseHeight = 60, noiseWidth = 120;
   Duration? _audioDuration;
 
@@ -88,7 +91,14 @@ class VoiceMessageState extends State<VoiceMessage>
   void initState() {
     super.initState();
     _setDuration();
-    stream = _player.onPlayerStateChanged.listen((event) {
+  }
+
+  AudioPlayer _ensurePlayer() {
+    final existing = _player;
+    if (existing != null) return existing;
+    final player = AudioPlayer();
+    _player = player;
+    _stateSubscription = player.onPlayerStateChanged.listen((event) {
       switch (event) {
         case PlayerState.stopped:
           break;
@@ -106,13 +116,14 @@ class VoiceMessageState extends State<VoiceMessage>
           break;
       }
     });
-    _player.onPositionChanged.listen(
+    _positionSubscription = player.onPositionChanged.listen(
       (Duration duration) {
         if (isPlaying) {
           remainingTime = duration.formatDuration;
         }
       },
     );
+    return player;
   }
 
   @override
@@ -239,20 +250,20 @@ class VoiceMessageState extends State<VoiceMessage>
     IsmChatLog.info(widget.audioSrc);
     try {
       if (!(widget.audioSrc ?? '').isValidUrl) {
-        await _player.play(DeviceFileSource(widget.audioSrc ?? ''));
+        await _ensurePlayer().play(DeviceFileSource(widget.audioSrc ?? ''));
       } else {
-        await _player.play(UrlSource(widget.audioSrc ?? ''));
+        await _ensurePlayer().play(UrlSource(widget.audioSrc ?? ''));
       }
       await _animationController?.forward();
     } catch (e) {
       isPlaying = false;
-      setState(() {});
+      if (mounted) setState(() {});
       IsmChatLog.error('Audio paly error $e');
     }
   }
 
   void _stopPlaying() async {
-    await _player.pause();
+    await _player?.pause();
     _animationController?.stop();
   }
 
@@ -260,8 +271,18 @@ class VoiceMessageState extends State<VoiceMessage>
     if (widget.duration != null) {
       _audioDuration = widget.duration;
     } else {
-      _audioDuration =
-          await jsaudio.AudioPlayer().setUrl(widget.audioSrc ?? '');
+      // Probe only for the duration, then release it: this player used to be
+      // left open for every bubble without duration metadata, and a failed
+      // load (expired URL, offline) threw out of this async method.
+      final probe = jsaudio.AudioPlayer();
+      try {
+        _audioDuration = await probe.setUrl(widget.audioSrc ?? '');
+      } catch (e) {
+        IsmChatLog.error('Audio duration probe failed: $e');
+      } finally {
+        unawaited(probe.dispose());
+      }
+      if (!mounted) return;
     }
     _animationController = AnimationController(
       vsync: this,
@@ -271,14 +292,14 @@ class VoiceMessageState extends State<VoiceMessage>
     );
 
     _animationController?.addListener(() {
-      if (_animationController!.isCompleted) {
+      if (_animationController?.isCompleted ?? false) {
         _animationController?.reset();
         isPlaying = false;
-        setState(() {});
+        if (mounted) setState(() {});
       }
     });
 
-    remainingTime = _audioDuration!.formatDuration;
+    remainingTime = _audioDuration?.formatDuration ?? '';
     audioConfigurationDone = true;
   }
 
@@ -289,8 +310,9 @@ class VoiceMessageState extends State<VoiceMessage>
 
   @override
   void dispose() {
-    stream.cancel();
-    _player.dispose();
+    _stateSubscription?.cancel();
+    _positionSubscription?.cancel();
+    _player?.dispose();
     _animationController?.dispose();
     super.dispose();
   }

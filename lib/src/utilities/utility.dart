@@ -260,24 +260,41 @@ class IsmChatUtility {
   }
 
   static String decryptMessage(String body, String conversationId) {
-    try {
-      if (conversationId.isNotEmpty) {
-        final parts = body.split(':');
-        if (parts.length != 2) return body;
-        final iv = encrypt.IV.fromBase64(parts[0]);
-        final encryptedText = parts[1];
-        final keyBytes = sha256.convert(utf8.encode(conversationId)).bytes;
-        final key = encrypt.Key(Uint8List.fromList(keyBytes));
-        final encrypter = encrypt.Encrypter(
-          encrypt.AES(key, mode: AESMode.gcm),
-        );
-        return encrypter.decrypt64(encryptedText, iv: iv);
-      }
-      return body;
-    } catch (_) {
-      return body;
+    if (conversationId.isEmpty) return body;
+    final parts = body.split(':');
+    if (parts.length != 2) return body;
+    // Runs for every message on every database decode and in reply quotes on
+    // every build: SHA-256 + AES-GCM in pure Dart, or a thrown exception for
+    // plain text with one colon ("at 10:30"). Remember recent results.
+    final cacheKey = '$conversationId\u0000$body';
+    final cached = _decryptedBodies.remove(cacheKey);
+    if (cached != null) {
+      _decryptedBodies[cacheKey] = cached; // most recently used
+      return cached;
     }
+    String result;
+    try {
+      final iv = encrypt.IV.fromBase64(parts[0]);
+      final encryptedText = parts[1];
+      final keyBytes = sha256.convert(utf8.encode(conversationId)).bytes;
+      final key = encrypt.Key(Uint8List.fromList(keyBytes));
+      final encrypter = encrypt.Encrypter(
+        encrypt.AES(key, mode: AESMode.gcm),
+      );
+      result = encrypter.decrypt64(encryptedText, iv: iv);
+    } catch (_) {
+      result = body;
+    }
+    _decryptedBodies[cacheKey] = result;
+    if (_decryptedBodies.length > _decryptedBodiesMax) {
+      _decryptedBodies.remove(_decryptedBodies.keys.first);
+    }
+    return result;
   }
+
+  /// Recent [decryptMessage] results, least recently used first.
+  static final Map<String, String> _decryptedBodies = <String, String>{};
+  static const int _decryptedBodiesMax = 1000;
 
   /// Alert copy for a document.
   ///

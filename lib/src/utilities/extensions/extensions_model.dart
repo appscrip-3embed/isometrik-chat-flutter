@@ -1362,17 +1362,23 @@ int? _mentionEndForUser(
   return best;
 }
 
+/// Links, phone numbers and emails inside message text (not mentions).
+final RegExp _nonMentionLink = RegExp(
+  r'\bhttps?:\/\/\S+\b|\bwww\.\S+\b|\b\d{9,13}\b|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b',
+  caseSensitive: false,
+);
+
 List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
   String text,
   List<UserDetails> mentionCandidates, {
   List<UserDetails>? authoritativeMentionedUsers,
 }) {
-  final nonMentionLink = RegExp(
-    r'\bhttps?:\/\/\S+\b|\bwww\.\S+\b|\b\d{9,13}\b|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b',
-    caseSensitive: false,
-  );
-  bool hasLinkAt(int index) =>
-      nonMentionLink.allMatches(text).any((m) => m.start == index);
+  // Match once and index by start. `hasLinkAt` used to re-scan the whole
+  // text for every character (quadratic), several times per bubble build.
+  final linkMatchByStart = <int, RegExpMatch>{
+    for (final match in _nonMentionLink.allMatches(text)) match.start: match,
+  };
+  bool hasLinkAt(int index) => linkMatchByStart.containsKey(index);
 
   final rawAuthoritative = authoritativeMentionedUsers ?? const <UserDetails>[];
   final authoritative = rawAuthoritative.isEmpty
@@ -1514,13 +1520,7 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
       }
     }
 
-    RegExpMatch? linkAtI;
-    for (final m in nonMentionLink.allMatches(text)) {
-      if (m.start == i) {
-        linkAtI = m;
-        break;
-      }
-    }
+    final linkAtI = linkMatchByStart[i];
     if (linkAtI != null) {
       segments.add(
         LocalMentionAndLinkData(

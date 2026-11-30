@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatVideoMessage extends StatefulWidget {
@@ -55,7 +56,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
             CachedNetworkImageProvider(thumbnail),
           )
         : IsmChatImageAttachmentDimensions.aspectRatioFromBytesCodec(
-            thumbnail.strigToUnit8List,
+            IsmChatLocalBytesCache.decode(thumbnail),
           );
     unawaited(ratio.then((value) {
       if (!mounted || _aspectRatio != null || value == null || value <= 0) {

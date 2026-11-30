@@ -681,18 +681,26 @@ class IsmChatMessageModel {
       return metaData?.contacts ?? [];
     }
 
+    // Called several times per bubble build: use metadata when it has the
+    // contacts, without decoding the body (which also threw every time).
+    final fromMetaData = metaData?.contacts;
+    if (fromMetaData != null && fromMetaData.isNotEmpty) {
+      return fromMetaData;
+    }
+
     try {
       final decoded = jsonDecode(body);
       if (decoded is List) {
-        decoded
-            .map((e) => Contact.fromJson(e as Map<String, dynamic>))
-            .toList();
+        // The parsed contacts used to be discarded and the raw maps read as
+        // contacts, which always threw.
         return decoded
+            .whereType<Map>()
+            .map((e) => Contact.fromJson(Map<String, dynamic>.from(e)))
             .map(
               (e) => IsmChatContactMetaDatModel(
                 contactId: e.id,
-                contactIdentifier: e.phones.first.normalizedNumber ??
-                    e.phones.first.number,
+                contactIdentifier: e.phones.firstOrNull?.normalizedNumber ??
+                    e.phones.firstOrNull?.number,
                 contactName: e.displayName ?? '',
                 contactImageUrl:
                     (e.photo?.thumbnail ?? e.photo?.fullSize)?.toString() ?? '',

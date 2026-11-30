@@ -197,10 +197,24 @@ class _BouncingEmojiState extends State<BouncingEmoji>
       _controller = AnimationController(
         duration: const Duration(milliseconds: 800),
         vsync: this,
-      )..repeat(reverse: true);
+      );
       _animation = Tween(begin: 1.0, end: 1.1).animate(
         CurvedAnimation(parent: _controller!, curve: Curves.easeInOut),
       );
+      _bounce();
+    }
+  }
+
+  /// A few bounces, then rest. It used to repeat forever, scheduling a frame
+  /// on every vsync for as long as the row stayed mounted (kept-alive rows
+  /// included), so a chat with emoji messages never let the app idle.
+  Future<void> _bounce() async {
+    for (var i = 0; i < 3; i++) {
+      final controller = _controller;
+      if (!mounted || controller == null) return;
+      await controller.forward();
+      if (!mounted) return;
+      await controller.reverse();
     }
   }
 

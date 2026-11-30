@@ -126,14 +126,8 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     super.dispose();
   }
 
-  int _itemCount() {
-    if (_controller.userConversations.isNotEmpty) {
-      return _controller.userConversations.length;
-    }
-    return 1;
-  }
-
-  bool get _showingPlaceholder => _controller.userConversations.isEmpty;
+  int _itemCount(List<IsmChatConversationModel> items) =>
+      items.isNotEmpty ? items.length : 1;
 
   double _placeholderExtent(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -170,9 +164,16 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     );
   }
 
-  Widget _conversationTile(BuildContext context, int index) {
-    final conversation = _controller.userConversations[index];
+  Widget _conversationTile(
+    BuildContext context,
+    List<IsmChatConversationModel> items,
+    int index,
+  ) {
+    final conversation = items[index];
     return IsmChatTapHandler(
+      // Stable identity: when a chat moves to the top its row keeps its
+      // element and state instead of being matched by index.
+      key: ValueKey<String>(conversation.conversationId ?? 'index-$index'),
       onTap: () async {
         IsmChatProperties.conversationProperties.onChatTap
             ?.call(context, conversation);
@@ -190,25 +191,36 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
   }
 
   Widget _listView() {
+    // `userConversations` filters into a new list on every read; it was read
+    // for every tile and separator (quadratic per rebuild).
+    final items = _controller.userConversations;
+    final showingPlaceholder = items.isEmpty;
+    final indexById = <String, int>{
+      for (var i = 0; i < items.length; i++)
+        if ((items[i].conversationId ?? '').isNotEmpty)
+          items[i].conversationId!: i,
+    };
     return ListView.separated(
       key: _listKey,
       padding: IsmChatDimens.edgeInsets0_10,
-      itemCount: _itemCount(),
+      itemCount: _itemCount(items),
+      findChildIndexCallback: (key) =>
+          key is ValueKey<String> ? indexById[key.value] : null,
       controller: _controller.conversationScrollController,
       physics: const AlwaysScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),
       ),
       separatorBuilder: (context, index) {
-        if (_showingPlaceholder) return const SizedBox.shrink();
+        if (showingPlaceholder) return const SizedBox.shrink();
         return IsmChatProperties.conversationProperties.conversationDivider ??
             IsmChatDimens.boxHeight2;
       },
       addAutomaticKeepAlives: true,
       itemBuilder: (context, index) {
-        if (_showingPlaceholder) {
+        if (showingPlaceholder) {
           return _placeholderTile(context);
         }
-        return _conversationTile(context, index);
+        return _conversationTile(context, items, index);
       },
     );
   }
@@ -254,10 +266,57 @@ class _SlidableWidgetState extends State<_SlidableWidget>
 
   final controller = IsmChatUtility.conversationController;
 
+  /// Typing label for this conversation ('' when nobody types). Kept in
+  /// state so a typing event elsewhere does not rebuild this card: the card's
+  /// Obx used to read the shared typing list, rebuilding every tile.
+  String _typingLabel = '';
+  Worker? _typingWorker;
+
   @override
   void initState() {
     slidableController = SlidableController(this);
     super.initState();
+    _typingLabel = _readTypingLabel();
+    if (Get.isRegistered<IsmChatMqttController>()) {
+      final typingUsers = Get.find<IsmChatMqttController>().typingUsers;
+      _typingWorker = ever<List<IsmChatTypingModel>>(
+        typingUsers as RxInterface<List<IsmChatTypingModel>>,
+        (_) => _refreshTyping(),
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlidableWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversation.conversationId !=
+        widget.conversation.conversationId) {
+      _typingLabel = _readTypingLabel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _typingWorker?.dispose();
+    slidableController?.dispose();
+    super.dispose();
+  }
+
+  String _readTypingLabel() {
+    try {
+      return widget.conversation.isSomeoneTyping
+          ? widget.conversation.typingUsers
+          : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _refreshTyping() {
+    final next = _readTypingLabel();
+    if (next != _typingLabel && mounted) {
+      setState(() => _typingLabel = next);
+    }
   }
 
   @override
@@ -381,11 +440,11 @@ class _SlidableWidgetState extends State<_SlidableWidget>
               widget.conversation,
               profileImageBuilder: IsmChatProperties.conversationProperties
                   .cardElementBuilders?.profileImageBuilder,
-              subtitleBuilder: !widget.conversation.isSomeoneTyping
+              subtitleBuilder: _typingLabel.isEmpty
                   ? IsmChatProperties.conversationProperties
                       .cardElementBuilders?.subtitleBuilder
                   : (_, __, ___) => Text(
-                        widget.conversation.typingUsers,
+                        _typingLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: IsmChatStyles.typing,

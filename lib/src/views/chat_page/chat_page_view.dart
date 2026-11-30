@@ -693,6 +693,14 @@ class _IsmChatPageView extends StatelessWidget {
                                                               reverse: true,
                                                               addAutomaticKeepAlives:
                                                                   true,
+                                                              // Index 0 is the newest message, so every new
+                                                              // message shifts all indices. Without this the
+                                                              // list re-created every built row on each one.
+                                                              findChildIndexCallback:
+                                                                  _messageIndexLookup(
+                                                                controller
+                                                                    .messages,
+                                                              ),
                                                               itemCount:
                                                                   controller
                                                                       .messages
@@ -979,4 +987,15 @@ class _SwipeGestureDetectorState extends State<_SwipeGestureDetector> {
       child: widget.child,
     );
   }
+}
+
+/// `findChildIndexCallback` for the reversed message list: maps a row's
+/// `ValueKey(listWidgetKey)` to its current index (newest message = 0), so
+/// existing rows keep their element and state when a new message arrives.
+ChildIndexGetter _messageIndexLookup(List<IsmChatMessageModel> messages) {
+  final last = messages.length - 1;
+  final indexByKey = <String, int>{
+    for (var i = 0; i < messages.length; i++) messages[i].listWidgetKey: last - i,
+  };
+  return (key) => key is ValueKey<String> ? indexByKey[key.value] : null;
 }

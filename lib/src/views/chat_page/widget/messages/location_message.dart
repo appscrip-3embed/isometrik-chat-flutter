@@ -63,6 +63,9 @@ class IsmChatLocationMessage extends StatelessWidget {
                       zoomControlsEnabled: false,
                       zoomGesturesEnabled: false,
                       trafficEnabled: false,
+                      // Android renders a static bitmap: this map is not interactive, and a
+                      // live map view per row is costly while the chat scrolls.
+                      liteModeEnabled: true,
                     ),
                   ),
                 ),
