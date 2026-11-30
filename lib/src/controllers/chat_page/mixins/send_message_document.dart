@@ -186,8 +186,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
     unawaited(_controller.scrollDown());
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(documentMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
               IsmChatConfig.context)) {
@@ -567,8 +567,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
     _controller.isreplying = false;
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(documentMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
               IsmChatConfig.context)) {

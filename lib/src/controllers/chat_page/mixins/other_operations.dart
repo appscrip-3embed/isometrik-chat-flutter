@@ -101,7 +101,7 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
       userDetails.userId,
     );
     final conversationUser =
-        await IsmChatConfig.dbWrapper!.getConversation(conversationId);
+        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
     UserDetails? user;
     if (conversationUser != null) {
       user = conversationUser.opponentDetails;

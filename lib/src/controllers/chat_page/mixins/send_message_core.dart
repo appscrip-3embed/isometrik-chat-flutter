@@ -592,8 +592,8 @@ mixin IsmChatPageSendMessageCoreMixin {
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(aboutTextMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(aboutTextMessage, IsmChatDbBox.pending);
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
               IsmChatConfig.context)) {

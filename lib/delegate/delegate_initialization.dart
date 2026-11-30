@@ -55,8 +55,17 @@ mixin IsmChatDelegateInitializationMixin {
     IsmChatConfig.configInitilized = true;
     initTimer.checkpoint('config applied');
 
-    IsmChatConfig.dbWrapper = await IsmChatDBWrapper.create();
-    initTimer.checkpoint('local database ready');
+    try {
+      IsmChatConfig.dbWrapper = await IsmChatDBWrapper.create();
+      initTimer.checkpoint('local database ready');
+    } catch (e, st) {
+      // e.g. iOS background launch before first unlock (data protection),
+      // low disk, or IndexedDB unavailable. Chat still works from the API;
+      // every DB call is null-safe.
+      IsmChatConfig.dbWrapper = null;
+      IsmChatLog.error('Local chat database unavailable: $e', st);
+      initTimer.checkpoint('local database unavailable');
+    }
 
     // Safety: prevent local history leaking across accounts.
     //

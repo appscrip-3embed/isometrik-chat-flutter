@@ -71,24 +71,16 @@ mixin IsmChatDelegateMessageMixin {
   Future<void> updateMessage({
     required IsmChatMessageModel message,
   }) async {
-    final converations = await IsmChat.i.getAllConversationFromDB() ?? [];
-    IsmChatConversationModel? conversation;
-    for (var i in converations) {
-      if (i.conversationId != message.conversationId) continue;
-      conversation = i;
-      break;
-    }
-    if (conversation != null) {
-      final messages = conversation.messages ?? {};
-      messages[message.key] = message;
-      var dbConversations = await IsmChatConfig.dbWrapper
-          ?.getConversation(message.conversationId ?? '');
-      if (dbConversations != null) {
-        dbConversations = dbConversations.copyWith(messages: messages);
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: conversation);
-      }
-    }
+    // One conversation, edited inside the write queue (this used to decode
+    // the whole database to find it, then save a stale copy).
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: message.conversationId ?? '',
+      update: (conversation) => conversation?.copyWith(
+        messages: Map<String, IsmChatMessageModel>.from(
+          conversation.messages ?? const {},
+        )..[message.key] = message,
+      ),
+    );
     await getMessagesFromDB(conversationId: message.conversationId ?? '');
   }
 

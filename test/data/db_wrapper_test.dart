@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -432,6 +434,108 @@ void main() {
       await db.saveDraft('other', const IsmChatDraftModel(text: 'y'));
       await db.clearChatLocalDb();
       expect(await db.getAllDrafts(), isEmpty);
+    });
+  });
+
+  group('pre-launch hardening', () {
+    test('pending rows from every conversation are returned', () async {
+      for (final id in ['c1', 'c2', 'c3']) {
+        await db.saveMessage(
+          message(sentAt: 1, conversationId: id, messageId: ''),
+          IsmChatDbBox.pending,
+        );
+      }
+      await db.saveMessage(
+        message(sentAt: 2, conversationId: 'c2', messageId: ''),
+        IsmChatDbBox.pending,
+      );
+      final grouped = await db.getAllPendingMessagesByConversation();
+      expect(grouped.keys, unorderedEquals(['c1', 'c2', 'c3']));
+      expect(grouped['c2'], hasLength(2));
+      // Same `sentAt` key in three chats: none is lost in the flat map.
+      expect(await db.getAllPendingMessages(), hasLength(4));
+    });
+
+    test('a corrupt conversation row is skipped, the rest still load',
+        () async {
+      await db.saveConversation(conversation: directConversation());
+      await db.chatConversationBox.put('broken', '{not json');
+      final all = await db.getAllConversations();
+      expect(all.map((c) => c.conversationId), [kDirectConversationId]);
+      expect(await db.getConversation('broken'), isNull);
+    });
+
+    test('a corrupt message row does not drop its conversation', () async {
+      await db.saveConversation(conversation: directConversation());
+      await db.saveMessage(message(sentAt: 10));
+      final raw = await db.chatConversationBox.get(kDirectConversationId);
+      final map = jsonDecode(raw!) as Map<String, dynamic>;
+      (map['messages'] as Map<String, dynamic>)['11'] = '{broken';
+      await db.chatConversationBox.put(kDirectConversationId, jsonEncode(map));
+      final stored = await db.getConversation(kDirectConversationId);
+      expect(stored?.messages?.keys, ['10']);
+    });
+
+    test('list sync running alongside an incoming message keeps it',
+        () async {
+      await db.saveConversation(conversation: directConversation());
+      // Both start together, as on reconnect: list sync + MQTT insert.
+      await Future.wait([
+        db.createAndUpdateConversation(directConversation()),
+        db.saveMessage(message(sentAt: 77)),
+        db.createAndUpdateConversation(directConversation()),
+      ]);
+      final stored = await db.getConversation(kDirectConversationId);
+      expect(stored?.messages?.containsKey('77'), isTrue);
+    });
+
+    test('removePendingMessage on the main box keeps conversation metadata',
+        () async {
+      await db.saveConversation(
+        conversation: groupConversation(title: 'Keep me'),
+      );
+      await db.saveMessage(
+        message(sentAt: 5, conversationId: kGroupConversationId),
+      );
+      await db.removePendingMessage(
+        kGroupConversationId,
+        {'5': message(sentAt: 5, conversationId: kGroupConversationId)},
+        IsmChatDbBox.main,
+      );
+      final stored = await db.getConversation(kGroupConversationId);
+      expect(stored?.conversationTitle, 'Keep me');
+      expect(stored?.members, hasLength(3));
+      expect(stored?.messages?.containsKey('5'), isFalse);
+    });
+
+    test('stored attachments drop bytes when the file can be re-read',
+        () async {
+      final bytes = Uint8List.fromList(List<int>.filled(64, 7));
+      await db.saveConversation(conversation: directConversation());
+      await db.saveMessage(
+        message(
+          sentAt: 20,
+          attachments: [
+            AttachmentModel(
+              mediaUrl: 'https://cdn.test/a.jpg',
+              bytes: bytes,
+              attachmentType: IsmChatMediaType.image,
+            ),
+          ],
+        ),
+      );
+      // No other source: bytes are the only copy and are kept.
+      await db.saveMessage(
+        message(
+          sentAt: 21,
+          attachments: [
+            AttachmentModel(bytes: bytes, attachmentType: IsmChatMediaType.image),
+          ],
+        ),
+      );
+      final stored = await db.getConversation(kDirectConversationId);
+      expect(stored?.messages?['20']?.attachments?.first.bytes, isEmpty);
+      expect(stored?.messages?['21']?.attachments?.first.bytes, bytes);
     });
   });
 

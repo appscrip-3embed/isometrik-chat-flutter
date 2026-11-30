@@ -352,8 +352,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     unawaited(_controller.scrollDown());
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(mediaMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
               IsmChatConfig.context)) {
@@ -760,8 +760,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     }
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(videoMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(videoMessage, IsmChatDbBox.pending);
 
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
@@ -930,8 +930,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     }
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(imageMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(imageMessage, IsmChatDbBox.pending);
 
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
@@ -1002,7 +1002,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     List<String>? searchableTags,
   }) async {
     final chatConversationResponse =
-        await IsmChatConfig.dbWrapper!.getConversation(conversationId);
+        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
     if (chatConversationResponse == null && !_controller.isBroadcast) {
       _controller.conversation =
           await _controller.commonController.createConversation(
@@ -1096,8 +1096,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(mediaMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
 
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
@@ -1794,8 +1794,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     }
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(visualMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(visualMessage, IsmChatDbBox.pending);
 
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??

@@ -401,38 +401,38 @@ class IsmChatPageViewModel {
       IsmChatStorageQuotaGuard.syncUsageFromResponse(response);
     }
 
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-
-    final allMessages = conversation?.messages;
-    if (allMessages == null) {
+    // Server-backed rows match by messageId; unsent ones (empty id) by their
+    // key, so deleting one failed message no longer removes all of them.
+    final deletedIds = {
+      for (final x in messages.values)
+        if ((x.messageId ?? '').isNotEmpty) x.messageId,
+    };
+    final deletedKeys = {
+      for (final x in messages.entries)
+        if ((x.value.messageId ?? '').isEmpty) x.key,
+    };
+    final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (conversation) {
+        final allMessages = conversation?.messages;
+        if (conversation == null || allMessages == null) return null;
+        return conversation.copyWith(
+          messages: Map<String, IsmChatMessageModel>.from(allMessages)
+            ..removeWhere(
+              (key, value) => (value.messageId ?? '').isNotEmpty
+                  ? deletedIds.contains(value.messageId)
+                  : deletedKeys.contains(key),
+            ),
+        );
+      },
+    );
+    if (saved == null) {
       return false;
     }
 
-    for (var x in messages.values) {
-      allMessages.removeWhere(
-        (key, value) {
-          if (value.messageId == x.messageId &&
-              value.customType == IsmChatCustomMessageType.deletedForEveryone) {
-            return true;
-          }
-          if (value.messageId == x.messageId &&
-              value.customType != IsmChatCustomMessageType.deletedForEveryone) {
-            return true;
-          }
-
-          return false;
-        },
-      );
+    if (IsmChatUtility.chatPageControllerRegistered) {
+      await IsmChatUtility.chatPageController.getMessagesFromDB(conversationId);
     }
-
-    if (conversation != null) {
-      conversation = conversation.copyWith(messages: allMessages);
-      await IsmChatConfig.dbWrapper
-          ?.saveConversation(conversation: conversation);
-    }
-
-    await IsmChatUtility.chatPageController.getMessagesFromDB(conversationId);
     return true;
   }
 
@@ -515,37 +515,29 @@ class IsmChatPageViewModel {
       return false;
     }
 
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    final allMessages = conversation?.messages;
-    if (allMessages == null) {
+    final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (conversation) {
+        final allMessages = conversation?.messages;
+        if (conversation == null || allMessages == null) return null;
+        final next = Map<String, IsmChatMessageModel>.from(allMessages);
+        for (final entry in allMessages.entries) {
+          final messageId = (entry.value.messageId ?? '').trim();
+          if (messageId.isEmpty || !deletedIds.contains(messageId)) continue;
+          next[entry.key] = entry.value.copyWith(
+            customType: IsmChatCustomMessageType.deletedForEveryone,
+            reactions: [],
+          );
+        }
+        return conversation.copyWith(messages: next);
+      },
+    );
+    if (saved == null) {
       return false;
     }
-
-    for (var message in eligible.entries) {
-      final messageId = (message.value.messageId ?? '').trim();
-      if (!deletedIds.contains(messageId)) {
-        continue;
-      }
-      final gotMessage =
-          allMessages.values.toList().cast<IsmChatMessageModel?>().firstWhere(
-                (e) => e?.messageId == message.value.messageId,
-                orElse: () => null,
-              );
-      if (gotMessage != null) {
-        allMessages[gotMessage.key] = gotMessage.copyWith(
-          customType: IsmChatCustomMessageType.deletedForEveryone,
-          reactions: [],
-        );
-      }
+    if (IsmChatUtility.chatPageControllerRegistered) {
+      await IsmChatUtility.chatPageController.getMessagesFromDB(conversationId);
     }
-
-    if (conversation != null) {
-      conversation = conversation.copyWith(messages: allMessages);
-      await IsmChatConfig.dbWrapper
-          ?.saveConversation(conversation: conversation);
-    }
-    await IsmChatUtility.chatPageController.getMessagesFromDB(conversationId);
 
     final allSucceeded = deletedIds.length == messageIds.length;
     if (!allSucceeded && sawRetryableFailure) {
@@ -769,49 +761,60 @@ class IsmChatPageViewModel {
       emojiKey: reaction.reactionType.value,
       added: true,
     );
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(reaction.conversationId);
-    final allMessages = conversation?.messages;
-    if (allMessages == null) {
+    var hasStoredMessages = false;
+    IsmChatMessageModel? changed;
+    // Edit inside the per-conversation write queue (see deleteReacton).
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: reaction.conversationId,
+      update: (conversation) {
+        final allMessages = conversation?.messages;
+        if (conversation == null || allMessages == null) return null;
+        hasStoredMessages = true;
+        MapEntry<String, IsmChatMessageModel>? entry;
+        for (final candidate in allMessages.entries) {
+          if (candidate.value.messageId == reaction.messageId) {
+            entry = candidate;
+            break;
+          }
+        }
+        if (entry == null) return null;
+        final message = entry.value;
+        // Dedupe: MQTT may have already applied this reaction before HTTP
+        // returned — see MessageReactionModel.addUserIfAbsent.
+        final myUserId = IsmChatConfig.communicationConfig.userConfig.userId;
+        var isEmoji = false;
+        for (var x in message.reactions ?? <MessageReactionModel>[]) {
+          if (x.emojiKey == reaction.reactionType.value) {
+            x.addUserIfAbsent(myUserId);
+            isEmoji = true;
+            break;
+          }
+        }
+        if (isEmoji == false) {
+          message.reactions ??= [];
+          message.reactions?.add(
+            MessageReactionModel(
+              emojiKey: reaction.reactionType.value,
+              userIds: [myUserId],
+            ),
+          );
+        }
+        changed = message;
+        return conversation.copyWith(
+          messages: Map<String, IsmChatMessageModel>.from(allMessages)
+            ..[entry.key] = message,
+        );
+      },
+    );
+    if (!hasStoredMessages) {
       if (IsmChatUtility.chatPageControllerRegistered) {
         await IsmChatUtility.chatPageController
             .getMessagesFromDB(reaction.conversationId);
       }
       return response;
     }
-    var message = allMessages.values.cast<IsmChatMessageModel?>().firstWhere(
-          (e) => e?.messageId == reaction.messageId,
-          orElse: () => null,
-        );
-
-    if (message != null) {
-      // Dedupe: MQTT may have already applied this reaction before HTTP
-      // returned — see MessageReactionModel.addUserIfAbsent.
-      final myUserId = IsmChatConfig.communicationConfig.userConfig.userId;
-      var isEmoji = false;
-      for (var x in message.reactions ?? <MessageReactionModel>[]) {
-        if (x.emojiKey == reaction.reactionType.value) {
-          x.addUserIfAbsent(myUserId);
-          isEmoji = true;
-          break;
-        }
-      }
-      if (isEmoji == false) {
-        message.reactions ??= [];
-        message.reactions?.add(
-          MessageReactionModel(
-            emojiKey: reaction.reactionType.value,
-            userIds: [myUserId],
-          ),
-        );
-      }
-      allMessages[message.key] = message;
-
-      if (conversation != null) {
-        conversation = conversation.copyWith(messages: allMessages);
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: conversation);
-      }
+    final message = changed;
+    if (message != null && IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController
         ..didReactedLast = true;
       IsmChatThreadController.deliverMessageUpdate(message);
@@ -833,11 +836,50 @@ class IsmChatPageViewModel {
       added: false,
     );
 
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(reaction.conversationId);
+    var hasStoredMessages = false;
+    IsmChatMessageModel? changed;
+    // Edit the row inside the per-conversation write queue so an MQTT insert
+    // landing meanwhile is not overwritten.
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: reaction.conversationId,
+      update: (conversation) {
+        final allMessages = conversation?.messages;
+        if (conversation == null || allMessages == null) return null;
+        hasStoredMessages = true;
+        MapEntry<String, IsmChatMessageModel>? entry;
+        for (final candidate in allMessages.entries) {
+          if (candidate.value.messageId == reaction.messageId) {
+            entry = candidate;
+            break;
+          }
+        }
+        if (entry == null) return null;
+        final message = entry.value;
+        var reactionMap = message.reactions ?? [];
+        final myUserId = IsmChatConfig.communicationConfig.userConfig.userId;
+        var isEmoji = false;
+        for (var x in reactionMap) {
+          if (x.emojiKey == reaction.reactionType.value &&
+              x.userIds.length > 1) {
+            // removeUser clears duplicates if a prior race left the same id twice
+            x.removeUser(myUserId);
+            isEmoji = true;
+          }
+        }
+        if (isEmoji == false) {
+          reactionMap
+              .removeWhere((e) => e.emojiKey == reaction.reactionType.value);
+        }
+        message.reactions = reactionMap;
+        changed = message;
+        return conversation.copyWith(
+          messages: Map<String, IsmChatMessageModel>.from(allMessages)
+            ..[entry.key] = message,
+        );
+      },
+    );
 
-    final allMessages = conversation?.messages;
-    if (allMessages == null) {
+    if (!hasStoredMessages) {
       if (IsmChatUtility.chatPageControllerRegistered) {
         await IsmChatUtility.chatPageController
             .getMessagesFromDB(reaction.conversationId);
@@ -845,34 +887,8 @@ class IsmChatPageViewModel {
       return response;
     }
 
-    final message = allMessages.values.cast<IsmChatMessageModel?>().firstWhere(
-          (e) => e?.messageId == reaction.messageId,
-          orElse: () => null,
-        );
-
-    if (message != null) {
-      var reactionMap = message.reactions ?? [];
-      final myUserId = IsmChatConfig.communicationConfig.userConfig.userId;
-      var isEmoji = false;
-      for (var x in reactionMap) {
-        if (x.emojiKey == reaction.reactionType.value && x.userIds.length > 1) {
-          // removeUser clears duplicates if a prior race left the same id twice
-          x.removeUser(myUserId);
-          isEmoji = true;
-        }
-      }
-      if (isEmoji == false) {
-        reactionMap
-            .removeWhere((e) => e.emojiKey == reaction.reactionType.value);
-      }
-      message.reactions = reactionMap;
-      allMessages[message.key] = message;
-
-      if (conversation != null) {
-        conversation = conversation.copyWith(messages: allMessages);
-        await IsmChatConfig.dbWrapper!
-            .saveConversation(conversation: conversation);
-      }
+    final message = changed;
+    if (message != null && IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController
         ..didReactedLast = true;
       IsmChatThreadController.deliverMessageUpdate(message);

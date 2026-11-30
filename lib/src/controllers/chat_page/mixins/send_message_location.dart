@@ -98,8 +98,8 @@ mixin IsmChatPageSendMessageLocationMixin {
     _controller.chatInputController.clear();
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(locationMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(locationMessage, IsmChatDbBox.pending);
 
       if (kIsWeb &&
           IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??

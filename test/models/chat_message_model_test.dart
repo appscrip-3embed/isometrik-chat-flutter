@@ -102,6 +102,24 @@ void main() {
     });
   });
 
+  group('stored-row parsing', () {
+    test('a non-empty lastReadAt survives a storage round trip', () {
+      final original = message(sentAt: 3)
+        ..lastReadAt = const [IsmChatLastReadAt(userId: 'u1', readAt: 9)];
+      final restored = IsmChatMessageModel.fromJson(original.toJson());
+      expect(restored.lastReadAt, hasLength(1));
+      expect(restored.lastReadAt?.first.userId, 'u1');
+    });
+
+    test('lastReadAt from the API (userId → time map) is parsed', () {
+      expect(
+        IsmChatMessageModel.parseLastReadAt({'u1': 5, 'u2': 6}),
+        hasLength(2),
+      );
+      expect(IsmChatMessageModel.parseLastReadAt('junk'), isEmpty);
+    });
+  });
+
   group('IsmChatMessageModel.resolveSentByMe', () {
     test('uses initiator / userId / createdBy fallbacks', () {
       expect(

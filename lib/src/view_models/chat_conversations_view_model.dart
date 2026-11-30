@@ -191,8 +191,8 @@ class IsmChatConversationsViewModel {
       conversationId: conversationId,
     );
     if (!response!.hasError) {
-      await IsmChatConfig.dbWrapper!
-          .clearAllMessage(conversationId: conversationId);
+      await IsmChatConfig.dbWrapper
+          ?.clearAllMessage(conversationId: conversationId);
       await IsmChatUtility.conversationController.getChatConversations();
     }
   }

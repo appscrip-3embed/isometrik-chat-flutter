@@ -104,13 +104,19 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         sentByMe: isFromCurrentUser,
       );
       if (bootstrapped != null) {
-        await IsmChatConfig.dbWrapper?.saveConversation(
-          conversation: bootstrapped,
+        // Seed only if still missing: another handler may have created the
+        // row while this one was reading.
+        final stored = await IsmChatConfig.dbWrapper?.updateConversation(
+          conversationId: bootstrapped.conversationId ?? '',
+          update: (latest) => latest == null ? bootstrapped : null,
         );
+        conversation = stored ??
+            await IsmChatConfig.dbWrapper
+                ?.getConversation(bootstrapped.conversationId ?? '') ??
+            bootstrapped;
         IsmChatGroupSystemMessageCoordinator.syncConversationListCache(
-          bootstrapped,
+          conversation,
         );
-        conversation = bootstrapped;
       }
       if (IsmChatUtility.conversationControllerRegistered) {
         unawaited(

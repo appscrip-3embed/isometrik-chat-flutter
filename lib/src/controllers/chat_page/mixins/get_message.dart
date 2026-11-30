@@ -780,63 +780,65 @@ mixin IsmChatPageGetMessageMixin on GetxController {
       return;
     }
     final conversationController = IsmChatUtility.conversationController;
-    var conversation = await IsmChatConfig.dbWrapper
-        ?.getConversation(message.conversationId ?? '');
-
-    if (conversation == null) {
+    final conversationId = message.conversationId ?? '';
+    // Key check only; the row is read and edited inside the write queue.
+    if (!(await IsmChatConfig.dbWrapper?.hasConversation(conversationId) ??
+        false)) {
       return;
     }
 
     if (!_controller.didReactedLast) {
       if (message.customType != IsmChatCustomMessageType.removeMember) {
-        conversation = conversation.copyWith(
-          lastMessageDetails: conversation.lastMessageDetails?.copyWith(
-            sentByMe: message.sentByMe,
-            showInConversation: true,
-            sentAt: conversation.lastMessageDetails?.reactionType?.isNotEmpty ==
-                    true
-                ? conversation.lastMessageDetails?.sentAt
-                : message.sentAt,
-            senderName: [
-              IsmChatCustomMessageType.removeAdmin,
-              IsmChatCustomMessageType.addAdmin
-            ].contains(message.customType)
-                ? message.initiatorName ?? ''
-                : message.chatName,
-            messageType: message.messageType?.value ?? 0,
-            messageId: message.messageId ?? '',
-            conversationId: message.conversationId ?? '',
-            body: IsmChatUtility.lastMessageBodyForConversationSync(message),
-            mentionedUsers: message.mentionedUsers ?? const [],
-            senderId: message.senderInfo?.userId,
-            customType: message.customType,
-            readBy: [],
-            deliveredTo: [],
-            readCount: conversation.isGroup == true
-                ? message.readByAll == true
-                    ? conversation.membersCount ?? 0
-                    : message.lastReadAt?.length
-                : message.readByAll == true
-                    ? 1
-                    : 0,
-            deliverCount: conversation.isGroup == true
-                ? message.deliveredToAll == true
-                    ? conversation.membersCount ?? 0
-                    : 0
-                : message.deliveredToAll == true
-                    ? 1
-                    : 0,
-            members:
-                message.members?.map((e) => e.memberName ?? '').toList() ?? [],
-            action: '',
-            metaData: message.metaData,
-            // Propagate local-only / failed sends so conversation list shows error.
-            isInvalidMessage: message.isInvalidMessage,
-          ),
-          unreadMessagesCount: 0,
+        final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+          conversationId: conversationId,
+          update: (conversation) => conversation?.copyWith(
+              lastMessageDetails: conversation.lastMessageDetails?.copyWith(
+                sentByMe: message.sentByMe,
+                showInConversation: true,
+                sentAt: conversation.lastMessageDetails?.reactionType?.isNotEmpty ==
+                        true
+                    ? conversation.lastMessageDetails?.sentAt
+                    : message.sentAt,
+                senderName: [
+                  IsmChatCustomMessageType.removeAdmin,
+                  IsmChatCustomMessageType.addAdmin
+                ].contains(message.customType)
+                    ? message.initiatorName ?? ''
+                    : message.chatName,
+                messageType: message.messageType?.value ?? 0,
+                messageId: message.messageId ?? '',
+                conversationId: message.conversationId ?? '',
+                body: IsmChatUtility.lastMessageBodyForConversationSync(message),
+                mentionedUsers: message.mentionedUsers ?? const [],
+                senderId: message.senderInfo?.userId,
+                customType: message.customType,
+                readBy: [],
+                deliveredTo: [],
+                readCount: conversation.isGroup == true
+                    ? message.readByAll == true
+                        ? conversation.membersCount ?? 0
+                        : message.lastReadAt?.length
+                    : message.readByAll == true
+                        ? 1
+                        : 0,
+                deliverCount: conversation.isGroup == true
+                    ? message.deliveredToAll == true
+                        ? conversation.membersCount ?? 0
+                        : 0
+                    : message.deliveredToAll == true
+                        ? 1
+                        : 0,
+                members:
+                    message.members?.map((e) => e.memberName ?? '').toList() ?? [],
+                action: '',
+                metaData: message.metaData,
+                // Propagate local-only / failed sends so conversation list shows error.
+                isInvalidMessage: message.isInvalidMessage,
+              ),
+              unreadMessagesCount: 0,
+            ),
         );
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: conversation);
+        if (saved == null) return;
         await conversationController.getConversationsFromDB();
       }
     } else {
@@ -882,103 +884,169 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         await _controller.getMessagesFromDB(conversationId);
       }
     } else {
-      var conversation =
-          await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-      final allMessages = conversation?.messages;
-      if (allMessages == null) return;
-      final message = allMessages.values
-          .cast<IsmChatMessageModel?>()
-          .firstWhere((e) => e?.messageId == messageId, orElse: () => null);
-      if (message != null) {
-        if (metaData != null) {
-          message.metaData = metaData;
-        } else {
-          message.metaData = message.metaData?.copyWith(
-            isDownloaded: true,
+      final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conversationId,
+        update: (conversation) {
+          final allMessages = conversation?.messages;
+          if (conversation == null || allMessages == null) return null;
+          MapEntry<String, IsmChatMessageModel>? entry;
+          for (final candidate in allMessages.entries) {
+            if (candidate.value.messageId == messageId) {
+              entry = candidate;
+              break;
+            }
+          }
+          if (entry == null) return null;
+          final message = entry.value;
+          if (metaData != null) {
+            message.metaData = metaData;
+          } else {
+            message.metaData = message.metaData?.copyWith(
+              isDownloaded: true,
+            );
+          }
+          // Keep the key the row is stored under.
+          return conversation.copyWith(
+            messages: Map<String, IsmChatMessageModel>.from(allMessages)
+              ..[entry.key] = message,
           );
-        }
-        allMessages[message.key] = message;
-
-        if (conversation != null) {
-          conversation = conversation.copyWith(messages: allMessages);
-          await IsmChatConfig.dbWrapper
-              ?.saveConversation(conversation: conversation);
-        }
+        },
+      );
+      if (saved != null) {
         await getMessagesFromDB(conversationId);
       }
     }
   }
 
-  Future<void> getMessageForStatus() async {
-    final messageIds = <String>[];
-    final conversationId = _controller.conversation?.conversationId ?? '';
-    for (final message in _controller.messages) {
-      if (((message.deliveredToAll == false) || (message.readByAll == false)) &&
-          !message.messageId.isNullOrEmpty) {
-        messageIds.add(message.messageId ?? '');
-      }
+  /// Status sync in flight; later calls join it and request one more run.
+  Future<void>? _messageStatusInFlight;
+  bool _messageStatusQueued = false;
+  DateTime? _lastMessageStatusAt;
+
+  /// Minimum gap between status API calls. Called on every incoming message,
+  /// so a burst would otherwise fire one request per message.
+  static const Duration _messageStatusMinGap = Duration(seconds: 2);
+
+  /// Most recent own messages included in one status request.
+  static const int _messageStatusMaxIds = 100;
+
+  /// Refreshes delivered/read ticks of my sent messages from the server.
+  ///
+  /// Single-flight with one trailing run: calls made while a sync is running
+  /// share its Future, and one more sync runs after it so nothing is missed.
+  Future<void> getMessageForStatus() {
+    final inFlight = _messageStatusInFlight;
+    if (inFlight != null) {
+      _messageStatusQueued = true;
+      return inFlight;
     }
-    if (messageIds.isNotEmpty) {
-      messageIds.removeWhere((e) => e.isNullOrEmpty);
-      final response = await _controller.viewModel.getMessageForStatus(
-        conversationId: conversationId,
-        messageIds: messageIds,
-        isLoading: false,
-      );
-      if (response != null) {
-        final saved = await IsmChatConfig.dbWrapper?.updateConversation(
-          conversationId: conversationId,
-          update: (conversation) {
-            if (conversation == null) return null;
-            final messages = Map<String, IsmChatMessageModel>.from(
-              conversation.messages ?? {},
-            );
-            var changed = false;
-            for (final entry in messages.entries) {
-              final dbmessage = entry.value;
-              final messageStatus =
-                  response.cast<MessageStatusModel?>().firstWhere(
-                        (e) => e?.messageId == dbmessage.messageId,
-                        orElse: () => null,
-                      );
-              if (dbmessage.messageId != messageStatus?.messageId) continue;
-              if (messageStatus?.deliveredToAll ?? false) {
-                dbmessage.deliveredTo?.add(
-                  MessageStatus(
-                    userId: conversation.opponentDetails?.userId ?? '',
-                    timestamp: int.tryParse(entry.key),
-                  ),
-                );
-              }
-              if (messageStatus?.readByAll ?? false) {
-                dbmessage.readBy?.add(
-                  MessageStatus(
-                    userId: conversation.opponentDetails?.userId ?? '',
-                    timestamp: int.tryParse(entry.key),
-                  ),
-                );
-              }
-              dbmessage
-                ..readByAll = messageStatus?.readByAll ?? false
-                ..deliveredToAll = messageStatus?.deliveredToAll ?? false;
-              // If readByAll is true, deliveredToAll must also be true
-              // (you can't read a message that hasn't been delivered)
-              if (dbmessage.readByAll == true) {
-                dbmessage.deliveredToAll = true;
-              }
-              messages[entry.key] = dbmessage;
-              changed = true;
-            }
-            if (!changed) return null;
-            return conversation.copyWith(messages: messages);
-          },
-        );
-        if (saved != null &&
-            (_controller.conversation?.conversationId ?? '') ==
-                conversationId) {
-          await getMessagesFromDB(conversationId);
+    final run = _runMessageStatusSync();
+    _messageStatusInFlight = run;
+    return run;
+  }
+
+  Future<void> _runMessageStatusSync() async {
+    try {
+      do {
+        _messageStatusQueued = false;
+        final last = _lastMessageStatusAt;
+        if (last != null) {
+          final wait = _messageStatusMinGap - DateTime.now().difference(last);
+          if (wait > Duration.zero) await Future<void>.delayed(wait);
         }
-      }
+        _lastMessageStatusAt = DateTime.now();
+        await _syncMessageStatusOnce();
+      } while (_messageStatusQueued);
+    } catch (e, st) {
+      IsmChatLog.error('Message status sync failed: $e', st);
+    } finally {
+      _messageStatusInFlight = null;
+    }
+  }
+
+  Future<void> _syncMessageStatusOnce() async {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    final conversationId = _controller.conversation?.conversationId ?? '';
+    if (conversationId.isEmpty) return;
+    // Ticks exist only on my own messages, and read-by-all is final. The old
+    // query included every unread row (other people's too) on each message.
+    final ids = <String>[
+      for (final message in _controller.messages)
+        if (message.sentByMe &&
+            message.readByAll != true &&
+            !message.messageId.isNullOrEmpty)
+          message.messageId!,
+    ];
+    if (ids.isEmpty) return;
+    final messageIds = ids.length > _messageStatusMaxIds
+        ? ids.sublist(ids.length - _messageStatusMaxIds)
+        : ids;
+    final response = await _controller.viewModel.getMessageForStatus(
+      conversationId: conversationId,
+      messageIds: messageIds,
+      isLoading: false,
+    );
+    if (response == null || response.isEmpty) return;
+    final statusById = <String, MessageStatusModel>{
+      for (final status in response)
+        if (status.messageId.isNotEmpty) status.messageId: status,
+    };
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (conversation) {
+        if (conversation == null) return null;
+        final messages = Map<String, IsmChatMessageModel>.from(
+          conversation.messages ?? {},
+        );
+        // Per-user receipts only make sense in 1:1; groups get theirs from
+        // MQTT read/delivered events.
+        final opponentId = conversation.isGroup == true
+            ? ''
+            : conversation.opponentDetails?.userId ?? '';
+        var changed = false;
+        for (final entry in messages.entries.toList()) {
+          final row = entry.value;
+          final status = statusById[row.messageId];
+          if (status == null) continue;
+          // Ticks only move forward: a lagging server response must not undo
+          // a read receipt MQTT already applied.
+          final read = row.readByAll == true || status.readByAll;
+          final delivered =
+              read || row.deliveredToAll == true || status.deliveredToAll;
+          if (row.readByAll == read && row.deliveredToAll == delivered) {
+            continue;
+          }
+          if (opponentId.isNotEmpty) {
+            if (delivered &&
+                !(row.deliveredTo?.any((e) => e.userId == opponentId) ??
+                    false)) {
+              row.deliveredTo = [
+                ...?row.deliveredTo,
+                MessageStatus(userId: opponentId, timestamp: now),
+              ];
+            }
+            if (read &&
+                !(row.readBy?.any((e) => e.userId == opponentId) ?? false)) {
+              row.readBy = [
+                ...?row.readBy,
+                MessageStatus(userId: opponentId, timestamp: now),
+              ];
+            }
+          }
+          row
+            ..readByAll = read
+            ..deliveredToAll = delivered;
+          messages[entry.key] = row;
+          changed = true;
+        }
+        if (!changed) return null;
+        return conversation.copyWith(messages: messages);
+      },
+    );
+    if (saved != null &&
+        (_controller.conversation?.conversationId ?? '') == conversationId) {
+      await getMessagesFromDB(conversationId);
     }
   }
 }

@@ -44,22 +44,25 @@ class IsmChatBlockUnblockCoordinator {
     String conversationId,
   ) async {
     if (conversationId.isEmpty) return;
-    final existing = await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    if (existing == null || existing.messagingDisabled == true) return;
-
-    final messages = existing.messages;
-    if (messages == null ||
-        !messages.values.any(isBannerMessage)) {
-      return;
-    }
-
-    final cleaned = removeBannerRowsFromMap(messages);
-    await IsmChatConfig.dbWrapper?.saveConversation(
-      conversation: existing.copyWith(
-        messages: cleaned,
-        metaData: existing.metaData?.copyWith(blockedMessage: null),
-      ),
+    // Read-modify-write inside the per-conversation queue so a message that
+    // MQTT inserts meanwhile is not overwritten by this snapshot.
+    final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (existing) {
+        if (existing == null || existing.messagingDisabled == true) {
+          return null;
+        }
+        final messages = existing.messages;
+        if (messages == null || !messages.values.any(isBannerMessage)) {
+          return null;
+        }
+        return existing.copyWith(
+          messages: removeBannerRowsFromMap(messages),
+          metaData: existing.metaData?.copyWith(blockedMessage: null),
+        );
+      },
     );
+    if (saved == null) return;
     await IsmChatConfig.dbWrapper?.purgeBlockUnblockAndRefreshLastMessage(
       conversationId,
     );
@@ -149,24 +152,25 @@ class IsmChatBlockUnblockCoordinator {
   }) async {
     if (conversationId.isEmpty) return;
 
-    final existing = await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    if (existing == null) return;
-
-    final messages = Map<String, IsmChatMessageModel>.from(
-      existing.messages ?? const <String, IsmChatMessageModel>{},
+    final updated = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (existing) {
+        if (existing == null) return null;
+        final messages = Map<String, IsmChatMessageModel>.from(
+          existing.messages ?? const <String, IsmChatMessageModel>{},
+        );
+        messages.removeWhere((_, m) => isBannerMessage(m));
+        messages[bannerMessage.key] = bannerMessage;
+        return existing.copyWith(
+          messagingDisabled: true,
+          messages: messages,
+          metaData: (existing.metaData ?? IsmChatMetaData()).copyWith(
+            blockedMessage: null,
+          ),
+        );
+      },
     );
-    messages.removeWhere((_, m) => isBannerMessage(m));
-    messages[bannerMessage.key] = bannerMessage;
-
-    final updated = existing.copyWith(
-      messagingDisabled: true,
-      messages: messages,
-      metaData: (existing.metaData ?? IsmChatMetaData()).copyWith(
-        blockedMessage: null,
-      ),
-    );
-
-    await IsmChatConfig.dbWrapper?.saveConversation(conversation: updated);
+    if (updated == null) return;
     await _syncConversationInLists(updated);
   }
 
@@ -177,22 +181,24 @@ class IsmChatBlockUnblockCoordinator {
   }) async {
     if (conversationId.isEmpty) return;
 
-    final existing = await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    if (existing == null) return;
-
-    Map<String, IsmChatMessageModel>? cleanedMessages;
-    if (existing.messages != null) {
-      cleanedMessages = Map<String, IsmChatMessageModel>.from(existing.messages!);
-      cleanedMessages.removeWhere((_, m) => isBannerMessage(m));
-    }
-
-    final updated = existing.copyWith(
-      messagingDisabled: false,
-      messages: cleanedMessages,
-      metaData: existing.metaData?.copyWith(blockedMessage: null),
+    final updated = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      update: (existing) {
+        if (existing == null) return null;
+        Map<String, IsmChatMessageModel>? cleanedMessages;
+        if (existing.messages != null) {
+          cleanedMessages =
+              Map<String, IsmChatMessageModel>.from(existing.messages!);
+          cleanedMessages.removeWhere((_, m) => isBannerMessage(m));
+        }
+        return existing.copyWith(
+          messagingDisabled: false,
+          messages: cleanedMessages,
+          metaData: existing.metaData?.copyWith(blockedMessage: null),
+        );
+      },
     );
-
-    await IsmChatConfig.dbWrapper?.saveConversation(conversation: updated);
+    if (updated == null) return;
     await IsmChatConfig.dbWrapper?.purgeBlockUnblockAndRefreshLastMessage(
       conversationId,
     );

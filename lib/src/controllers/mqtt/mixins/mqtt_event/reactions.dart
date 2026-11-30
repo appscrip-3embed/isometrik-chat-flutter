@@ -17,18 +17,35 @@ mixin IsmChatMqttEventReactionsMixin
       final utils = self as IsmChatMqttEventUtilitiesMixin;
       if (utils.shouldSkipSameDeviceMqttEcho(actionModel)) return;
       final actorUserId = actionModel.userDetails?.userId ?? '';
-      var conversation = await IsmChatConfig.dbWrapper
-          ?.getConversation(actionModel.conversationId ?? '');
-      final allMessages = conversation?.messages;
-    if (allMessages != null) {
-      MapEntry<String, IsmChatMessageModel>? message;
-      for (final entry in allMessages.entries) {
-        if (entry.value.messageId == actionModel.messageId) {
-          message = entry;
-          break;
-        }
-      }
-      if (message == null) {
+      final conversationId = actionModel.conversationId ?? '';
+      var hasStoredMessages = false;
+      IsmChatMessageModel? changed;
+      // Find and edit the row inside the per-conversation write queue: a
+      // read-then-save here could overwrite a message inserted meanwhile.
+      await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conversationId,
+        update: (conversation) {
+          final allMessages = conversation?.messages;
+          if (conversation == null || allMessages == null) return null;
+          hasStoredMessages = true;
+          MapEntry<String, IsmChatMessageModel>? message;
+          for (final entry in allMessages.entries) {
+            if (entry.value.messageId == actionModel.messageId) {
+              message = entry;
+              break;
+            }
+          }
+          if (message == null) return null;
+          _applyReaction(message.value, actionModel, actorUserId);
+          final messages = Map<String, IsmChatMessageModel>.from(allMessages)
+            ..[message.key] = message.value;
+          changed = message.value;
+          return conversation.copyWith(messages: messages);
+        },
+      );
+      if (!hasStoredMessages) return;
+      final changedMessage = changed;
+      if (changedMessage == null) {
         IsmChatThreadController.deliverReactionChange(
           messageId: actionModel.messageId ?? '',
           emojiKey: actionModel.reactionType ?? '',
@@ -37,9 +54,8 @@ mixin IsmChatMqttEventReactionsMixin
         );
         if (IsmChatUtility.chatPageControllerRegistered) {
           final controller = IsmChatUtility.chatPageController;
-          if (controller.conversation?.conversationId ==
-              actionModel.conversationId) {
-            await controller.getMessagesFromDB(actionModel.conversationId ?? '');
+          if (controller.conversation?.conversationId == conversationId) {
+            await controller.getMessagesFromDB(conversationId);
           }
         }
         if (IsmChatUtility.conversationControllerRegistered) {
@@ -47,61 +63,58 @@ mixin IsmChatMqttEventReactionsMixin
         }
         return;
       }
-      var isEmoji = false;
-
-      // Prefer MessageReactionModel.addUserIfAbsent / removeUser so API success
-      // and MQTT echo never double-list the same reactor on the sender device.
-      if (actionModel.action == IsmChatActionEvents.reactionAdd) {
-        for (var x in message.value.reactions ?? <MessageReactionModel>[]) {
-          if (x.emojiKey == actionModel.reactionType) {
-            x.addUserIfAbsent(actorUserId);
-            isEmoji = true;
-            break;
-          }
-        }
-        if (isEmoji == false) {
-          message.value.reactions ??= [];
-          message.value.reactions?.add(
-            MessageReactionModel(
-              emojiKey: actionModel.reactionType ?? '',
-              userIds: [actorUserId],
-            ),
-          );
-        }
-      } else {
-        for (var x in message.value.reactions ?? <MessageReactionModel>[]) {
-          if (x.emojiKey == actionModel.reactionType && x.userIds.length > 1) {
-            x.removeUser(actorUserId);
-            isEmoji = true;
-          }
-        }
-
-        if (isEmoji == false) {
-          message.value.reactions ??= [];
-          message.value.reactions
-              ?.removeWhere((e) => e.emojiKey == actionModel.reactionType);
-        }
-      }
-      allMessages[message.key] = message.value;
-
-      if (conversation != null) {
-        conversation = conversation.copyWith(messages: allMessages);
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: conversation);
-        IsmChatThreadController.deliverMessageUpdate(message.value);
-        if (IsmChatUtility.chatPageControllerRegistered) {
-          var controller = IsmChatUtility.chatPageController;
-          if (controller.conversation?.conversationId ==
-              actionModel.conversationId) {
-            await IsmChatUtility.chatPageController
-                .getMessagesFromDB(actionModel.conversationId ?? '');
-          }
+      IsmChatThreadController.deliverMessageUpdate(changedMessage);
+      if (IsmChatUtility.chatPageControllerRegistered) {
+        final controller = IsmChatUtility.chatPageController;
+        if (controller.conversation?.conversationId == conversationId) {
+          await controller.getMessagesFromDB(conversationId);
         }
       }
       if (IsmChatUtility.conversationControllerRegistered) {
         await IsmChatUtility.conversationController.getChatConversations();
       }
     }
+  }
+
+  /// Adds or removes [actorUserId]'s reaction on [message] in place.
+  ///
+  /// Uses MessageReactionModel.addUserIfAbsent / removeUser so API success
+  /// and MQTT echo never double-list the same reactor on the sender device.
+  void _applyReaction(
+    IsmChatMessageModel message,
+    IsmChatMqttActionModel actionModel,
+    String actorUserId,
+  ) {
+    var isEmoji = false;
+    if (actionModel.action == IsmChatActionEvents.reactionAdd) {
+      for (var x in message.reactions ?? <MessageReactionModel>[]) {
+        if (x.emojiKey == actionModel.reactionType) {
+          x.addUserIfAbsent(actorUserId);
+          isEmoji = true;
+          break;
+        }
+      }
+      if (isEmoji == false) {
+        message.reactions ??= [];
+        message.reactions?.add(
+          MessageReactionModel(
+            emojiKey: actionModel.reactionType ?? '',
+            userIds: [actorUserId],
+          ),
+        );
+      }
+    } else {
+      for (var x in message.reactions ?? <MessageReactionModel>[]) {
+        if (x.emojiKey == actionModel.reactionType && x.userIds.length > 1) {
+          x.removeUser(actorUserId);
+          isEmoji = true;
+        }
+      }
+      if (isEmoji == false) {
+        message.reactions ??= [];
+        message.reactions
+            ?.removeWhere((e) => e.emojiKey == actionModel.reactionType);
+      }
     }
   }
 }

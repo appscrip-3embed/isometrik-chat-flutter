@@ -228,12 +228,11 @@ class IsmChatCommonViewModel {
                 ..messageId = ''
                 ..isInvalidMessage = false
                 ..isUploading = true;
-              if (chatPendingMessages != null) {
-                await dbBox?.saveConversation(
-                  conversation: chatPendingMessages!,
-                  dbBox: IsmChatDbBox.pending,
-                );
-              }
+              await _updatePendingRow(
+                conversationId,
+                createdAt,
+                row: pendingMessage,
+              );
               return false;
             }
             pendingMessage
@@ -331,12 +330,11 @@ class IsmChatCommonViewModel {
               ..messageId = ''
               ..isInvalidMessage = false
               ..isUploading = true;
-            if (chatPendingMessages != null) {
-              await dbBox?.saveConversation(
-                conversation: chatPendingMessages!,
-                dbBox: IsmChatDbBox.pending,
-              );
-            }
+            await _updatePendingRow(
+              conversationId,
+              createdAt,
+              row: pendingMessage,
+            );
             return false;
           }
 
@@ -361,22 +359,17 @@ class IsmChatCommonViewModel {
 
           chatPendingMessages?.messages
               ?.removeWhere((key, value) => key == '$createdAt');
-          await dbBox?.saveConversation(
-            conversation: chatPendingMessages!,
-            dbBox: IsmChatDbBox.pending,
-          );
-          if (chatPendingMessages?.messages?.isEmpty == true) {
-            await dbBox?.pendingMessageBox
-                .delete(chatPendingMessages?.conversationId ?? '');
-          }
+          // Remove only this row from the latest pending copy: saving the
+          // snapshot read before the API call dropped messages queued since.
+          await _updatePendingRow(conversationId, createdAt);
 
           // Persist the failed message into main conversation so the user sees it.
-          var conversationModel = await dbBox?.getConversation(conversationId);
-          if (conversationModel != null) {
-            final messages = (conversationModel.messages ?? {})
-              ..addEntries({'$createdAt': pendingMessage}.entries);
-            conversationModel = conversationModel.copyWith(
-              messages: messages,
+          await dbBox?.updateConversation(
+            conversationId: conversationId,
+            update: (conversationModel) => conversationModel?.copyWith(
+              messages: Map<String, IsmChatMessageModel>.from(
+                conversationModel.messages ?? const {},
+              )..['$createdAt'] = pendingMessage,
               lastMessageDetails:
                   conversationModel.lastMessageDetails?.copyWith(
                 reactionType: '',
@@ -388,9 +381,8 @@ class IsmChatCommonViewModel {
                 sentAt: pendingMessage.sentAt,
               ),
               lastMessageSentAt: pendingMessage.sentAt,
-            );
-            await dbBox?.saveConversation(conversation: conversationModel);
-          }
+            ),
+          );
 
           // Show the API error text (not a static "Message not sent").
           // [IsmChatResponseModel.apiErrorMessage] also covers nested keys.
@@ -462,31 +454,55 @@ class IsmChatCommonViewModel {
           ..isUploading = false;
         chatPendingMessages?.messages
             ?.removeWhere((key, value) => key == '$createdAt');
-        await dbBox?.saveConversation(
-            conversation: chatPendingMessages!, dbBox: IsmChatDbBox.pending);
-        if (chatPendingMessages?.messages?.isEmpty == true) {
-          await dbBox?.pendingMessageBox
-              .delete(chatPendingMessages?.conversationId ?? '');
-        }
-        var conversationModel = await dbBox?.getConversation(conversationId);
-        if (conversationModel != null) {
-          final messages = (conversationModel.messages ?? {})
-            ..addEntries({'$createdAt': pendingMessage}.entries);
-          conversationModel = conversationModel.copyWith(
+        // Main first, then pending, both in the write queue (same order as
+        // sendMessage) so a reload in between still finds the row.
+        await dbBox?.updateConversation(
+          conversationId: conversationId,
+          update: (conversationModel) => conversationModel?.copyWith(
             lastMessageDetails: conversationModel.lastMessageDetails?.copyWith(
               reactionType: '',
               messageId: pendingMessage.messageId,
             ),
-            messages: messages,
-          );
-        }
-        await dbBox?.saveConversation(conversation: conversationModel!);
+            messages: Map<String, IsmChatMessageModel>.from(
+              conversationModel.messages ?? const {},
+            )..['$createdAt'] = pendingMessage,
+          ),
+        );
+        await _updatePendingRow(conversationId, createdAt);
       }
       return (true, response.$2);
     } catch (e, st) {
       IsmChatLog.error(e, st);
       return (false, null);
     }
+  }
+
+  /// Replaces ([row]) or removes (no [row]) the pending row keyed by
+  /// [createdAt] on the latest stored pending copy, inside the write queue.
+  Future<void> _updatePendingRow(
+    String conversationId,
+    int createdAt, {
+    IsmChatMessageModel? row,
+  }) async {
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      dbBox: IsmChatDbBox.pending,
+      update: (latest) {
+        final pending = latest?.messages;
+        if (latest == null ||
+            pending == null ||
+            !pending.containsKey('$createdAt')) {
+          return null;
+        }
+        final next = Map<String, IsmChatMessageModel>.from(pending);
+        if (row == null) {
+          next.remove('$createdAt');
+        } else {
+          next['$createdAt'] = row;
+        }
+        return latest.copyWith(messages: next);
+      },
+    );
   }
 
   List<IsmChatMessageModel> sortMessages(List<IsmChatMessageModel> messages) {

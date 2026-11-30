@@ -177,8 +177,23 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
         lastMessageSentAt: lastReal.sentAt,
       );
       updatedConversations.add(patched);
-      // Persist so next restart also shows correct preview.
-      await IsmChatConfig.dbWrapper?.saveConversation(conversation: patched);
+      // Persist so next restart also shows correct preview. Patch only the
+      // preview fields on the latest stored row (in the write queue), and
+      // skip it when a newer message landed after this snapshot was read.
+      final lastRealSentAt = lastReal.sentAt;
+      await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conv.conversationId ?? '',
+        update: (stored) {
+          if (stored == null ||
+              (stored.lastMessageSentAt ?? 0) > lastRealSentAt) {
+            return null;
+          }
+          return stored.copyWith(
+            lastMessageDetails: rebuilt,
+            lastMessageSentAt: lastRealSentAt,
+          );
+        },
+      );
     }
 
     _controller.conversations = _visibleConversations(
@@ -538,20 +553,24 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       }
     }
 
-    // Persist metadata, but never wipe Hive messages on a metadata-only update
-    // that omitted the messages map (common for unblock / list-driven patches).
-    var toSave = normalizedConversation;
-    if (!isSwitchingConversation &&
-        (toSave.messages == null || toSave.messages!.isEmpty) &&
-        nextConversationId.isNotEmpty) {
-      final existing =
-          await IsmChatConfig.dbWrapper?.getConversation(nextConversationId);
-      if (existing?.messages?.isNotEmpty == true) {
-        toSave = toSave.copyWith(messages: existing!.messages);
-      }
-    }
-    await IsmChatConfig.dbWrapper?.saveConversation(
-      conversation: toSave,
+    // Persist metadata against the latest stored row, inside the write
+    // queue. The caller's copy (often the chat-list snapshot) can be older
+    // than Hive: saving its messages as-is erased rows MQTT inserted since,
+    // and a metadata-only patch without messages wiped them all.
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: nextConversationId,
+      update: (stored) {
+        final storedMessages = stored?.messages;
+        if (storedMessages == null || storedMessages.isEmpty) {
+          return normalizedConversation;
+        }
+        return normalizedConversation.copyWith(
+          messages: {
+            ...?normalizedConversation.messages,
+            ...storedMessages,
+          },
+        );
+      },
     );
   }
 
@@ -623,40 +642,47 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     required String conversationId,
     required bool pushNotifications,
   }) async {
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    conversation ??= getConversation(conversationId);
-    if (conversation == null &&
+    var fallback = getConversation(conversationId);
+    if (fallback == null &&
         IsmChatUtility.chatPageControllerRegistered &&
         IsmChatUtility.chatPageController.conversation?.conversationId ==
             conversationId) {
-      conversation = IsmChatUtility.chatPageController.conversation;
+      fallback = IsmChatUtility.chatPageController.conversation;
     }
-    if (conversation == null) return;
 
-    final currentUserId =
-        IsmChatConfig.communicationConfig.userConfig.userId.trim();
-    final updatedMembers = (conversation.members ?? const <UserDetails>[])
-        .map(
-          (member) => member.userId.trim() == currentUserId
-              ? member.copyWith(pushNotification: pushNotifications)
-              : member,
-        )
-        .toList();
+    IsmChatConversationModel? apply(IsmChatConversationModel? stored) {
+      final conversation = stored ?? fallback;
+      if (conversation == null) return null;
+      final currentUserId =
+          IsmChatConfig.communicationConfig.userConfig.userId.trim();
+      final updatedMembers = (conversation.members ?? const <UserDetails>[])
+          .map(
+            (member) => member.userId.trim() == currentUserId
+                ? member.copyWith(pushNotification: pushNotifications)
+                : member,
+          )
+          .toList();
+      return conversation.copyWith(
+        pushNotifications: pushNotifications,
+        members: updatedMembers.isEmpty ? conversation.members : updatedMembers,
+        config: (conversation.config ??
+                ConversationConfigModel(
+                  typingEvents: true,
+                  readEvents: true,
+                  pushNotifications: pushNotifications,
+                ))
+            .copyWith(pushNotifications: pushNotifications),
+      );
+    }
 
-    final updated = conversation.copyWith(
-      pushNotifications: pushNotifications,
-      members: updatedMembers.isEmpty ? conversation.members : updatedMembers,
-      config: (conversation.config ??
-              ConversationConfigModel(
-                typingEvents: true,
-                readEvents: true,
-                pushNotifications: pushNotifications,
-              ))
-          .copyWith(pushNotifications: pushNotifications),
-    );
-
-    await IsmChatConfig.dbWrapper?.saveConversation(conversation: updated);
+    final db = IsmChatConfig.dbWrapper;
+    final updated = db == null
+        ? apply(null)
+        : await db.updateConversation(
+            conversationId: conversationId,
+            update: apply,
+          );
+    if (updated == null) return;
 
     final index = _controller.conversations
         .indexWhere((e) => e.conversationId == conversationId);

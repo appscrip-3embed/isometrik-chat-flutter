@@ -212,13 +212,17 @@ class IsmChatGroupSystemMessageCoordinator {
     }
 
     if (IsmChatUtility.conversationControllerRegistered) {
-      conversation =
+      final listCopy =
           IsmChatUtility.conversationController.getConversation(trimmedId);
-      if (conversation != null) {
-        await IsmChatConfig.dbWrapper?.saveConversation(
-          conversation: conversation,
+      if (listCopy != null) {
+        // Seed the row only if it is still missing; a concurrent insert may
+        // have created it meanwhile.
+        await IsmChatConfig.dbWrapper?.updateConversation(
+          conversationId: trimmedId,
+          update: (stored) => stored == null ? listCopy : null,
         );
-        return conversation;
+        return await IsmChatConfig.dbWrapper?.getConversation(trimmedId) ??
+            listCopy;
       }
     }
     return null;
@@ -398,35 +402,48 @@ class IsmChatGroupSystemMessageCoordinator {
     IsmChatConversationModel Function(IsmChatConversationModel)? transformBeforeSave,
     int? unreadMessagesCount,
   }) async {
-    final conversationId = actionModel.conversationId ?? '';
+    final conversationId = (actionModel.conversationId ?? '').trim();
     if (conversationId.isEmpty) return null;
 
-    var conversation = await resolveConversation(conversationId);
-    if (conversation == null) return null;
+    // Chat list copy for a group whose row is not in Hive yet.
+    final listCopy = IsmChatUtility.conversationControllerRegistered
+        ? IsmChatUtility.conversationController.getConversation(conversationId)
+        : null;
+    final row = buildFromMqttAction(actionModel, sentByMe: sentByMe);
 
-    if (transformBeforeSave != null) {
-      conversation = transformBeforeSave(conversation);
+    IsmChatConversationModel? apply(IsmChatConversationModel? stored) {
+      var conversation = stored ?? listCopy;
+      if (conversation == null) return null;
+      if (transformBeforeSave != null) {
+        conversation = transformBeforeSave(conversation);
+      }
+      final messages = Map<String, IsmChatMessageModel>.from(
+        conversation.messages ?? {},
+      );
+      replaceMemberLeaveRowsForSubject(messages, row);
+      messages['${actionModel.sentAt}'] = row;
+      return conversation.copyWith(
+        messages: messages,
+        lastMessageDetails: buildLastMessageDetails(
+          actionModel,
+          sentByMe: sentByMe,
+        ),
+        lastMessageSentAt: actionModel.sentAt,
+        unreadMessagesCount:
+            unreadMessagesCount ?? conversation.unreadMessagesCount,
+      );
     }
 
-    final row = buildFromMqttAction(actionModel, sentByMe: sentByMe);
-    final messages = Map<String, IsmChatMessageModel>.from(
-      conversation.messages ?? {},
-    );
-    replaceMemberLeaveRowsForSubject(messages, row);
-    messages['${actionModel.sentAt}'] = row;
-
-    conversation = conversation.copyWith(
-      messages: messages,
-      lastMessageDetails: buildLastMessageDetails(
-        actionModel,
-        sentByMe: sentByMe,
-      ),
-      lastMessageSentAt: actionModel.sentAt,
-      unreadMessagesCount:
-          unreadMessagesCount ?? conversation.unreadMessagesCount,
-    );
-
-    await IsmChatConfig.dbWrapper?.saveConversation(conversation: conversation);
+    final db = IsmChatConfig.dbWrapper;
+    // Read-modify-write inside the per-conversation queue so concurrent
+    // message inserts and receipts are not overwritten.
+    final conversation = db == null
+        ? apply(null)
+        : await db.updateConversation(
+            conversationId: conversationId,
+            update: apply,
+          );
+    if (conversation == null) return null;
     syncConversationListCache(conversation);
     return conversation;
   }

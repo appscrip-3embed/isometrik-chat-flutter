@@ -55,85 +55,92 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     // Runs on every back press from the chat page.
     await _controller.flushComposerDraft();
     if (!_controller.didReactedLast) {
-      var chatConversation = await IsmChatConfig.dbWrapper
-          ?.getConversation(_controller.conversation?.conversationId ?? '');
-      if (chatConversation != null &&
-          chatConversation.messages?.isNotEmpty == true) {
-        if (_controller.messages.isNotEmpty &&
-            _controller.messages.last.customType !=
-                IsmChatCustomMessageType.removeMember) {
-          final lastMessage = _controller.messages.last;
-          chatConversation = chatConversation.copyWith(
-            lastMessageDetails: chatConversation.lastMessageDetails?.copyWith(
-              audioOnly: lastMessage.audioOnly,
-              meetingId: lastMessage.meetingId,
-              meetingType: lastMessage.meetingType,
-              callDurations: lastMessage.callDurations,
-              sentByMe: lastMessage.sentByMe,
-              showInConversation: true,
-              senderId: lastMessage.senderInfo?.userId ?? '',
-              sentAt: chatConversation
-                          .lastMessageDetails?.reactionType?.isNotEmpty ==
-                      true
-                  ? chatConversation.lastMessageDetails?.sentAt
-                  : lastMessage.sentAt,
-              senderName: [
-                IsmChatCustomMessageType.removeAdmin,
-                IsmChatCustomMessageType.addAdmin,
-                IsmChatCustomMessageType.memberJoin,
-                IsmChatCustomMessageType.memberLeave,
-              ].contains(lastMessage.customType)
-                  ? lastMessage.userName?.isNotEmpty == true
-                      ? lastMessage.userName
-                      : lastMessage.initiatorName ?? ''
-                  : chatConversation.isGroup ?? false
-                      ? lastMessage.senderInfo?.userName
-                      : lastMessage.chatName,
-              messageType: lastMessage.messageType?.value ?? 0,
-              messageId: lastMessage.messageId ?? '',
-              conversationId: lastMessage.conversationId ?? '',
-              body: IsmChatUtility.lastMessageBodyForConversationSync(lastMessage),
-              mentionedUsers: lastMessage.mentionedUsers ?? const [],
-              action: lastMessage.action,
-              customType: lastMessage.customType,
-              readCount: lastMessage.messageId?.isNotEmpty == true
-                  ? chatConversation.isGroup ?? false
-                      ? lastMessage.readByAll ?? false
-                          ? chatConversation.membersCount
-                          : lastMessage.lastReadAt?.length
-                      : lastMessage.readByAll ?? false
-                          ? 1
-                          : 0
-                  : 0,
-              deliveredTo: lastMessage.messageId?.isNotEmpty == true
-                  ? lastMessage.deliveredTo
-                  : [],
-              readBy: lastMessage.messageId?.isNotEmpty == true
-                  ? lastMessage.readBy
-                  : [],
-              deliverCount: lastMessage.messageId?.isNotEmpty == true
-                  ? chatConversation.isGroup ?? false
-                      ? lastMessage.deliveredToAll ?? false
-                          ? chatConversation.membersCount
-                          : 0
-                      : lastMessage.deliveredToAll ?? false
-                          ? 1
-                          : 0
-                  : 0,
-              members: lastMessage.members
-                      ?.map((e) => e.memberName ?? '')
-                      .toList() ??
-                  [],
-              initiatorId: lastMessage.initiatorId,
-              metaData: lastMessage.metaData,
-              isInvalidMessage: lastMessage.isInvalidMessage,
-            ),
-            unreadMessagesCount: 0,
-          );
-        }
-
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: chatConversation);
+      // Patch the preview on the latest stored row, inside the write queue:
+      // this runs on every back press and used to race MQTT inserts.
+      final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: _controller.conversation?.conversationId ?? '',
+        update: (stored) {
+          var chatConversation = stored;
+          if (chatConversation == null ||
+              chatConversation.messages?.isNotEmpty != true) {
+            return null;
+          }
+          if (_controller.messages.isNotEmpty &&
+              _controller.messages.last.customType !=
+                  IsmChatCustomMessageType.removeMember) {
+            final lastMessage = _controller.messages.last;
+            chatConversation = chatConversation.copyWith(
+              lastMessageDetails: chatConversation.lastMessageDetails?.copyWith(
+                audioOnly: lastMessage.audioOnly,
+                meetingId: lastMessage.meetingId,
+                meetingType: lastMessage.meetingType,
+                callDurations: lastMessage.callDurations,
+                sentByMe: lastMessage.sentByMe,
+                showInConversation: true,
+                senderId: lastMessage.senderInfo?.userId ?? '',
+                sentAt: chatConversation
+                            .lastMessageDetails?.reactionType?.isNotEmpty ==
+                        true
+                    ? chatConversation.lastMessageDetails?.sentAt
+                    : lastMessage.sentAt,
+                senderName: [
+                  IsmChatCustomMessageType.removeAdmin,
+                  IsmChatCustomMessageType.addAdmin,
+                  IsmChatCustomMessageType.memberJoin,
+                  IsmChatCustomMessageType.memberLeave,
+                ].contains(lastMessage.customType)
+                    ? lastMessage.userName?.isNotEmpty == true
+                        ? lastMessage.userName
+                        : lastMessage.initiatorName ?? ''
+                    : chatConversation.isGroup ?? false
+                        ? lastMessage.senderInfo?.userName
+                        : lastMessage.chatName,
+                messageType: lastMessage.messageType?.value ?? 0,
+                messageId: lastMessage.messageId ?? '',
+                conversationId: lastMessage.conversationId ?? '',
+                body: IsmChatUtility.lastMessageBodyForConversationSync(lastMessage),
+                mentionedUsers: lastMessage.mentionedUsers ?? const [],
+                action: lastMessage.action,
+                customType: lastMessage.customType,
+                readCount: lastMessage.messageId?.isNotEmpty == true
+                    ? chatConversation.isGroup ?? false
+                        ? lastMessage.readByAll ?? false
+                            ? chatConversation.membersCount
+                            : lastMessage.lastReadAt?.length
+                        : lastMessage.readByAll ?? false
+                            ? 1
+                            : 0
+                    : 0,
+                deliveredTo: lastMessage.messageId?.isNotEmpty == true
+                    ? lastMessage.deliveredTo
+                    : [],
+                readBy: lastMessage.messageId?.isNotEmpty == true
+                    ? lastMessage.readBy
+                    : [],
+                deliverCount: lastMessage.messageId?.isNotEmpty == true
+                    ? chatConversation.isGroup ?? false
+                        ? lastMessage.deliveredToAll ?? false
+                            ? chatConversation.membersCount
+                            : 0
+                        : lastMessage.deliveredToAll ?? false
+                            ? 1
+                            : 0
+                    : 0,
+                members: lastMessage.members
+                        ?.map((e) => e.memberName ?? '')
+                        .toList() ??
+                    [],
+                initiatorId: lastMessage.initiatorId,
+                metaData: lastMessage.metaData,
+                isInvalidMessage: lastMessage.isInvalidMessage,
+              ),
+              unreadMessagesCount: 0,
+            );
+          }
+          return chatConversation;
+        },
+      );
+      if (saved != null) {
         await _controller.conversationController.getConversationsFromDB();
       }
     } else {
@@ -152,14 +159,13 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
 
   /// Updates the unread message count for the conversation.
   Future<void> updateUnreadMessgaeCount() async {
-    var chatConversation = await IsmChatConfig.dbWrapper
-        ?.getConversation(_controller.conversation?.conversationId ?? '');
-    if (chatConversation != null) {
-      chatConversation = chatConversation.copyWith(
+    final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: _controller.conversation?.conversationId ?? '',
+      update: (chatConversation) => chatConversation?.copyWith(
         unreadMessagesCount: 0,
-      );
-      await IsmChatConfig.dbWrapper!
-          .saveConversation(conversation: chatConversation);
+      ),
+    );
+    if (saved != null) {
       await _controller.conversationController.getConversationsFromDB();
     }
   }

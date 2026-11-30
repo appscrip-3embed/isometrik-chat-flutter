@@ -2,7 +2,9 @@
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:isometrik_chat_flutter/src/utilities/utilities.dart';
 
@@ -291,6 +293,40 @@ class AttachmentModel {
     final map = toMap();
     map.remove('bytes');
     return map;
+  }
+
+  /// Largest [bytes] payload written to local storage. Larger files are
+  /// re-read from [mediaUrl] instead.
+  static const int maxPersistedBytes = 5 * 1024 * 1024;
+
+  /// [toMap] for the local database.
+  ///
+  /// Drops [bytes] whenever the file can be re-read from [mediaUrl]: a remote
+  /// URL, an existing local file (mobile), or the web byte string. Writing
+  /// whole photos and videos into the conversation JSON made every chat
+  /// reload decode them again and risked running out of memory. Bytes are
+  /// kept only when nothing else can reproduce the file, up to
+  /// [maxPersistedBytes].
+  Map<String, dynamic> toStorageMap() {
+    final map = toMap();
+    final data = bytes;
+    if (data == null || data.isEmpty) return map;
+    if (data.length > maxPersistedBytes || _canReloadFromMediaUrl) {
+      map['bytes'] = '';
+    }
+    return map;
+  }
+
+  bool get _canReloadFromMediaUrl {
+    final source = mediaUrl?.trim() ?? '';
+    if (source.isEmpty || source == 'null') return false;
+    if (source.isValidUrl || source.startsWith('[')) return true;
+    if (kIsWeb) return false;
+    try {
+      return File(source).existsSync();
+    } catch (_) {
+      return false;
+    }
   }
 
   String toJson() => json.encode(toMap());

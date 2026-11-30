@@ -63,12 +63,22 @@ extension OnMap on Map<dynamic, dynamic> {
   ///
   /// Handles both string JSON values and map values, converting them
   /// to IsmChatMessageModel instances.
-  IsmChatMessages get messageMap => {
-        for (var entry in entries)
-          if (entry.value is String)
-            entry.key: IsmChatMessageModel.fromJson(entry.value)
-          else
-            entry.key:
-                IsmChatMessageModel.fromMap(entry.value as Map<String, dynamic>)
-      };
+  IsmChatMessages get messageMap {
+    final messages = <String, IsmChatMessageModel>{};
+    for (final entry in entries) {
+      // One unreadable message must not drop the whole conversation.
+      try {
+        final value = entry.value;
+        if (value is String) {
+          messages['${entry.key}'] = IsmChatMessageModel.fromJson(value);
+        } else if (value is Map) {
+          messages['${entry.key}'] =
+              IsmChatMessageModel.fromMap(Map<String, dynamic>.from(value));
+        }
+      } catch (e, st) {
+        IsmChatLog.error('Skipped unreadable message ${entry.key}: $e', st);
+      }
+    }
+    return messages;
+  }
 }

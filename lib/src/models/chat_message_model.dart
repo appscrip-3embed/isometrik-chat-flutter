@@ -321,6 +321,27 @@ class IsmChatMessageModel {
     return IsmChatCustomMessageType.withBody(model);
   }
 
+  /// `lastReadAt` as stored by [toMap] (a list of maps) or as sent by the
+  /// API (a userId → timestamp map). `List<IsmChatLastReadAt>.from` on a
+  /// list of maps used to throw, failing the whole conversation decode.
+  static List<IsmChatLastReadAt> parseLastReadAt(dynamic value) {
+    if (value is List) {
+      return [
+        for (final entry in value)
+          if (entry is IsmChatLastReadAt)
+            entry
+          else if (entry is Map)
+            IsmChatLastReadAt.fromMap(Map<String, dynamic>.from(entry)),
+      ];
+    }
+    if (value is Map) {
+      return IsmChatLastReadAt.fromNetworkMap(
+        Map<String, dynamic>.from(value),
+      );
+    }
+    return [];
+  }
+
   factory IsmChatMessageModel.fromMap(Map<String, dynamic> map) {
     // Check if this is a broadcast message and get groupcastId from metaData for decryption
     final metaDataMap = map['metaData'] as Map<String, dynamic>?;
@@ -392,15 +413,7 @@ class IsmChatMessageModel {
           : null,
       messagingDisabled: map['messagingDisabled'] as bool? ?? false,
       membersCount: map['membersCount'] as int? ?? 0,
-      lastReadAt: map['lastReadAt'] == null
-          ? []
-          : map['lastReadAt'].runtimeType == List
-              ? List<IsmChatLastReadAt>.from(map['lastReadAt'] as List<dynamic>)
-              : map['lastReadAt'].runtimeType == Map
-                  ? IsmChatLastReadAt.fromNetworkMap(
-                      Map<String, dynamic>.from(map['lastReadAt'] as Map),
-                    )
-                  : [],
+      lastReadAt: parseLastReadAt(map['lastReadAt']),
       attachments: map['attachments'] != null
           ? (map['attachments'] as List<dynamic>)
               .map((e) => AttachmentModel.fromMap(e as Map<String, dynamic>))
@@ -459,10 +472,12 @@ class IsmChatMessageModel {
           : List<MessageStatus>.from(
               (map['deliveredTo'] as List).map(
                 (e) {
-                  if (e.runtimeType == String) {
-                    return MessageStatus.fromJson(e as String);
+                  if (e is String) {
+                    return MessageStatus.fromJson(e);
                   }
-                  return MessageStatus.fromMap(e as Map<String, dynamic>);
+                  return MessageStatus.fromMap(
+                    Map<String, dynamic>.from(e as Map),
+                  );
                 },
               ),
             ),
@@ -471,10 +486,12 @@ class IsmChatMessageModel {
           : List<MessageStatus>.from(
               (map['readBy'] as List).map(
                 (e) {
-                  if (e.runtimeType == String) {
-                    return MessageStatus.fromJson(e as String);
+                  if (e is String) {
+                    return MessageStatus.fromJson(e);
                   }
-                  return MessageStatus.fromMap(e as Map<String, dynamic>);
+                  return MessageStatus.fromMap(
+                    Map<String, dynamic>.from(e as Map),
+                  );
                 },
               ),
             ),
@@ -499,11 +516,13 @@ class IsmChatMessageModel {
       isUploading: map['isUploading'] as bool? ?? false,
       conversationDetails:
           map['conversationDetails'] as Map<String, dynamic>? ?? {},
-      events: map['events'] != null
-          ? map['events'].runtimeType == String
-              ? IsmChatEvents.fromJson(map['events'])
-              : IsmChatEvents.fromMap(map['events'])
-          : null,
+      events: map['events'] is String
+          ? IsmChatEvents.fromJson(map['events'] as String)
+          : map['events'] is Map
+              ? IsmChatEvents.fromMap(
+                  Map<String, dynamic>.from(map['events'] as Map),
+                )
+              : null,
       meetingId: map['meetingId'] as String? ?? '',
       audioOnly: map['audioOnly'] as bool? ?? false,
       encrypted: map['encrypted'] as bool? ?? false,
@@ -704,7 +723,8 @@ class IsmChatMessageModel {
         'messagingDisabled': messagingDisabled,
         'membersCount': membersCount,
         'lastReadAt': lastReadAt?.map((x) => x.toMap()).toList(),
-        'attachments': attachments?.map((x) => x.toMap()).toList(),
+        // Storage form: no file bytes when the file can be re-read.
+        'attachments': attachments?.map((x) => x.toStorageMap()).toList(),
         'lastMessageSentAt': lastMessageSentAt,
         'isGroup': isGroup,
         'deliveredToAll': deliveredToAll,

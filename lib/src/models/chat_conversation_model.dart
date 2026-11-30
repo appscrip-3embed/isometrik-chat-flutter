@@ -66,16 +66,7 @@ class IsmChatConversationModel {
             : IsmChatMetaData.fromMap(map['metaData'] as Map<String, dynamic>),
         messagingDisabled: map['messagingDisabled'] as bool? ?? false,
         membersCount: map['membersCount'] as int? ?? 0,
-        lastReadAt: map['lastReadAt'].runtimeType == List
-            ? (map['lastReadAt'] as List)
-                .map(
-                    (e) => IsmChatLastReadAt.fromMap(e as Map<String, dynamic>))
-                .toList()
-            : map['lastReadAt'].runtimeType == Map
-                ? IsmChatLastReadAt.fromNetworkMap(
-                    map['lastReadAt'] as Map<String, dynamic>? ??
-                        <String, dynamic>{})
-                : [],
+        lastReadAt: IsmChatMessageModel.parseLastReadAt(map['lastReadAt']),
         lastMessageSentAt: map['lastMessageSentAt'] as int? ?? 0,
         lastMessageDetails: map['lastMessageDetails'] != null
             ? LastMessageDetails.fromMap(
