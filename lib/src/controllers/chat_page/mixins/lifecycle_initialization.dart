@@ -141,6 +141,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
       } catch (_) {}
     }
     _controller.conversationDetailsApTimer?.cancel();
+    _controller._messageStatusTimer?.cancel();
+    _controller._messageStatusTimer = null;
     _controller._messagesReloadTimer?.cancel();
     _controller._messagesReloadTimer = null;
     _controller._pendingMessagesReloadId = null;

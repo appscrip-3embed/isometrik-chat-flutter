@@ -63,31 +63,10 @@ class IsmChatConversationsViewModel {
       return [];
     }
     if (searchTag == null) {
-      final dbConversations =
-          await IsmChatConfig.dbWrapper?.getAllConversations() ?? [];
-
-      for (var conversation in conversations) {
-        IsmChatConversationModel? dbConversation;
-        if (dbConversations.isNotEmpty) {
-          dbConversation = dbConversations.firstWhere(
-            (e) => e.conversationId == conversation.conversationId,
-            orElse: () => IsmChatConversationModel(messages: {}),
-          );
-        }
-        conversation = conversation.copyWith(
-          messages: dbConversation?.messages,
-          opponentDetails: conversation.opponentDetails,
-          lastMessageDetails: conversation.lastMessageDetails,
-          config: conversation.config,
-          metaData: conversation.metaData,
-          customType: conversation.customType,
-          conversationImageUrl: conversation.conversationImageUrl,
-          conversationTitle: conversation.conversationTitle,
-          conversationType: conversation.conversationType,
-          members: conversation.members,
-          membersCount: conversation.membersCount,
-        );
-
+      // createAndUpdateConversation merges into the stored row (keeping its
+      // messages) inside the write queue. The full-database snapshot that was
+      // decoded here first only fed messages that merge then discarded.
+      for (final conversation in conversations) {
         await IsmChatConfig.dbWrapper
             ?.createAndUpdateConversation(conversation);
       }

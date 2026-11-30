@@ -34,9 +34,9 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         utils.handleUnreadMessages(message.senderInfo?.userId ?? '');
       }
     }
-    if (!IsmChatUtility.conversationControllerRegistered) {
-      return;
-    }
+    // No early return when the SDK chat list is not mounted: host apps with
+    // their own list still need the message stored and the delivered ack
+    // sent. Every list-controller use below checks registration itself.
     var conversation = await IsmChatConfig.dbWrapper
         ?.getConversation(message.conversationId ?? '');
     final hideMemberLeave =
@@ -267,7 +267,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     chatController.scheduleMessagesReload(conversationId);
     // Opponent replied / messaged — refresh our sent-message ticks from server
     // in case the read MQTT event was dropped (e.g. shared debouncer race).
-    unawaited(chatController.getMessageForStatus());
+    chatController.requestMessageStatusSync();
     await Future.delayed(const Duration(milliseconds: 50));
     final self2 = this;
     if (self2 is IsmChatMqttEventVariablesMixin) {

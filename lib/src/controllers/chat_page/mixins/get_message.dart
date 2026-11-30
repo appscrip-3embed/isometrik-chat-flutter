@@ -26,10 +26,6 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     _controller.closeOverlay();
     final requestedConversationId = conversationId;
 
-    await IsmChatBlockUnblockCoordinator.pruneBlockBannersIfChatAllowed(
-      conversationId,
-    );
-
     // Option A: ensure banner row exists only while chat is actually blocked.
     final conv = _controller.conversation;
     if (conv != null &&
@@ -86,9 +82,12 @@ mixin IsmChatPageGetMessageMixin on GetxController {
           ?.removeConversation(conversationId, IsmChatDbBox.pending);
     }
     var localMessages = safeMessages.values.toList();
+    var hasStaleBanners = false;
     if (!IsmChatBlockUnblockCoordinator.isConversationBlocked(
       _controller.conversation,
     )) {
+      hasStaleBanners =
+          localMessages.any(IsmChatBlockUnblockCoordinator.isBannerMessage);
       IsmChatBlockUnblockCoordinator.removeBannerRowsFromList(localMessages);
     }
     if (localMessages.isNotEmpty) {
@@ -126,6 +125,16 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     _controller.isMessagesLoading = false;
     _controller._generateIndexedMessageList();
     update();
+    // Banner rows are already hidden above. Drop them from the database only
+    // when some are actually there: pruning up front cost an extra full
+    // decode of the conversation on every reload.
+    if (hasStaleBanners) {
+      unawaited(
+        IsmChatBlockUnblockCoordinator.pruneBlockBannersIfChatAllowed(
+          conversationId,
+        ),
+      );
+    }
   }
 
   /// A save landed while Hive was being read, so that snapshot may be missing
@@ -921,10 +930,12 @@ mixin IsmChatPageGetMessageMixin on GetxController {
   /// Status sync in flight; later calls join it and request one more run.
   Future<void>? _messageStatusInFlight;
   bool _messageStatusQueued = false;
-  DateTime? _lastMessageStatusAt;
 
-  /// Minimum gap between status API calls. Called on every incoming message,
-  /// so a burst would otherwise fire one request per message.
+  /// Last status sync per conversation (for [requestMessageStatusSync]).
+  final Map<String, DateTime> _lastMessageStatusAt = {};
+  Timer? _messageStatusTimer;
+
+  /// Minimum gap between status syncs requested by incoming messages.
   static const Duration _messageStatusMinGap = Duration(seconds: 2);
 
   /// Most recent own messages included in one status request.
@@ -932,8 +943,8 @@ mixin IsmChatPageGetMessageMixin on GetxController {
 
   /// Refreshes delivered/read ticks of my sent messages from the server.
   ///
-  /// Single-flight with one trailing run: calls made while a sync is running
-  /// share its Future, and one more sync runs after it so nothing is missed.
+  /// Runs now (chat open, resume). Calls made while a sync is running share
+  /// its Future, and one more sync runs after it so nothing is missed.
   Future<void> getMessageForStatus() {
     final inFlight = _messageStatusInFlight;
     if (inFlight != null) {
@@ -945,16 +956,38 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     return run;
   }
 
+  /// Throttled [getMessageForStatus] for incoming messages: at most one sync
+  /// per [_messageStatusMinGap] per conversation. A burst of messages used to
+  /// fire one status request each.
+  void requestMessageStatusSync() {
+    final conversationId = _controller.conversation?.conversationId ?? '';
+    if (conversationId.isEmpty) return;
+    final last = _lastMessageStatusAt[conversationId];
+    final wait = last == null
+        ? Duration.zero
+        : _messageStatusMinGap - DateTime.now().difference(last);
+    if (wait <= Duration.zero) {
+      unawaited(getMessageForStatus());
+      return;
+    }
+    if (_messageStatusTimer?.isActive ?? false) return;
+    _messageStatusTimer = Timer(wait, () {
+      _messageStatusTimer = null;
+      if (IsmChatUtility.chatPageControllerRegistered &&
+          (_controller.conversation?.conversationId ?? '') == conversationId) {
+        unawaited(getMessageForStatus());
+      }
+    });
+  }
+
   Future<void> _runMessageStatusSync() async {
     try {
       do {
         _messageStatusQueued = false;
-        final last = _lastMessageStatusAt;
-        if (last != null) {
-          final wait = _messageStatusMinGap - DateTime.now().difference(last);
-          if (wait > Duration.zero) await Future<void>.delayed(wait);
+        final conversationId = _controller.conversation?.conversationId ?? '';
+        if (conversationId.isNotEmpty) {
+          _lastMessageStatusAt[conversationId] = DateTime.now();
         }
-        _lastMessageStatusAt = DateTime.now();
         await _syncMessageStatusOnce();
       } while (_messageStatusQueued);
     } catch (e, st) {

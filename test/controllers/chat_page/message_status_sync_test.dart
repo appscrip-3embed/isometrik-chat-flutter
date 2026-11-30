@@ -24,7 +24,7 @@ void main() {
 
     await tester.runAsync(() async {
       await ctx.page.getMessageForStatus();
-      // Second run waits out the minimum gap between status requests.
+      // Re-applying the same server status must not add another receipt.
       await ctx.page.getMessageForStatus();
     });
 

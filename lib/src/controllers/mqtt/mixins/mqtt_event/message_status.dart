@@ -71,10 +71,11 @@ mixin IsmChatMqttEventMessageStatusMixin {
               );
             },
           );
+          // One debounced reload per burst of receipts instead of a full
+          // chat reload for every single tick.
           if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-            await IsmChatUtility.chatPageController
-                .getMessagesFromDB(conversationId);
-            IsmChatUtility.chatPageController.update();
+            IsmChatUtility.chatPageController
+                .scheduleMessagesReload(conversationId);
           }
           if (updated != null &&
               IsmChatUtility.conversationControllerRegistered) {
@@ -157,10 +158,11 @@ mixin IsmChatMqttEventMessageStatusMixin {
               );
             },
           );
+          // One debounced reload per burst of receipts instead of a full
+          // chat reload for every single tick.
           if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-            await IsmChatUtility.chatPageController
-                .getMessagesFromDB(conversationId);
-            IsmChatUtility.chatPageController.update();
+            IsmChatUtility.chatPageController
+                .scheduleMessagesReload(conversationId);
           }
           if (updated != null &&
               IsmChatUtility.conversationControllerRegistered) {

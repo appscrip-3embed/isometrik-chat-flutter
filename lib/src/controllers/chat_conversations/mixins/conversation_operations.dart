@@ -22,21 +22,62 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     return list.where((c) => !c.isSelfChat).toList();
   }
 
+  /// Reload of the chat list from the database that is running now.
+  Future<void>? _conversationsFromDbRun;
+  bool _conversationsFromDbQueued = false;
+  String? _queuedConversationsSearchTag;
+
   /// Retrieves conversations from the local database and updates the observable list.
   ///
   /// `searchTag`: Optional search term for filtering conversations.
+  ///
+  /// Single-flight with one trailing run: about 20 MQTT handlers call this,
+  /// and each run decodes every stored conversation. Calls made while a run
+  /// is in progress share its Future, which completes after one more run
+  /// with the latest [searchTag], so callers still see fresh data.
   Future<void> getConversationsFromDB({
+    String? searchTag,
+  }) {
+    _queuedConversationsSearchTag = searchTag;
+    final running = _conversationsFromDbRun;
+    if (running != null) {
+      _conversationsFromDbQueued = true;
+      return running;
+    }
+    final run = _runConversationsFromDB();
+    _conversationsFromDbRun = run;
+    return run;
+  }
+
+  Future<void> _runConversationsFromDB() async {
+    try {
+      do {
+        _conversationsFromDbQueued = false;
+        await _loadConversationsFromDB(
+          searchTag: _queuedConversationsSearchTag,
+        );
+      } while (_conversationsFromDbQueued);
+    } catch (e, st) {
+      IsmChatLog.error('Loading conversations from DB failed: $e', st);
+    } finally {
+      _conversationsFromDbRun = null;
+    }
+  }
+
+  Future<void> _loadConversationsFromDB({
     String? searchTag,
   }) async {
     final dbConversations =
         await IsmChatConfig.dbWrapper?.getAllConversations() ?? [];
 
-    _controller.conversations.clear();
     if (dbConversations.isEmpty == true) {
+      _controller.conversations.clear();
       IsmChatProperties.conversationProperties.conversationListEmptyOrNot
           ?.call(dbConversations.isEmpty);
       return;
     }
+    // The current list stays on screen until the new one is assigned below;
+    // clearing it first flashed an empty list during the preview repairs.
 
     // Recompute lastMessageDetails from stored messages when needed.
     // This fixes cases after app restart where conversation.lastMessageDetails
@@ -196,21 +237,22 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       );
     }
 
-    _controller.conversations = _visibleConversations(
+    // Build the list locally and publish it once: each assignment to the
+    // observable list rebuilds the whole chat list.
+    var list = _visibleConversations(
       updatedConversations
           .map((conversation) => conversation.normalizeOpponentDetails()),
     );
-    _controller.isConversationsLoading = false;
 
-    if (_controller.conversations.length > 1) {
-      _controller.conversations.sort((a, b) {
+    if (list.length > 1) {
+      list.sort((a, b) {
         int sortKey(IsmChatConversationModel c) =>
             c.lastMessageDetails?.sentAt ?? c.lastMessageSentAt ?? 0;
         return sortKey(b).compareTo(sortKey(a));
       });
       final opponentEmptyData = <IsmChatConversationModel>[];
       final opponentData = <IsmChatConversationModel>[];
-      for (var x in _controller.conversations) {
+      for (var x in list) {
         if (x.isGroup == false &&
             !x.isSelfChat &&
             x.opponentDetails?.userId.isEmpty == true) {
@@ -220,7 +262,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
         }
       }
       opponentData.addAll(opponentEmptyData);
-      _controller.conversations = opponentData;
+      list = opponentData;
     }
 
     // Always apply search filter — previously skipped when length <= 1, so a
@@ -229,7 +271,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       final rawSearchText = (searchTag ?? '').trim().toLowerCase();
       final normalizedSearchText =
           rawSearchText.replaceAll(RegExp(r'\s+'), ' ');
-      _controller.conversations = _controller.conversations.where((e) {
+      list = list.where((e) {
         if (e.isGroup == true) {
           return (e.conversationTitle ?? '').toLowerCase().contains(
                     normalizedSearchText,
@@ -270,17 +312,17 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     }
 
     if (IsmChatConfig.sortConversationWithIdentifier != null) {
-      var target = IsmChatConfig.sortConversationWithIdentifier?.call();
-      _controller.conversations.sort((a, b) {
-        if (a.opponentDetails?.userIdentifier == target) {
-          return -1;
-        }
-        if (b.opponentDetails?.userIdentifier == target) {
-          return 1;
-        }
-        return -1;
-      });
+      final target = IsmChatConfig.sortConversationWithIdentifier?.call();
+      // Pinned identifier first, everything else in its existing order. (The
+      // old comparator returned -1 for any pair, which is not a valid order.)
+      list = [
+        ...list.where((c) => c.opponentDetails?.userIdentifier == target),
+        ...list.where((c) => c.opponentDetails?.userIdentifier != target),
+      ];
     }
+
+    _controller.conversations = list;
+    _controller.isConversationsLoading = false;
 
     IsmChatProperties.conversationProperties.conversationListEmptyOrNot
         ?.call(_controller.conversations.isEmpty);
@@ -326,6 +368,56 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       return null;
     }();
 
+    // Internal refreshes (MQTT, reconnect, after a send) share one request:
+    // about 20 call sites trigger this and each run re-syncs a page.
+    if (origin == null && skip == 0 && resolvedSearch == null) {
+      return _syncFirstConversationsPage();
+    }
+    return _fetchChatConversations(
+      skip: skip,
+      origin: origin,
+      resolvedSearch: resolvedSearch,
+    );
+  }
+
+  Future<List<IsmChatConversationModel>>? _firstPageSync;
+  bool _firstPageSyncQueued = false;
+
+  /// Single-flight with one trailing run, so a refresh requested while one
+  /// is in flight still sees changes that happened after it started.
+  Future<List<IsmChatConversationModel>> _syncFirstConversationsPage() {
+    final running = _firstPageSync;
+    if (running != null) {
+      _firstPageSyncQueued = true;
+      return running;
+    }
+    Future<List<IsmChatConversationModel>> run() async {
+      try {
+        var page = <IsmChatConversationModel>[];
+        do {
+          _firstPageSyncQueued = false;
+          page = await _fetchChatConversations(
+            skip: 0,
+            origin: null,
+            resolvedSearch: null,
+          );
+        } while (_firstPageSyncQueued);
+        return page;
+      } finally {
+        _firstPageSync = null;
+      }
+    }
+
+    final future = run();
+    _firstPageSync = future;
+    return future;
+  }
+
+  Future<List<IsmChatConversationModel>> _fetchChatConversations({
+    required int skip,
+    required ApiCallOrigin? origin,
+    required String? resolvedSearch,
+  }) async {
     if (_controller.conversations.isEmpty) {
       _controller.isConversationsLoading = true;
     }

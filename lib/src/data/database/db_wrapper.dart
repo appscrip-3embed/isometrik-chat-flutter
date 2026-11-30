@@ -1,6 +1,7 @@
 // coverage:ignore-file
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -339,10 +340,12 @@ class IsmChatDBWrapper {
 
     // One unreadable row must not empty the whole chat list. Bad rows are
     // skipped (and logged), never deleted.
+    final decoded = await _decodeJsonStrings(conversations);
     final result = <IsmChatConversationModel>[];
     for (var i = 0; i < conversations.length; i++) {
-      final conversation = _decodeConversation(
+      final conversation = _conversationFromDecoded(
         conversations[i],
+        decoded[i],
         i < keys.length ? keys[i] : '',
       );
       if (conversation != null) result.add(conversation);
@@ -350,11 +353,62 @@ class IsmChatDBWrapper {
     return result;
   }
 
-  /// Decodes one stored conversation; null for an empty or corrupt row.
-  IsmChatConversationModel? _decodeConversation(String? raw, String key) {
+  /// Total stored JSON size above which it is parsed off the UI isolate.
+  ///
+  /// Each conversation is one JSON document holding every cached message, so
+  /// a busy chat or the whole list can be several MB.
+  static const int _backgroundDecodeThreshold = 256 * 1024;
+
+  /// `jsonDecode` of each string; null for empty or invalid JSON.
+  ///
+  /// Static so it can run in a background isolate (via `compute`). Only the
+  /// JSON parse moves there; models are built on the main isolate because
+  /// `fromMap` reads [IsmChatConfig] globals.
+  static List<Object?> _jsonDecodeAll(List<String?> raws) => [
+        for (final raw in raws)
+          if (raw == null || raw.isEmpty) null else _jsonDecodeOrNull(raw),
+      ];
+
+  static Object? _jsonDecodeOrNull(String raw) {
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<Object?>> _decodeJsonStrings(List<String?> raws) async {
+    var total = 0;
+    for (final raw in raws) {
+      total += raw?.length ?? 0;
+    }
+    if (kIsWeb || total < _backgroundDecodeThreshold) {
+      return _jsonDecodeAll(raws);
+    }
+    try {
+      return await compute(
+        _jsonDecodeAll,
+        raws,
+        debugLabel: 'IsmChat DB decode',
+      );
+    } catch (_) {
+      return _jsonDecodeAll(raws);
+    }
+  }
+
+  /// Builds one conversation from its decoded JSON; null for an empty or
+  /// corrupt row.
+  IsmChatConversationModel? _conversationFromDecoded(
+    String? raw,
+    Object? decoded,
+    String key,
+  ) {
     if (raw == null || raw.isEmpty) return null;
     try {
-      return IsmChatConversationModel.fromJson(raw);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('not a JSON object');
+      }
+      return IsmChatConversationModel.fromMap(decoded);
     } catch (e, st) {
       IsmChatLog.error(
         'IsmChat DB: skipped unreadable conversation $key: $e',
@@ -437,7 +491,9 @@ class IsmChatDBWrapper {
     }
 
     if (dbBox == IsmChatDbBox.main) {
-      return _decodeConversation(map, conversationId);
+      if (map == null || map.isEmpty) return null;
+      final decoded = await _decodeJsonStrings([map]);
+      return _conversationFromDecoded(map, decoded.first, conversationId);
     }
     if (messageMap == null || messageMap.isEmpty) {
       return null;

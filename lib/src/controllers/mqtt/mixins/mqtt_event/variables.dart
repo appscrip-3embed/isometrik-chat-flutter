@@ -60,6 +60,10 @@ mixin IsmChatMqttEventVariablesMixin {
   /// Stores messages pending to be processed.
   IsmChatConversationModel? chatPendingMessages;
 
+  /// Last conversation-details refresh triggered by a typing event, per
+  /// conversation (see typing_events.dart).
+  final Map<String, DateTime> typingDetailsRefreshedAt = {};
+
   /// Set when the MQTT controller closes (logout). Event handlers that are
   /// still awaiting DB or API work check it and stop instead of touching
   /// controllers that are gone.
