@@ -101,8 +101,8 @@ class MessageBubble extends StatelessWidget {
   BoxConstraints _messageBubbleConstraints(BuildContext context) {
     if (showMessageInCenter) {
       return BoxConstraints(
-        maxWidth: context.width * .8,
-        minWidth: context.width * .1,
+        maxWidth: MediaQuery.sizeOf(context).width * .8,
+        minWidth: MediaQuery.sizeOf(context).width * .1,
       );
     }
 
@@ -110,11 +110,11 @@ class MessageBubble extends StatelessWidget {
             ?.messageConstraints ??
         BoxConstraints(
           maxWidth: (IsmChatResponsive.isWeb(context))
-              ? context.width * .25
-              : context.width * .6,
+              ? MediaQuery.sizeOf(context).width * .25
+              : MediaQuery.sizeOf(context).width * .6,
           minWidth: IsmChatResponsive.isWeb(context)
-              ? context.width * .05
-              : context.width * .25,
+              ? MediaQuery.sizeOf(context).width * .05
+              : MediaQuery.sizeOf(context).width * .25,
         );
 
     if (_message.customType == IsmChatCustomMessageType.reply ||
@@ -137,7 +137,7 @@ class MessageBubble extends StatelessWidget {
     // Border.all(width: 1) in the bubble decoration also insets the content.
     final border = _message.borderColor != null ? 2.0 : 0.0;
     final needed = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
-          context.width,
+          MediaQuery.sizeOf(context).width,
           isWeb: false,
         ) +
         padding.horizontal +

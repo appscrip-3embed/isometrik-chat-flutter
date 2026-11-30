@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/src/res/res.dart';
 import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
@@ -78,7 +77,7 @@ class IsmChatImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final side = _isProfileImage ? dimensions : context.width * 0.6;
+    final side = _isProfileImage ? dimensions : MediaQuery.sizeOf(context).width * 0.6;
     // Avatars and thumbnails are small squares; decode them at that size
     // rather than the full source image.
     final decodeWidth = side == null

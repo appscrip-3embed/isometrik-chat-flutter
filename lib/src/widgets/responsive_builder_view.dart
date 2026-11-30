@@ -17,23 +17,27 @@ class IsmChatResponsive extends StatelessWidget {
   final Widget web;
 
 // This size work fine on my design, maybe you need some customization depends on your design
+//
+// sizeOf, not MediaQuery.of: only a size change rebuilds the caller. With
+// .of, every widget calling these rebuilt on each keyboard-animation frame
+// (viewInsets), including every visible chat row.
 
   // This isMobile, isTablet, isDesktop help us later
   static bool isMobile(BuildContext context) =>
-      MediaQuery.of(context).size.width < 800;
+      MediaQuery.sizeOf(context).width < 800;
 
   static bool isTablet(BuildContext context) =>
-      MediaQuery.of(context).size.width < 1100 &&
-      MediaQuery.of(context).size.width >= 800;
+      MediaQuery.sizeOf(context).width < 1100 &&
+      MediaQuery.sizeOf(context).width >= 800;
 
   static bool isWeb(BuildContext context) =>
-      MediaQuery.of(context).size.width >= 1100;
+      MediaQuery.sizeOf(context).width >= 1100;
 
   static double width(BuildContext context) =>
-      MediaQuery.of(context).size.width;
+      MediaQuery.sizeOf(context).width;
 
   static bool isWebOver(BuildContext context) =>
-      MediaQuery.of(context).size.width >= 1500;
+      MediaQuery.sizeOf(context).width >= 1500;
 
   static bool isWebAndTablet(BuildContext context) =>
       isWeb(context) || isTablet(context);

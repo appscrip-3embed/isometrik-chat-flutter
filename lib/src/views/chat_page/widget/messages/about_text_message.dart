@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 class IsmChatAboutTextMessage extends StatelessWidget {
@@ -27,8 +26,8 @@ class IsmChatAboutTextMessage extends StatelessWidget {
                 Container(
                   constraints: BoxConstraints(
                     minHeight: (IsmChatResponsive.isWeb(context))
-                        ? context.height * .04
-                        : context.height * .05,
+                        ? MediaQuery.sizeOf(context).height * .04
+                        : MediaQuery.sizeOf(context).height * .05,
                   ),
                   padding: IsmChatDimens.edgeInsets10,
                   decoration: BoxDecoration(

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
@@ -47,8 +46,8 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
           // LayoutBuilder + IntrinsicWidth can trigger expensive
           // layout/semantics cycles in fast-scrolling chat lists.
           final maxByScreen = IsmChatResponsive.isWeb(context)
-              ? context.width * .25
-              : context.width * .6;
+              ? MediaQuery.sizeOf(context).width * .25
+              : MediaQuery.sizeOf(context).width * .6;
           final themeConstraints = IsmChatConfig
               .chatTheme.chatPageTheme?.messageConstraints?.messageConstraints;
           final maxWidth = themeConstraints?.maxWidth != null &&

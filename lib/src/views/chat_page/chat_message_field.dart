@@ -36,7 +36,7 @@ class IsmChatMessageField extends StatelessWidget {
               if (controller.isEnableRecordingAudio) ...[
                 Expanded(
                   child: Container(
-                    width: MediaQuery.of(context).size.width * 0.8,
+                    width: MediaQuery.sizeOf(context).width * 0.8,
                     padding: IsmChatDimens.edgeInsets20,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,

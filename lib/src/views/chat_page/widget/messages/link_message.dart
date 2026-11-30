@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 class IsmChatLinkMessage extends StatelessWidget {
@@ -23,8 +22,8 @@ class IsmChatLinkMessage extends StatelessWidget {
         child: Container(
           constraints: BoxConstraints(
             minHeight: (IsmChatResponsive.isWeb(context))
-                ? context.height * .04
-                : context.height * .05,
+                ? MediaQuery.sizeOf(context).height * .04
+                : MediaQuery.sizeOf(context).height * .05,
           ),
           child: LinkPreviewView(
             // [LinkPreviewView] lowercases + normalizes before fetch; keep raw body.

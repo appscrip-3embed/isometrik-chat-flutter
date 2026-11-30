@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
@@ -29,8 +28,8 @@ class IsmChatSocialMessage extends StatelessWidget {
                 ? null
                 : BoxConstraints(
                     minHeight: (IsmChatResponsive.isWeb(context))
-                        ? context.height * .04
-                        : context.height * .05,
+                        ? MediaQuery.sizeOf(context).height * .04
+                        : MediaQuery.sizeOf(context).height * .05,
                   ),
             padding: inBubble
                 ? IsmChatDimens.edgeInsets6_2

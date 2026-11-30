@@ -111,8 +111,8 @@ class _ReplyMessage extends StatelessWidget {
                       width: double.infinity,
                       constraints: BoxConstraints(
                         minHeight: (IsmChatResponsive.isWeb(context))
-                            ? context.height * .04
-                            : context.height * .05,
+                            ? MediaQuery.sizeOf(context).height * .04
+                            : MediaQuery.sizeOf(context).height * .05,
                       ),
                       decoration: BoxDecoration(
                         color: (message.sentByMe

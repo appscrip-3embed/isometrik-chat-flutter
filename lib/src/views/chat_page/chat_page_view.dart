@@ -630,8 +630,11 @@ class _IsmChatPageView extends StatelessWidget {
                                   ? null
                                   : IsmChatConfig
                                       .chatTheme.chatPageTheme?.pageDecoration,
-                              height: MediaQuery.of(context).size.height,
-                              width: MediaQuery.of(context).size.width,
+                              // sizeOf: MediaQuery.of made the whole page
+                              // (list included) rebuild on every keyboard
+                              // animation frame (viewInsets change).
+                              height: MediaQuery.sizeOf(context).height,
+                              width: MediaQuery.sizeOf(context).width,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 mainAxisSize: MainAxisSize.min,

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
@@ -32,8 +31,8 @@ class IsmChatLocationMessage extends StatelessWidget {
               ConstrainedBox(
                 constraints: BoxConstraints(
                   maxHeight: (IsmChatResponsive.isWeb(context))
-                      ? context.height * .3
-                      : context.height * .2,
+                      ? MediaQuery.sizeOf(context).height * .3
+                      : MediaQuery.sizeOf(context).height * .2,
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(IsmChatDimens.ten),

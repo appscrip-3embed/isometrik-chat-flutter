@@ -63,7 +63,12 @@ class VoiceMessage extends StatefulWidget {
 }
 
 class VoiceMessageState extends State<VoiceMessage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  /// Keeps the chat row alive while audio plays, so scrolling it out of
+  /// view does not stop playback.
+  @override
+  bool get wantKeepAlive => isPlaying;
+
   // Created on first play, not per row: every audio bubble used to open a
   // native player as soon as it was built.
   AudioPlayer? _player;
@@ -74,7 +79,11 @@ class VoiceMessageState extends State<VoiceMessage>
 
   final RxBool _isPlaying = false.obs;
   bool get isPlaying => _isPlaying.value;
-  set isPlaying(bool value) => _isPlaying.value = value;
+  set isPlaying(bool value) {
+    if (_isPlaying.value == value) return;
+    _isPlaying.value = value;
+    if (mounted) updateKeepAlive();
+  }
 
   final RxString _remainingTime = ''.obs;
   String get remainingTime => _remainingTime.value;
@@ -127,7 +136,9 @@ class VoiceMessageState extends State<VoiceMessage>
   }
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Container(
         alignment: Alignment.center,
         width: IsmChatDimens.twoHundred,
         height: IsmChatDimens.seventy,
@@ -245,6 +256,7 @@ class VoiceMessageState extends State<VoiceMessage>
           ],
         ),
       );
+  }
 
   void _startPlaying() async {
     IsmChatLog.info(widget.audioSrc);

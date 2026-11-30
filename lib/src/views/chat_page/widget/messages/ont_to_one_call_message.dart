@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 class IsmOneToOneCallMessage extends StatelessWidget {
@@ -14,8 +13,8 @@ class IsmOneToOneCallMessage extends StatelessWidget {
           child: Container(
               constraints: BoxConstraints(
                 minHeight: (IsmChatResponsive.isWeb(context))
-                    ? context.height * .04
-                    : context.height * .05,
+                    ? MediaQuery.sizeOf(context).height * .04
+                    : MediaQuery.sizeOf(context).height * .05,
               ),
               alignment: message.sentByMe
                   ? Alignment.centerRight

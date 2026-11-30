@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
@@ -43,13 +42,13 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
     final maxWidth = isSticker
         ? IsmChatDimens.hundredFourty
         : IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
-            context.width,
+            MediaQuery.sizeOf(context).width,
             isWeb: isWeb,
           );
     final maxHeight = isSticker
         ? IsmChatDimens.hundredFourty
         : IsmChatMediaGridLayout.chatMediaMaxHeight(
-            context.width,
+            MediaQuery.sizeOf(context).width,
             isWeb: isWeb,
           );
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
@@ -121,7 +120,7 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                           )..layout(
                               maxWidth: constraints.maxWidth > 0
                                   ? constraints.maxWidth
-                                  : context.width * 0.7);
+                                  : MediaQuery.sizeOf(context).width * 0.7);
 
                           final didOverflow = textPainter.didExceedMaxLines;
 
@@ -440,7 +439,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
     final reservedSize = isSticker
         ? null
         : IsmChatMediaGridLayout.chatMediaFrameSize(
-            screenWidth: context.width,
+            screenWidth: MediaQuery.sizeOf(context).width,
             isWeb: IsmChatResponsive.isWeb(context),
             aspectRatio: layoutAspect,
           );

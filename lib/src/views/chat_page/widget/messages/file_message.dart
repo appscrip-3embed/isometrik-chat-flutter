@@ -4,7 +4,6 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 
@@ -36,7 +35,7 @@ class IsmChatFileMessage extends StatelessWidget {
     // Same width cap as image bubbles. Inside a narrower parent (reply,
     // multi-attachment, thread panel) the card takes the parent's width.
     final maxWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
-      context.width,
+      MediaQuery.sizeOf(context).width,
       isWeb: IsmChatResponsive.isWeb(context),
     );
     return BlurFilter.widget(
