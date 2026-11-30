@@ -353,12 +353,16 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     final interval =
         IsmChatProperties.chatPageProperties.conversationDetailsApiInterval;
 
+    // Each chat open calls this; cancel the previous timer or they pile up
+    // (one details API call per interval per chat ever opened).
+    _controller.conversationDetailsApTimer?.cancel();
     _controller.conversationDetailsApTimer = Timer.periodic(
       interval,
       (Timer t) {
         if (!IsmChatUtility.chatPageControllerRegistered) {
           t.cancel();
           _controller.conversationDetailsApTimer?.cancel();
+          return;
         }
         if (_controller.conversation?.conversationId != null ||
             _controller.conversation?.conversationId?.isNotEmpty == true) {

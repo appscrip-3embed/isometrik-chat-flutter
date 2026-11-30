@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart';
+
 class IsmMqttProperties {
   IsmMqttProperties({
     this.autoReconnect = true,
-    this.enableLogging = true,
+    // mqtt_client logs with print(), which also runs in release builds and
+    // includes the broker credentials. Pass `true` to log in release.
+    this.enableLogging = kDebugMode,
     this.shouldSetupMqtt = true,
     this.awaitSetup = true,
     this.topics,

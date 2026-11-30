@@ -26,10 +26,13 @@ mixin IsmChatMqttEventMessageStatusMixin {
       if (_skipStatusUpdateForOwnUser(utils, actionModel, conversation)) return;
 
       vars.deliverdActions.add(actionModel);
-      final actionsData =
-          List<IsmChatMqttActionModel>.from(vars.deliverdActions);
       vars.ismChatDeliveredDebounce.run(() async {
+        // Snapshot when the debounce fires, not when the event arrived: a
+        // restarted debounce would otherwise drop the earlier snapshot.
+        final actionsData =
+            List<IsmChatMqttActionModel>.from(vars.deliverdActions);
         for (final action in actionsData) {
+          if (vars.isMqttDisposed) return;
           final conversationId = action.conversationId ?? '';
           // Read and write inside the per-conversation queue so a delivery
           // receipt cannot save a snapshot that is missing a message inserted
@@ -102,6 +105,7 @@ mixin IsmChatMqttEventMessageStatusMixin {
       vars.ismChatReadDebounce.run(() async {
         final actionsData = List<IsmChatMqttActionModel>.from(vars.readActions);
         for (var action in actionsData) {
+          if (vars.isMqttDisposed) return;
           final conversationId = action.conversationId ?? '';
           final updated = await IsmChatConfig.dbWrapper?.updateConversation(
             conversationId: conversationId,

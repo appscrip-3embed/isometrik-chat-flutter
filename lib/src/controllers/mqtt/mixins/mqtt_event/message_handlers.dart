@@ -2,7 +2,6 @@
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
 import 'dart:async';
 
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/utilities.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/variables.dart';
@@ -113,9 +112,11 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         );
         conversation = bootstrapped;
       }
-      unawaited(
-        IsmChatUtility.conversationController.getChatConversations(),
-      );
+      if (IsmChatUtility.conversationControllerRegistered) {
+        unawaited(
+          IsmChatUtility.conversationController.getChatConversations(),
+        );
+      }
       if (conversation == null) {
         return;
       }
@@ -230,7 +231,11 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         );
       },
     );
-    unawaited(IsmChatUtility.conversationController.getConversationsFromDB());
+    final mqtt = this as IsmChatMqttController;
+    if (mqtt.isMqttDisposed) return;
+    if (IsmChatUtility.conversationControllerRegistered) {
+      unawaited(IsmChatUtility.conversationController.getConversationsFromDB());
+    }
     if (isFromThisDevice) {
       if (!IsmChatUtility.chatPageControllerRegistered) {
         return;
@@ -242,8 +247,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
       chatController.scheduleMessagesReload(conversationId);
       return;
     }
-    final controller = Get.find<IsmChatMqttController>();
-    await controller.pingMessageDelivered(
+    await mqtt.pingMessageDelivered(
       conversationId: message.conversationId ?? '',
       messageId: message.messageId ?? '',
     );
@@ -262,9 +266,8 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     final self2 = this;
     if (self2 is IsmChatMqttEventVariablesMixin) {
       final vars = self2 as IsmChatMqttEventVariablesMixin;
-      if (vars.isAppInBackground == false) {
-        final controller = Get.find<IsmChatMqttController>();
-        await controller.readSingleMessage(
+      if (vars.isAppInBackground == false && !vars.isMqttDisposed) {
+        await mqtt.readSingleMessage(
           conversationId: message.conversationId ?? '',
           messageId: message.messageId ?? '',
         );

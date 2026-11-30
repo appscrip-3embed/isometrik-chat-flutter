@@ -95,6 +95,11 @@ class IsmChatDBWrapper {
   /// messages should use [updateConversation] instead of get-then-save.
   final Map<String, Future<void>> _conversationWriteQueues = {};
 
+  /// Bumped by [clearChatLocalDb]. A queued [updateConversation] that started
+  /// before the clear drops its write, so the previous account's rows cannot
+  /// reappear after logout.
+  int _sessionEpoch = 0;
+
   Future<void> _createBox() async {
     var data = await Future.wait<dynamic>([
       Future.wait([
@@ -201,17 +206,18 @@ class IsmChatDBWrapper {
     if (IsmChatConfig.shouldSetupMqtt &&
         Get.isRegistered<IsmChatMqttController>()) {
       final mqttController = Get.find<IsmChatMqttController>();
-      if (mqttController.connectionState == IsmChatConnectionState.connected) {
-        mqttController.mqttHelper
-            .unsubscribeTopics(mqttController.subscribedTopics);
-        IsmChatLog.success('MQTT Topics Unsubscribed Successfully');
-        mqttController.mqttHelper.disconnect();
-      }
+      // Unconditionally: the connected flag is debounced, and a client that
+      // is mid auto-reconnect would otherwise keep running. Both calls are
+      // safe when the client is already down.
+      mqttController.mqttHelper
+          .unsubscribeTopics(mqttController.subscribedTopics);
+      mqttController.mqttHelper.disconnect();
     }
     await clearChatLocalDb();
   }
 
   Future<void> clearChatLocalDb() async {
+    _sessionEpoch++;
     await userDetailsBox.clear();
     await chatConversationBox.clear();
     await pendingMessageBox.clear();
@@ -444,6 +450,7 @@ class IsmChatDBWrapper {
     final id = conversationId.trim();
     if (id.isEmpty) return null;
 
+    final epoch = _sessionEpoch;
     final queueKey = '${dbBox.name}:$id';
     final previous = _conversationWriteQueues[queueKey] ?? Future<void>.value();
     final gate = Completer<void>();
@@ -452,9 +459,10 @@ class IsmChatDBWrapper {
     // A failed earlier writer must not block every later message.
     await previous.catchError((Object _) {});
     try {
+      if (epoch != _sessionEpoch) return null;
       final current = await getConversation(id, dbBox: dbBox);
       final next = await update(current);
-      if (next == null) return null;
+      if (next == null || epoch != _sessionEpoch) return null;
       final saved = await saveConversation(conversation: next, dbBox: dbBox);
       if (!saved) return null;
       _noteOpenChatMessagesSaved(id);

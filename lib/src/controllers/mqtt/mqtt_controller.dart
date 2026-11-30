@@ -2,6 +2,7 @@
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event.dart';
@@ -58,7 +59,7 @@ class IsmChatMqttController extends GetxController
   List<String>? _savedExtraTopics;
   List<String>? _savedTopicChannels;
   bool _savedAutoReconnect = true;
-  bool _savedEnableLogging = true;
+  bool _savedEnableLogging = kDebugMode;
 
   /// True after a successful [MqttHelper.initialize] for this session. Used to
   /// decide between a soft broker auto-reconnect nudge and a full re-init.
@@ -142,6 +143,11 @@ class IsmChatMqttController extends GetxController
     if (mqttProperties.shouldSetupMqtt) {
       final userChanged =
           previousUserId != null && previousUserId != userConfig?.userId;
+      if (userChanged) {
+        // Topics are per user; carrying them over would keep the previous
+        // user's message and status topics subscribed.
+        subscribedTopics = <String>[];
+      }
 
       if (_mqttInitialized && !userChanged) {
         // MQTT is already initialized for this user. Calling setup() again —
@@ -187,12 +193,12 @@ class IsmChatMqttController extends GetxController
   /// - `topics`: Optional list of additional topics to subscribe to
   /// - `topicChannels`: Optional list of channel topics
   /// - `autoReconnect`: Whether to automatically reconnect (defaults to true)
-  /// - `enableLogging`: Whether to enable logging (defaults to true)
+  /// - `enableLogging`: Whether to enable logging (defaults to debug builds only)
   Future<void> setupIsmMqttConnection({
     List<String>? topics,
     List<String>? topicChannels,
     bool autoReconnect = true,
-    bool enableLogging = true,
+    bool enableLogging = kDebugMode,
   }) async {
     // Never initialize without a usable config. Doing so connects to an empty
     // host, fails, and disables auto-reconnect on a client that then gets
@@ -274,8 +280,15 @@ class IsmChatMqttController extends GetxController
         ),
         autoSubscribe: true,
         topics: subscribedTopics,
+        // Merge into our own list; never adopt the helper's list object.
+        // Sharing it let a later re-init iterate a list that was being
+        // appended to, which killed realtime delivery after reconnects.
         subscribedTopicsCallback: (topics) {
-          subscribedTopics = topics;
+          for (final topic in topics) {
+            if (topic.isNotEmpty && !subscribedTopics.contains(topic)) {
+              subscribedTopics.add(topic);
+            }
+          }
         },
         // unSubscribedTopicsCallback: (topics) {
         //   subscribedTopics = topics;
@@ -306,8 +319,10 @@ class IsmChatMqttController extends GetxController
         mqttHelper.onConnectionChange(_handleMqttConnectionChange);
     _mqttEventSub = mqttHelper.onEvent(
       (event) {
-        IsmChatLog.info('Mqtt event: => ${event.toMap()}');
-        onMqttEvent(event: event);
+        if (kDebugMode) {
+          IsmChatLog.info('Mqtt event: => ${event.toMap()}');
+        }
+        unawaited(onMqttEvent(event: event));
       },
     );
   }
@@ -442,7 +457,8 @@ class IsmChatMqttController extends GetxController
   void _ensureTopicsSubscribed() {
     if (!_mqttInitialized || subscribedTopics.isEmpty) return;
     if (!mqttHelper.isConnected) return;
-    for (final topic in subscribedTopics) {
+    // Copy: subscribeTopic can report back into subscribedTopics.
+    for (final topic in List<String>.of(subscribedTopics)) {
       try {
         mqttHelper.subscribeTopic(topic);
       } catch (e) {
@@ -465,9 +481,18 @@ class IsmChatMqttController extends GetxController
 
   @override
   void onClose() {
+    // Handlers still awaiting DB/API work check this and stop.
+    isMqttDisposed = true;
     _disconnectDebounceTimer?.cancel();
+    _disconnectDebounceTimer = null;
     _mqttConnectionSub?.cancel();
     _mqttEventSub?.cancel();
+    cancelMqttEventTimers();
+    // Always tear the client down, even mid auto-reconnect: a surviving
+    // client keeps reconnecting with this user's credentials after logout.
+    mqttHelper.dispose();
+    _mqttInitialized = false;
+    connectionState = IsmChatConnectionState.disconnected;
     super.onClose();
   }
 

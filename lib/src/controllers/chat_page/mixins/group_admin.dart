@@ -56,8 +56,13 @@ mixin IsmChatGroupAdminMixin on GetxController {
       _controller.conversation = _controller.conversation
           ?.copyWith(conversationTitle: conversationTitle);
       _controller.update();
+      // Messages can be empty (conversation info opened from outside the
+      // chat, or right after a chat re-open cleared them).
       await _controller.getMessagesFromAPI(
-          lastMessageTimestamp: _controller.messages.last.sentAt);
+        lastMessageTimestamp: _controller.messages.isNotEmpty
+            ? _controller.messages.last.sentAt
+            : _controller.conversation?.lastMessageSentAt,
+      );
       unawaited(_controller.conversationController.getChatConversations());
       IsmChatUtility.showToast('Group title changed successfully!');
     }
@@ -79,8 +84,13 @@ mixin IsmChatGroupAdminMixin on GetxController {
       _controller.conversation = _controller.conversation
           ?.copyWith(conversationImageUrl: conversationImageUrl);
       _controller.update();
+      // Messages can be empty (conversation info opened from outside the
+      // chat, or right after a chat re-open cleared them).
       await _controller.getMessagesFromAPI(
-          lastMessageTimestamp: _controller.messages.last.sentAt);
+        lastMessageTimestamp: _controller.messages.isNotEmpty
+            ? _controller.messages.last.sentAt
+            : _controller.conversation?.lastMessageSentAt,
+      );
       unawaited(_controller.conversationController.getChatConversations());
       IsmChatUtility.showToast('Group profile changed successfully!');
     }

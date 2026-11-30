@@ -42,6 +42,11 @@ mixin IsmChatMqttEventVariablesMixin {
   /// List of event listener callbacks.
   var eventListeners = <Function(EventModel)>[];
 
+  /// Subscription per listener added through `IsmChat.i.addEventListener`,
+  /// so `removeEventListener` can cancel exactly that one.
+  final Map<Function(EventModel), StreamSubscription<EventModel>>
+      eventListenerSubscriptions = {};
+
   /// Observable list of users currently typing.
   final RxList<IsmChatTypingModel> _typingUsers = <IsmChatTypingModel>[].obs;
   List<IsmChatTypingModel> get typingUsers => _typingUsers;
@@ -54,4 +59,18 @@ mixin IsmChatMqttEventVariablesMixin {
 
   /// Stores messages pending to be processed.
   IsmChatConversationModel? chatPendingMessages;
+
+  /// Set when the MQTT controller closes (logout). Event handlers that are
+  /// still awaiting DB or API work check it and stop instead of touching
+  /// controllers that are gone.
+  bool isMqttDisposed = false;
+
+  /// Cancels pending debounced receipt work so it cannot run after logout.
+  void cancelMqttEventTimers() {
+    ismChatDeliveredDebounce.cancel();
+    ismChatReadDebounce.cancel();
+    eventQueue.clear();
+    deliverdActions.clear();
+    readActions.clear();
+  }
 }

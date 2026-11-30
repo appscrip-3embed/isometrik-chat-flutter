@@ -1,6 +1,5 @@
 // coverage:ignore-file
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 /// Utilities mixin for IsmChatMqttEventMixin.
@@ -14,7 +13,9 @@ mixin IsmChatMqttEventUtilitiesMixin {
   ///   same [projectConfig.deviceId]). Omit to match the logged-in user on **any**
   ///   device — use that for unread badges and push suppression on multi-device.
   bool isSenderMe(String? senderId, {String? deviceId}) {
-    final controller = Get.find<IsmChatMqttController>();
+    // This mixin only lives on the MQTT controller; reading it through
+    // `this` avoids a GetX lookup that throws once logout deleted it.
+    final controller = this as IsmChatMqttController;
     if (deviceId == null) {
       return senderId == controller.userConfig?.userId;
     }
@@ -57,7 +58,8 @@ mixin IsmChatMqttEventUtilitiesMixin {
   /// * `userId`: The user ID to check for unread messages.
   void handleUnreadMessages(String userId) async {
     if (isSenderMe(userId)) return;
-    final controller = Get.find<IsmChatMqttController>();
+    final controller = this as IsmChatMqttController;
+    if (controller.isMqttDisposed) return;
     await controller.getChatConversationsUnreadCount();
   }
 }

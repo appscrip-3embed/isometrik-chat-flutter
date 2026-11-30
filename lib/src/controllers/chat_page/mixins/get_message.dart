@@ -628,11 +628,23 @@ mixin IsmChatPageGetMessageMixin on GetxController {
 
   Future<IsmChatConversationModel?> getConverstaionDetails(
       {bool? isLoading}) async {
-    if (IsmChatUtility.chatPageControllerRegistered) {
-      if (!_controller.isCoverationApiDetails) {
-        return null;
-      }
-      _controller.isCoverationApiDetails = false;
+    if (!IsmChatUtility.chatPageControllerRegistered) return null;
+    if (!_controller.isCoverationApiDetails) {
+      return null;
+    }
+    _controller.isCoverationApiDetails = false;
+    try {
+      return await _fetchConversationDetails(isLoading: isLoading);
+    } finally {
+      // Always release the in-flight flag; a throw used to leave it false
+      // and stop every later details refresh for this chat session.
+      _controller.isCoverationApiDetails = true;
+    }
+  }
+
+  Future<IsmChatConversationModel?> _fetchConversationDetails(
+      {bool? isLoading}) async {
+    {
       // Snapshot the ID at request time. After await, the user may have left
       // this group or opened a different chat — never apply a stale response.
       final conversationId = _controller.conversation?.conversationId ?? '';
@@ -753,7 +765,6 @@ mixin IsmChatPageGetMessageMixin on GetxController {
       }
       return _controller.conversation;
     }
-    return null;
   }
 
   Future<void> getReacton({required Reaction reaction}) async {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
@@ -430,6 +432,37 @@ void main() {
       await db.saveDraft('other', const IsmChatDraftModel(text: 'y'));
       await db.clearChatLocalDb();
       expect(await db.getAllDrafts(), isEmpty);
+    });
+  });
+
+  group('session epoch', () {
+    test('a queued write that started before clearChatLocalDb is dropped',
+        () async {
+      await db.saveConversation(conversation: directConversation());
+      final gate = Completer<void>();
+      // Holds the per-conversation queue, like a slow MQTT handler.
+      final slow = db.updateConversation(
+        conversationId: kDirectConversationId,
+        update: (current) async {
+          await gate.future;
+          return current?.copyWith(conversationTitle: 'stale');
+        },
+      );
+      // Queued behind it, started before logout.
+      final queued = db.saveMessage(message(sentAt: 42));
+      await db.clearChatLocalDb();
+      gate.complete();
+      expect(await slow, isNull);
+      await queued;
+      expect(await db.getConversation(kDirectConversationId), isNull);
+    });
+
+    test('writes after the clear still work', () async {
+      await db.clearChatLocalDb();
+      await db.saveConversation(conversation: directConversation());
+      await db.saveMessage(message(sentAt: 7));
+      final stored = await db.getConversation(kDirectConversationId);
+      expect(stored?.messages?.containsKey('7'), isTrue);
     });
   });
 }
