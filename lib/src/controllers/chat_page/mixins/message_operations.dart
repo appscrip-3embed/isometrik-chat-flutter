@@ -15,7 +15,7 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
     _controller.cancelEditMessage();
     _controller.isreplying = true;
     _controller.replayMessage = message;
-    _controller.messageFocusNode.requestFocus();
+    _controller.focusComposer();
   }
 
   /// Handles menu item selection for a message.

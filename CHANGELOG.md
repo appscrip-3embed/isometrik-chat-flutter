@@ -43,6 +43,13 @@
 
 ### Fixed
 
+- **Keyboard, emoji and attachments share one area** in the chat and thread
+  composers, so swapping them no longer moves the composer. On iOS the
+  keyboard replaces a panel in place instead of sliding up; Android keeps its
+  system animation over a still panel. Panels match the measured keyboard
+  height per orientation, also after a restart, and emoji / GIF search stays
+  visible above the keyboard. No host changes needed, but the iOS app must be
+  rebuilt (native plugin change). New: `IsmChatComposerPanelLayout`.
 - **The chat list updates right away.** The last message, order and unread
   count of a chat no longer wait for a full database reload after a send, on
   back press or for an incoming message. A reload that started earlier cannot

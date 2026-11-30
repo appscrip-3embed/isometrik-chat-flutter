@@ -319,6 +319,32 @@ class IsmChatDBWrapper {
     }
   }
 
+  /// Soft-keyboard height saved for [orientation] (`portrait` / `landscape`).
+  ///
+  /// In the user box for the same reason as drafts (see [getDraft]).
+  Future<double?> getKeyboardHeight(String orientation) async {
+    try {
+      final raw = await userDetailsBox
+          .get('${IsmChatStrings.keyboardHeightKeyPrefix}$orientation');
+      return raw == null ? null : double.tryParse(raw);
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat getKeyboardHeight error :- $e', st);
+      return null;
+    }
+  }
+
+  /// Saves the soft-keyboard [height] for [orientation].
+  Future<void> saveKeyboardHeight(String orientation, double height) async {
+    try {
+      await userDetailsBox.put(
+        '${IsmChatStrings.keyboardHeightKeyPrefix}$orientation',
+        height.toString(),
+      );
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat saveKeyboardHeight error :- $e', st);
+    }
+  }
+
   ///  clear all messages for perticular user
   Future<void> clearAllMessage({required String conversationId}) async {
     await updateConversation(

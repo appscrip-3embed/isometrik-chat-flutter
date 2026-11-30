@@ -93,6 +93,22 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  /// Extra top / bottom room so a one-line text ("Hi") isn't a thin bubble.
+  ///
+  /// Applied outside the bubble's [Stack] so the inline time moves with the
+  /// text. A host's `messageBubblePadding` is used as is.
+  EdgeInsets? _plainTextShellPadding(IsmChatTimePlacement placement) {
+    final isPlainText = placement == IsmChatTimePlacement.inline &&
+        !_message.isMultipleAttachmentsMessage &&
+        (_message.customType == IsmChatCustomMessageType.text ||
+            _message.customType == IsmChatCustomMessageType.bulkAction);
+    if (!isPlainText ||
+        IsmChatConfig.chatTheme.chatPageTheme?.messageBubblePadding != null) {
+      return null;
+    }
+    return EdgeInsets.symmetric(vertical: IsmChatDimens.five);
+  }
+
   /// Theme / default width limits for the decorated bubble shell.
   ///
   /// Long text and media share one outer max via
@@ -309,7 +325,9 @@ class MessageBubble extends StatelessWidget {
       margin: _message.reactions?.isNotEmpty == true && !showMessageInCenter
           ? IsmChatDimens.edgeInsetsB25
           : null,
-      padding: showMessageInCenter ? IsmChatDimens.edgeInsets4 : null,
+      padding: showMessageInCenter
+          ? IsmChatDimens.edgeInsets4
+          : _plainTextShellPadding(placement),
       constraints: _messageBubbleConstraints(context),
       decoration: showMessageInCenter
           ? null

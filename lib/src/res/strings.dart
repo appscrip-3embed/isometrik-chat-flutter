@@ -24,6 +24,9 @@ class IsmChatStrings {
 
   /// Prefix for thread composer drafts: `threadDraft_<conversationId>_<rootId>`.
   static const String threadDraftKeyPrefix = 'threadDraft_';
+
+  /// Prefix for the saved soft-keyboard height: `keyboardHeight_<orientation>`.
+  static const String keyboardHeightKeyPrefix = 'keyboardHeight_';
   static const String user = 'user';
   static const String controllerTag = 'ism-chat-page';
 

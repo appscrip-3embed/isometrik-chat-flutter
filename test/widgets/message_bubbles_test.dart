@@ -331,7 +331,8 @@ void main() {
     expect(span.children!.last, isA<WidgetSpan>());
 
     final shell = messageBubbleShell();
-    expect(tester.getSize(shell).height, lessThan(40));
+    // One text line plus the extra 5px top / bottom for plain text.
+    expect(tester.getSize(shell).height, inInclusiveRange(44, 50));
 
     // Time overlay sits on the text's last line, not below it.
     final timeRow = find.descendant(

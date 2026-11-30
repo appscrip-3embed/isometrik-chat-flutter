@@ -16,12 +16,16 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
   ]) {
     if (showEmoji ?? _controller.showEmojiBoard) {
       if (focusKeyboard) {
-        _controller.messageFocusNode.requestFocus();
+        IsmChatComposerKeyboard.show(
+          _controller.messageFocusNode,
+          overPanel: _controller.isComposerPanelOpen,
+        );
       }
+    } else if (showEmoji == null) {
+      IsmChatComposerKeyboard.hideBehindPanel(
+        () => _controller.isComposerPanelOpen,
+      );
     } else {
-      final context =
-          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;
-      IsmChatUtility.rememberKeyboardViewInset(context);
       IsmChatUtility.hideKeyboard();
     }
     _controller.showEmojiBoard = showEmoji ?? !_controller.showEmojiBoard;
@@ -48,13 +52,15 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
   ]) {
     final open = show ?? !_controller.showAttachmentBoard;
     if (open) {
-      final context =
-          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;
-      IsmChatUtility.rememberKeyboardViewInset(context);
-      IsmChatUtility.hideKeyboard();
+      IsmChatComposerKeyboard.hideBehindPanel(
+        () => _controller.isComposerPanelOpen,
+      );
       _controller.showEmojiBoard = false;
     } else if (focusKeyboard && _controller.showAttachmentBoard) {
-      _controller.messageFocusNode.requestFocus();
+      IsmChatComposerKeyboard.show(
+        _controller.messageFocusNode,
+        overPanel: true,
+      );
     }
     _controller.showAttachmentBoard = open;
   }
@@ -68,6 +74,24 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
     if (_controller.showEmojiBoard) {
       _controller.showEmojiBoard = false;
     }
+  }
+
+  /// Focuses the composer (reply, edit). An open panel is replaced by the
+  /// keyboard in place.
+  void focusComposer() {
+    IsmChatComposerKeyboard.show(
+      _controller.messageFocusNode,
+      overPanel: _controller.isComposerPanelOpen,
+    );
+    closeComposerPanels();
+  }
+
+  /// Composer field tap: swaps an open panel for the keyboard. The focus
+  /// listener alone misses this when the field already has focus.
+  void onComposerFieldTap() {
+    if (!_controller.isComposerPanelOpen) return;
+    IsmChatComposerKeyboard.prepareShowOverPanel(_controller.messageFocusNode);
+    closeComposerPanels();
   }
 
   /// Default mobile paperclip: opens the attachment panel, or swaps it back

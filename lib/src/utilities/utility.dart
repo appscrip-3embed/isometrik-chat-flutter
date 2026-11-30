@@ -46,32 +46,63 @@ class IsmChatUtility {
   static void openKeyboard() =>
       FocusManager.instance.primaryFocus?.requestFocus();
 
-  /// Latest space the soft keyboard took below the composer
-  /// ([MediaQueryData.viewInsets] bottom plus any bottom padding still applied
-  /// with the keyboard up; that padding is 0 on iOS). Used so composer panels
-  /// ([IsmChatComposerPanelSlot]) match keyboard height after it is dismissed.
-  static double _lastKeyboardViewInset = 0;
+  /// Settled soft-keyboard height per orientation: the space it took below
+  /// the composer ([MediaQueryData.viewInsets] bottom plus any bottom padding
+  /// still applied with the keyboard up; that padding is 0 on iOS). Composer
+  /// panels ([IsmChatComposerPanelSlot]) use it to match the keyboard.
+  static final Map<Orientation, double> _keyboardHeights = {};
+
+  /// Smaller insets are accessory / shortcut bars, not a full keyboard.
+  static const double _minKeyboardHeight = 150;
+
+  static bool _keyboardHeightsRestored = false;
 
   /// Records the keyboard area when the keyboard is on screen.
-  /// Call before hiding the keyboard when opening the emoji / attachment panel.
+  ///
+  /// Kept for host apps. The SDK no longer calls it: during the keyboard
+  /// animation it records a partial height. See [recordSettledKeyboardInset].
   static void rememberKeyboardViewInset(BuildContext? context) {
     if (context == null || !context.mounted) return;
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    if (inset > 0) {
-      _lastKeyboardViewInset = inset + MediaQuery.paddingOf(context).bottom;
+    if (inset >= _minKeyboardHeight) {
+      _keyboardHeights[MediaQuery.orientationOf(context)] =
+          inset + MediaQuery.paddingOf(context).bottom;
     }
   }
 
   /// Records the keyboard height once it has finished animating (called by
-  /// [IsmChatComposerPanelSlot]), so composer panels match the real keyboard.
-  static void recordSettledKeyboardInset(double inset) {
-    if (inset > 0) {
-      _lastKeyboardViewInset = inset;
+  /// [IsmChatComposerPanelSlot]) and saves it for the next launch, so composer
+  /// panels match the real keyboard.
+  static void recordSettledKeyboardInset(
+    double inset, {
+    Orientation orientation = Orientation.portrait,
+  }) {
+    if (inset < _minKeyboardHeight) return;
+    final known = _keyboardHeights[orientation];
+    if (known != null && (known - inset).abs() < 0.5) return;
+    _keyboardHeights[orientation] = inset;
+    final db = IsmChatConfig.dbWrapper;
+    if (db != null) {
+      unawaited(db.saveKeyboardHeight(orientation.name, inset));
+    }
+  }
+
+  /// Loads the keyboard heights saved by earlier launches, once. A height
+  /// measured while this loads is newer and wins.
+  static Future<void> restoreKeyboardHeights() async {
+    final db = IsmChatConfig.dbWrapper;
+    if (_keyboardHeightsRestored || db == null) return;
+    _keyboardHeightsRestored = true;
+    for (final orientation in Orientation.values) {
+      final saved = await db.getKeyboardHeight(orientation.name);
+      if (saved != null && saved >= _minKeyboardHeight) {
+        _keyboardHeights.putIfAbsent(orientation, () => saved);
+      }
     }
   }
 
   /// Full height of the keyboard-area panel (emoji / attachments), including
-  /// the home-indicator padding: the remembered keyboard height, or the
+  /// the home-indicator padding: the measured keyboard height, or the
   /// emoji fallback when no keyboard has been seen yet.
   static double composerPanelHeight(BuildContext context) =>
       composerEmojiPanelBodyHeight(context) +
@@ -80,20 +111,21 @@ class IsmChatUtility {
   /// Resets cached keyboard metrics (tests only).
   @visibleForTesting
   static void resetComposerKeyboardMetricsForTest() {
-    _lastKeyboardViewInset = 0;
+    _keyboardHeights.clear();
+    _keyboardHeightsRestored = false;
   }
 
   /// Emoji panel body height inside [IsmChatComposerEmojiBoard] (home indicator
   /// padding is applied separately and is not included here).
   static double composerEmojiPanelBodyHeight(BuildContext context) {
-    rememberKeyboardViewInset(context);
-    final fallback = IsmChatDimens.twoHundredFifty;
-    if (_lastKeyboardViewInset <= 0) {
-      return fallback;
+    final keyboard = _keyboardHeights[MediaQuery.orientationOf(context)];
+    if (keyboard == null) {
+      return min(
+        IsmChatDimens.twoHundredFifty,
+        MediaQuery.sizeOf(context).height / 2,
+      );
     }
-    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
-    final matched = _lastKeyboardViewInset - bottomSafe;
-    return matched > fallback ? matched : fallback;
+    return max(keyboard - MediaQuery.viewPaddingOf(context).bottom, 0);
   }
 
   /// Method for Do Work After Frame Call Back

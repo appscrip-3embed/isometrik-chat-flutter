@@ -15,9 +15,9 @@ mixin IsmChatPageEditMessageMixin on GetxController {
       ..editingMessage = message
       ..isEditing = true
       ..chatInputController.text = message.body
-      ..showSendButton = true;
-    _controller.messageFocusNode.requestFocus();
-    _controller.update();
+      ..showSendButton = true
+      ..focusComposer()
+      ..update();
   }
 
   void cancelEditMessage() {

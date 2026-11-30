@@ -237,18 +237,7 @@ class IsmChatMessageField extends StatelessWidget {
                                       maxLines: 4,
                                       minLines: 1,
                                       focusNode: controller.messageFocusNode,
-                                      // Swap the emoji panel for the keyboard
-                                      // on tap; the focus listener misses this
-                                      // when the field already has focus.
-                                      onTap: () {
-                                        if (controller.showEmojiBoard) {
-                                          controller.showEmojiBoard = false;
-                                        }
-                                        if (controller.showAttachmentBoard) {
-                                          controller.showAttachmentBoard =
-                                              false;
-                                        }
-                                      },
+                                      onTap: controller.onComposerFieldTap,
                                       controller:
                                           controller.chatInputController,
                                       cursorColor: IsmChatConfig
@@ -362,14 +351,15 @@ class _EmojiButton extends StatelessWidget {
               child: child,
             ),
             child: controller.showEmojiBoard
-                ? Icon(
+                // Fixed keys: the icon only animates when it changes.
+                ? const Icon(
                     Icons.keyboard_rounded,
-                    key: UniqueKey(),
+                    key: ValueKey('ism-emoji-keyboard-icon'),
                   )
                 : IsmChatProperties.chatPageProperties.emojiIcon ??
-                    Icon(
+                    const Icon(
                       Icons.emoji_emotions_rounded,
-                      key: UniqueKey(),
+                      key: ValueKey('ism-emoji-smile-icon'),
                     ),
           ),
           onPressed: () {
@@ -481,7 +471,8 @@ class _MicOrSendButton extends StatelessWidget {
               } else if (IsmChatProperties.chatPageProperties.features
                   .contains(IsmChatFeature.audioMessage)) {
                 if (controller.showEmojiBoard) {
-                  controller.toggleEmojiBoard();
+                  // Recording replaces the field: don't raise the keyboard.
+                  controller.toggleEmojiBoard(false, false);
                 }
                 if (controller.showAttachmentBoard) {
                   controller.toggleAttachmentBoard(false, false);

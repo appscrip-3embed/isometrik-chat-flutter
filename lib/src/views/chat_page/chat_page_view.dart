@@ -446,16 +446,13 @@ class _IsmChatPageView extends StatelessWidget {
   /// keep `true` so the reverse list does not recreate its [ScrollPosition].
   final bool attachMessagesScrollController;
 
-  Widget _defaultComposer(IsmChatPageController controller) => Container(
+  Widget _defaultComposer() => Container(
         padding: IsmChatConfig
             .chatTheme.chatPageTheme?.textFiledTheme?.textfieldInsets,
         decoration:
             IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme?.decoration,
-        child: SafeArea(
-          // The panel slot below pads the home indicator while it is open.
-          bottom: !controller.isComposerPanelOpen,
-          child: const IsmChatMessageField(),
-        ),
+        // IsmChatComposerPanelLayout drops the bottom inset while a panel shows.
+        child: const SafeArea(child: IsmChatMessageField()),
       );
 
   /// Resolves host input area: [chatInputAreaBuilder] >
@@ -464,7 +461,7 @@ class _IsmChatPageView extends StatelessWidget {
     BuildContext context,
     IsmChatPageController controller,
   ) {
-    final defaultComposer = _defaultComposer(controller);
+    final defaultComposer = _defaultComposer();
     final areaBuilder =
         IsmChatProperties.chatPageProperties.chatInputAreaBuilder;
     if (areaBuilder != null) {
@@ -489,6 +486,8 @@ class _IsmChatPageView extends StatelessWidget {
         builder: (controller) {
           final hasConversationWallpaper =
               IsmChatWallpaper.hasWallpaper(controller);
+          final showsWebOverlay = IsmChatResponsive.isWeb(context) &&
+              (controller.webMedia.isNotEmpty || controller.isCameraView);
 
           return DecoratedBox(
             decoration: IsmChatWallpaper.decoration(controller),
@@ -498,7 +497,9 @@ class _IsmChatPageView extends StatelessWidget {
                   ? Colors.transparent
                   : IsmChatConfig.chatTheme.chatPageTheme?.backgroundColor ??
                       Colors.transparent,
-              resizeToAvoidBottomInset: true,
+              // The chat makes room for the keyboard itself
+              // (IsmChatComposerPanelLayout): panels sit behind it.
+              resizeToAvoidBottomInset: showsWebOverlay,
               // App bar: Shows selection mode or normal header
               appBar: controller.isMessageSeleted
                   ? AppBar(
@@ -625,7 +626,9 @@ class _IsmChatPageView extends StatelessWidget {
                   ? const WebMediaPreview()
                   : IsmChatResponsive.isWeb(context) && controller.isCameraView
                       ? const IsmChatCameraView()
-                      : Stack(
+                      : _ComposerPanelArea(
+                          controller: controller,
+                          child: Stack(
                           alignment: Alignment.bottomRight,
                           children: [
                             Container(
@@ -646,16 +649,8 @@ class _IsmChatPageView extends StatelessWidget {
                                   Expanded(
                                     child: controller.isMessagesLoading
                                         ? const IsmChatLoadingDialog()
-                                        : GestureDetector(
-                                            // Close overlay when tapping on messages area;
-                                            // otherwise a tap closes the attachment panel.
-                                            onTap: controller.hasOverlay
-                                                ? controller.closeOverlay
-                                                : controller.showAttachmentBoard
-                                                    ? () => controller
-                                                        .toggleAttachmentBoard(
-                                                            false, false)
-                                                    : null,
+                                        : _MessagesTapArea(
+                                            controller: controller,
                                             child: AbsorbPointer(
                                               // Prevent interactions when overlay is shown
                                               absorbing: controller.hasOverlay,
@@ -831,20 +826,6 @@ class _IsmChatPageView extends StatelessWidget {
                                       controller,
                                     ),
                                   ],
-                                  // Keyboard-height area: emoji board or
-                                  // attachment panel, swapped with the
-                                  // keyboard without moving the composer.
-                                  IsmChatComposerPanelSlot(
-                                    showEmoji: controller.showEmojiBoard,
-                                    showAttachments:
-                                        controller.showAttachmentBoard,
-                                    focusNode: controller.messageFocusNode,
-                                    emojiBoard: const EmojiBoard(),
-                                    attachmentBoard: IsmChatAttachmentBoard(
-                                      onSelected: controller
-                                          .onAttachmentBoardItemTapped,
-                                    ),
-                                  ),
                                 ],
                               ),
                             ),
@@ -889,8 +870,61 @@ class _IsmChatPageView extends StatelessWidget {
                                     ),
                             ),
                           ],
+                          ),
                         ),
             ).withUnfocusGestureDetctor(context),
+          );
+        },
+      );
+}
+
+/// Messages and composer ([child]) above the shared keyboard / emoji /
+/// attachment area.
+///
+/// Reads the panel flags in its own [Obx], so a panel swap does not rebuild
+/// [child] (every visible message) on the frame the swap starts.
+class _ComposerPanelArea extends StatelessWidget {
+  const _ComposerPanelArea({required this.controller, required this.child});
+
+  final IsmChatPageController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Obx(
+        () => IsmChatComposerPanelLayout(
+          showEmoji: controller.showEmojiBoard,
+          showAttachments: controller.showAttachmentBoard,
+          focusNode: controller.messageFocusNode,
+          emojiBoard: const EmojiBoard(),
+          attachmentBoard: IsmChatAttachmentBoard(
+            onSelected: controller.onAttachmentBoardItemTapped,
+          ),
+          child: child,
+        ),
+      );
+}
+
+/// Closes the message overlay when tapping on the messages area; otherwise a
+/// tap closes the attachment panel. Own [Obx] for the same reason as
+/// [_ComposerPanelArea].
+class _MessagesTapArea extends StatelessWidget {
+  const _MessagesTapArea({required this.controller, required this.child});
+
+  final IsmChatPageController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Obx(
+        () {
+          // Read the Rx first so Obx always subscribes.
+          final isPanelOpen = controller.showAttachmentBoard;
+          return GestureDetector(
+            onTap: controller.hasOverlay
+                ? controller.closeOverlay
+                : isPanelOpen
+                    ? () => controller.toggleAttachmentBoard(false, false)
+                    : null,
+            child: child,
           );
         },
       );

@@ -69,7 +69,8 @@ class IsmChatPageTheme {
   ///
   /// Null keeps the SDK default
   /// (`EdgeInsets.only(left: 5, top: 5, right: 5, bottom: 20)` when
-  /// time/status is shown inside the bubble).
+  /// time/status is shown inside the bubble). Plain text bubbles also get 5
+  /// extra top and bottom; setting this value replaces that extra too.
   ///
   /// Example for design 10×13 with inner time/status:
   /// `EdgeInsets.fromLTRB(10, 13, 10, 20)`.

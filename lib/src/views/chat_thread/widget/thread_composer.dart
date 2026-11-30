@@ -137,11 +137,7 @@ class IsmChatThreadComposer extends StatelessWidget {
                             cursorColor: _textFiledTheme?.cursorColor ??
                                 IsmChatConfig.chatTheme.primaryColor,
                             onSubmitted: (_) => _sendText(),
-                            // Tapping the field while the emoji panel is
-                            // open must swap it for the keyboard; the focus
-                            // listener alone misses this when the field
-                            // already has focus.
-                            onTap: controller.hideEmojiBoardForKeyboard,
+                            onTap: controller.onReplyFieldTap,
                             onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
                             onChanged: controller.handleComposerTextChanged,
                             decoration: InputDecoration(
@@ -182,7 +178,12 @@ class IsmChatThreadComposer extends StatelessWidget {
                         if (_props.showAttachments &&
                             !controller.isEditing &&
                             !IsmChatResponsive.isWeb(context))
-                          const _ThreadAttachmentIcon(),
+                          // Part of the field for onTapOutside: otherwise
+                          // pressing it hides the keyboard before the tap
+                          // opens the panel, and the composer dips.
+                          const TextFieldTapRegion(
+                            child: _ThreadAttachmentIcon(),
+                          ),
                           ],
                         ),
                       ],
@@ -307,9 +308,16 @@ class _ThreadEmojiButton extends StatelessWidget {
               child: child,
             ),
             child: controller.showEmojiBoard
-                ? Icon(Icons.keyboard_rounded, key: UniqueKey())
+                // Fixed keys: the icon only animates when it changes.
+                ? const Icon(
+                    Icons.keyboard_rounded,
+                    key: ValueKey('ism-thread-emoji-keyboard-icon'),
+                  )
                 : IsmChatProperties.chatPageProperties.emojiIcon ??
-                    Icon(Icons.emoji_emotions_rounded, key: UniqueKey()),
+                    const Icon(
+                      Icons.emoji_emotions_rounded,
+                      key: ValueKey('ism-thread-emoji-smile-icon'),
+                    ),
           ),
           onPressed: () {
             final conv = controller.conversation;
