@@ -114,7 +114,7 @@ class IsmChatPageRepository {
       ].join();
       if (searchText != null && searchText.isNotEmpty) {
         url =
-            '${IsmChatAPI.chatMessages}?conversationId=$conversationId&searchTag=$searchText&sort=-1&limit=$limit&skip=$skip$threadQuery';
+            '${IsmChatAPI.chatMessages}?conversationId=$conversationId&searchTag=${_q(searchText)}&sort=-1&limit=$limit&skip=$skip$threadQuery';
       } else {
         final timestampQuery = lastMessageTimestamp != null && lastMessageTimestamp > 0
             ? '&lastMessageTimestamp=$lastMessageTimestamp'
@@ -161,7 +161,7 @@ class IsmChatPageRepository {
       String? url;
       if (searchText != null && searchText.isNotEmpty) {
         url =
-            '${IsmChatAPI.chatGroupCastMessages}?groupcastId=$groupcastId&searchTag=$searchText&sort=$sort&limit=$limit&skip=$skip';
+            '${IsmChatAPI.chatGroupCastMessages}?groupcastId=$groupcastId&searchTag=${_q(searchText)}&sort=$sort&limit=$limit&skip=$skip';
       } else {
         final timestampQuery = lastMessageTimestamp != null && lastMessageTimestamp > 0
             ? '&lastMessageTimestamp=$lastMessageTimestamp'
@@ -316,7 +316,7 @@ class IsmChatPageRepository {
             '${IsmChatAPI.eligibleMembers}?conversationId=$conversationId&sort=1&limit=$limit&skip=$skip';
       } else {
         url =
-            '${IsmChatAPI.eligibleMembers}?conversationId=$conversationId&searchTag=$searchTag&sort=1&limit=$limit&skip=$skip';
+            '${IsmChatAPI.eligibleMembers}?conversationId=$conversationId&searchTag=${_q(searchTag)}&sort=1&limit=$limit&skip=$skip';
       }
       var response = await _apiWrapper.get(
         url,
@@ -901,3 +901,7 @@ class IsmChatPageRepository {
     }
   }
 }
+
+/// A user-typed query value for a URL: `&`, `#`, `+` and `%` in search
+/// text used to corrupt the query string. Null keeps the previous `null`.
+String _q(Object? value) => value == null ? 'null' : Uri.encodeComponent('$value');

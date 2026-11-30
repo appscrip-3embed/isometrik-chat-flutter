@@ -60,12 +60,12 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
         );
         if (IsmChatConstants.videoExtensions.contains(extension)) {
           try {
-            print(
+            IsmChatLog(
                 'Generating thumbnail for video: ${x?.name}, size: ${bytes?.length} bytes');
             final thumbnailBytes =
                 await IsmChatBlob.getVideoThumbnailBytesWithPackage(
                     bytes ?? Uint8List(0));
-            print(
+            IsmChatLog(
                 'Thumbnail generation result: ${thumbnailBytes?.length ?? 0} bytes');
 
             // Always add the video, even if thumbnail fails
@@ -77,9 +77,9 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
                 dataSize: dataSize,
               ),
             );
-            print('Video added to webMedia successfully');
+            IsmChatLog('Video added to webMedia successfully');
           } catch (e) {
-            print('Error in video thumbnail generation: $e');
+            IsmChatLog('Error in video thumbnail generation: $e');
             // Fallback: add video without thumbnail if thumbnail generation fails
             platformFile.thumbnailBytes = Uint8List(0);
             _controller.webMedia.add(
@@ -89,7 +89,7 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
                 dataSize: dataSize,
               ),
             );
-            print('Video added to webMedia with fallback (no thumbnail)');
+            IsmChatLog('Video added to webMedia with fallback (no thumbnail)');
           }
         } else {
           _controller.webMedia.add(
@@ -150,13 +150,13 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
       );
       if (IsmChatConstants.videoExtensions.contains(extension)) {
         try {
-          print(
+          IsmChatLog(
               'Generating thumbnail for video: $name, size: ${bytes.length} bytes');
           final thumbnailBytes =
               await IsmChatBlob.getVideoThumbnailBytesWithPackage(bytes);
-          print(
+          IsmChatLog(
               'Thumbnail generation result: ${thumbnailBytes?.length ?? 0} bytes');
-          // print('Raw thumbnail bytes: ${thumbnailBytes?.take(50).toList() ?? []}'); // Commented out to avoid byte spam
+          // IsmChatLog('Raw thumbnail bytes: ${thumbnailBytes?.take(50).toList() ?? []}'); // Commented out to avoid byte spam
           platformFile.thumbnailBytes = thumbnailBytes ?? Uint8List(0);
           _controller.webMedia.add(
             WebMediaModel(
@@ -165,9 +165,9 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
               dataSize: dataSize,
             ),
           );
-          print('Video added to webMedia successfully');
+          IsmChatLog('Video added to webMedia successfully');
         } catch (e) {
-          print('Error in video thumbnail generation: $e');
+          IsmChatLog('Error in video thumbnail generation: $e');
           platformFile.thumbnailBytes = Uint8List(0);
           _controller.webMedia.add(
             WebMediaModel(
@@ -176,7 +176,7 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
               dataSize: dataSize,
             ),
           );
-          print('Video added to webMedia with fallback (no thumbnail)');
+          IsmChatLog('Video added to webMedia with fallback (no thumbnail)');
         }
       } else {
         _controller.webMedia.add(
