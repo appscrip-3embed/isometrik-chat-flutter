@@ -13,6 +13,9 @@ import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/ut
 mixin IsmChatMqttEventConversationOperationsMixin {
   /// Handles the creation of a new conversation event.
   ///
+  /// The creator's other devices refresh their list too, without a
+  /// notification. Only the device that created the conversation skips it.
+  ///
   /// * `actionModel`: the creation of a new conversation event model to handle
   // ignore: unused_element
   // This method is called from event_processing.dart via mixin composition
@@ -21,12 +24,14 @@ mixin IsmChatMqttEventConversationOperationsMixin {
     final self = this;
     if (self is IsmChatMqttEventUtilitiesMixin) {
       final utils = self as IsmChatMqttEventUtilitiesMixin;
-      if (utils.isSenderMe(actionModel.userDetails?.userId)) return;
-      utils.showPushNotification(
-        title: resolveCreateConversationNotificationTitle(actionModel),
-        body: 'Conversation Created',
-        data: actionModel.toMap(),
-      );
+      if (utils.shouldSkipSameDeviceMqttEcho(actionModel)) return;
+      if (!utils.isSenderMe(actionModel.userDetails?.userId)) {
+        utils.showPushNotification(
+          title: resolveCreateConversationNotificationTitle(actionModel),
+          body: 'Conversation Created',
+          data: actionModel.toMap(),
+        );
+      }
       if (IsmChatUtility.conversationControllerRegistered) {
         await IsmChatUtility.conversationController.getChatConversations();
       }

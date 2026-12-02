@@ -250,6 +250,68 @@ void main() {
     expect(textShellWidth, greaterThanOrEqualTo(themeMinWidth - 1));
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  for (final themeMaxWidth in <double?>[null, 220]) {
+    // Location is left out: its thumbnail is a GoogleMap platform view.
+    for (final type in [
+      IsmChatCustomMessageType.text,
+      IsmChatCustomMessageType.file,
+      IsmChatCustomMessageType.audio,
+      IsmChatCustomMessageType.image,
+      IsmChatCustomMessageType.video,
+      IsmChatCustomMessageType.contact,
+      IsmChatCustomMessageType.multipleAttachments,
+    ]) {
+      chatTestWidgets(
+          'long ${type.name} quote does not overflow '
+          '(theme maxWidth: $themeMaxWidth)', (tester, ctx) async {
+        final previousTheme = IsmChatConfig.chatTheme;
+        addTearDown(() => IsmChatConfig.chatLightTheme = previousTheme);
+        if (themeMaxWidth != null) {
+          IsmChatConfig.chatLightTheme = IsmChatThemeData(
+            chatPageTheme: IsmChatPageTheme(
+              messageConstraints: IsmChatMessageConstraints(
+                messageConstraints: BoxConstraints(maxWidth: themeMaxWidth),
+              ),
+            ),
+          );
+        }
+        final replyMsg = message(
+          customType: IsmChatCustomMessageType.reply,
+          body: 'Ok',
+          parentMessageId: 'parent-1',
+          metaData: IsmChatMetaData(
+            replyMessage: IsmChatReplyMessageModel(
+              parentMessageBody:
+                  '${List.filled(8, 'Quarterly_Report').join('_')}.pdf',
+              parentMessageMessageType: type,
+              parentMessageAttachmentDuration: 75,
+              forMessageType: IsmChatCustomMessageType.text,
+            ),
+          ),
+        );
+        seedChatPageForUi(ctx.page, messages: [replyMsg]);
+        await pumpSdkScreen(
+          tester,
+          size: const Size(360, 800),
+          child: MessageBubble(message: replyMsg),
+        );
+
+        // Layout overflow is reported as an exception.
+        expect(tester.takeException(), isNull);
+        final quoteText = find.byWidgetPredicate(
+          (w) =>
+              w is RichText &&
+              w.text.toPlainText().startsWith('Quarterly_Report'),
+        );
+        expect(quoteText, findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(quoteText).didExceedMaxLines,
+          isTrue,
+        );
+      }, setUpApi: (api) => api.registerSendDefaults());
+    }
+  }
+
   chatTestWidgets('long quote with short reply keeps quote strip full width',
       (tester, ctx) async {
     final replyMsg = message(

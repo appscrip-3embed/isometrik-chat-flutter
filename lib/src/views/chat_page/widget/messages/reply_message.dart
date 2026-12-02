@@ -21,8 +21,9 @@ class IsmChatReplyMessage extends StatelessWidget {
       isBlured: data?.shouldBlured ?? false,
       sigmaX: data?.sigmaX ?? 3,
       sigmaY: data?.sigmaY ?? 3,
-      // No [Expanded]/[Flexible] in the quote (breaks intrinsic width). Stretch
-      // plus [fillReplyBubbleWidth] aligns the quote strip with the reply body.
+      // Quote text is loose [Flexible]: it still counts toward the intrinsic
+      // width, but ellipsizes when the bubble is narrower. Stretch plus
+      // [fillReplyBubbleWidth] aligns the quote strip with the reply body.
       child: IntrinsicWidth(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -152,134 +153,140 @@ class _ReplyMessage extends StatelessWidget {
                                       : IsmChatColors.blueColor,
                             ),
                           ),
-                          Padding(
-                            padding: IsmChatDimens.edgeInsets4,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Builder(builder: (context) {
-                                  var name = '';
+                          Flexible(
+                            child: Padding(
+                              padding: IsmChatDimens.edgeInsets4,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Builder(builder: (context) {
+                                    var name = '';
 
-                                  if (controller.conversation?.isGroup ??
-                                      false) {
-                                    if (replyingMyMessage) {
-                                      name = IsmChatStrings.you;
-                                    } else {
-                                      name = ((controller.conversation
-                                                              ?.members ??
-                                                          [])
-                                                      .firstWhereOrNull(
-                                                        (e) =>
-                                                            message
-                                                                .metaData
-                                                                ?.replyMessage
-                                                                ?.parentMessageUserId ==
-                                                            e.userId,
-                                                      )
-                                                      ?.userName ??
-                                                  message.metaData?.replyMessage
-                                                      ?.parentMessageUserName ??
-                                                  '')
-                                              .capitalizeFirst ??
-                                          '';
-                                    }
-                                  } else {
-                                    name = replyingMyMessage
-                                        ? IsmChatStrings.you
-                                        : controller.conversation?.replyName
+                                    if (controller.conversation?.isGroup ??
+                                        false) {
+                                      if (replyingMyMessage) {
+                                        name = IsmChatStrings.you;
+                                      } else {
+                                        name = ((controller.conversation
+                                                                ?.members ??
+                                                            [])
+                                                        .firstWhereOrNull(
+                                                          (e) =>
+                                                              message
+                                                                  .metaData
+                                                                  ?.replyMessage
+                                                                  ?.parentMessageUserId ==
+                                                              e.userId,
+                                                        )
+                                                        ?.userName ??
+                                                    message.metaData?.replyMessage
+                                                        ?.parentMessageUserName ??
+                                                    '')
                                                 .capitalizeFirst ??
                                             '';
-                                  }
+                                      }
+                                    } else {
+                                      name = replyingMyMessage
+                                          ? IsmChatStrings.you
+                                          : controller.conversation?.replyName
+                                                  .capitalizeFirst ??
+                                              '';
+                                    }
 
-                                  return Text(
-                                    name,
-                                    style: IsmChatStyles.w500Black14.copyWith(
-                                      fontSize: IsmChatConfig
-                                                  .chatTheme
-                                                  .chatPageTheme
-                                                  ?.replyMessageTheme !=
-                                              null
-                                          ? IsmChatConfig
-                                              .chatTheme
-                                              .chatPageTheme
-                                              ?.replyMessageTheme
-                                              ?.fontSizeMessage
-                                          : IsmChatDimens.forteen,
-                                      color: IsmChatConfig
-                                                  .chatTheme
-                                                  .chatPageTheme
-                                                  ?.replyMessageTheme !=
-                                              null
-                                          ? replyingMyMessage
-                                              ? IsmChatConfig
-                                                  .chatTheme
-                                                  .chatPageTheme
-                                                  ?.replyMessageTheme
-                                                  ?.selfMessage
-                                              : IsmChatConfig
-                                                  .chatTheme
-                                                  .chatPageTheme
-                                                  ?.replyMessageTheme
-                                                  ?.opponentMessage
-                                          : replyingMyMessage
-                                              ? IsmChatColors.yellowColor
-                                              : IsmChatColors.blueColor,
-                                    ),
-                                  );
-                                }),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _replayParentIcon(message),
-                                    IsmChatDimens.boxWidth4,
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        maxWidth: maxTextWidth,
+                                    return Text(
+                                      name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: IsmChatStyles.w500Black14.copyWith(
+                                        fontSize: IsmChatConfig
+                                                    .chatTheme
+                                                    .chatPageTheme
+                                                    ?.replyMessageTheme !=
+                                                null
+                                            ? IsmChatConfig
+                                                .chatTheme
+                                                .chatPageTheme
+                                                ?.replyMessageTheme
+                                                ?.fontSizeMessage
+                                            : IsmChatDimens.forteen,
+                                        color: IsmChatConfig
+                                                    .chatTheme
+                                                    .chatPageTheme
+                                                    ?.replyMessageTheme !=
+                                                null
+                                            ? replyingMyMessage
+                                                ? IsmChatConfig
+                                                    .chatTheme
+                                                    .chatPageTheme
+                                                    ?.replyMessageTheme
+                                                    ?.selfMessage
+                                                : IsmChatConfig
+                                                    .chatTheme
+                                                    .chatPageTheme
+                                                    ?.replyMessageTheme
+                                                    ?.opponentMessage
+                                            : replyingMyMessage
+                                                ? IsmChatColors.yellowColor
+                                                : IsmChatColors.blueColor,
                                       ),
-                                      child: Builder(
-                                        builder: (context) {
-                                          final parentBody =
-                                              IsmChatUtility.decryptMessage(
-                                            message.metaData?.replyMessage
-                                                    ?.parentMessageBody ??
-                                                '',
-                                            message.conversationId ?? '',
-                                          );
-                                          final parentId =
-                                              (message.parentMessageId ?? '')
-                                                  .trim();
-                                          final parentMessage =
-                                              IsmChatMessageFrameCache.of(
-                                            controller.messages,
-                                          ).byMessageId(parentId);
-                                          return IsmChatMentionRichText(
-                                            body: parentBody,
-                                            style: message.style,
-                                            message: parentMessage,
-                                            mentionedUsers:
-                                                parentMessage?.mentionedUsers,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            enableMentionTap:
-                                                parentMessage != null,
-                                          );
-                                        },
+                                    );
+                                  }),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      _replayParentIcon(message),
+                                      IsmChatDimens.boxWidth4,
+                                      Flexible(
+                                        child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxWidth: maxTextWidth,
+                                          ),
+                                          child: Builder(
+                                            builder: (context) {
+                                              final parentBody =
+                                                  IsmChatUtility.decryptMessage(
+                                                message.metaData?.replyMessage
+                                                        ?.parentMessageBody ??
+                                                    '',
+                                                message.conversationId ?? '',
+                                              );
+                                              final parentId =
+                                                  (message.parentMessageId ?? '')
+                                                      .trim();
+                                              final parentMessage =
+                                                  IsmChatMessageFrameCache.of(
+                                                controller.messages,
+                                              ).byMessageId(parentId);
+                                              return IsmChatMentionRichText(
+                                                body: parentBody,
+                                                style: message.style,
+                                                message: parentMessage,
+                                                mentionedUsers:
+                                                    parentMessage?.mentionedUsers,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                enableMentionTap:
+                                                    parentMessage != null,
+                                              );
+                                            },
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                    if (message.metaData?.replyMessage
-                                            ?.parentMessageMessageType ==
-                                        IsmChatCustomMessageType.audio)
-                                      Text(
-                                        ' (${Duration(seconds: message.metaData?.replyMessage?.parentMessageAttachmentDuration ?? 0).formatDuration})',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: message.style,
-                                      ),
-                                  ],
-                                ),
-                              ],
+                                      if (message.metaData?.replyMessage
+                                              ?.parentMessageMessageType ==
+                                          IsmChatCustomMessageType.audio)
+                                        Text(
+                                          ' (${Duration(seconds: message.metaData?.replyMessage?.parentMessageAttachmentDuration ?? 0).formatDuration})',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: message.style,
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           if (hasThumb) thumb,
