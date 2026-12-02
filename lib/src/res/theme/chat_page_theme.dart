@@ -49,6 +49,8 @@ class IsmChatPageTheme {
     this.mediaTheme,
     this.groupInfoTheme,
     this.screenThemeMode,
+    this.searchHighlightColor,
+    this.searchActiveHighlightColor,
   });
 
   /// When set and per-screen themes are null, SDK defaults use this brightness.
@@ -57,6 +59,14 @@ class IsmChatPageTheme {
 
   final double? profileImageSize;
   final Color? messageSelectionColor;
+
+  /// In-chat message search: background behind matched text in bubbles.
+  /// Null → SDK amber tint for light/dark.
+  final Color? searchHighlightColor;
+
+  /// In-chat message search: background behind matched text in the focused
+  /// match (the one the ▲ / ▼ bar points at). Null → stronger SDK amber.
+  final Color? searchActiveHighlightColor;
   final IsmChatMessageTheme? selfMessageTheme;
   final IsmChatMessageTheme? opponentMessageTheme;
 

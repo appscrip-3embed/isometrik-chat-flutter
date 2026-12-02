@@ -276,9 +276,18 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
   }
 
   /// Scrolls to the message with the specified id.
-  void scrollToMessage(String messageId, {Duration? duration}) async {
+  ///
+  /// Loads older pages (at most [maxOlderPages]) when the message is not in
+  /// memory yet. [shouldContinue] lets a caller abandon a long load (e.g. the
+  /// user moved to another search match). Returns whether it was found.
+  Future<bool> scrollToMessage(
+    String messageId, {
+    Duration? duration,
+    int maxOlderPages = 10,
+    bool Function()? shouldContinue,
+  }) async {
     if (messageId.isEmpty) {
-      return;
+      return false;
     }
 
     var index = IsmChatPageViewModel.reversedScrollIndexForMessageId(
@@ -286,28 +295,38 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
       messageId: messageId,
     );
     if (index == null) {
-      await _loadOlderMessagesUntilFound(messageId);
+      await _loadOlderMessagesUntilFound(
+        messageId,
+        maxPages: maxOlderPages,
+        shouldContinue: shouldContinue,
+      );
+      if (shouldContinue != null && !shouldContinue()) return false;
       index = IsmChatPageViewModel.reversedScrollIndexForMessageId(
         _controller.messages,
         messageId: messageId,
       );
     }
     if (index == null) {
-      return;
+      return false;
     }
 
     await _scrollToMessageIndex(
       index,
       duration: duration ?? IsmChatConfig.animationDuration,
+      shouldContinue: shouldContinue,
     );
+    return _isScrollTagLaidOut(_controller.messagesScrollController, index);
   }
 
   /// scroll_to_index reveals a tag via the viewport. After MQTT inserts a row,
   /// keep-alive tags can still be in tagMap while their RenderBox has no size
-  /// (NEEDS-LAYOUT) — that is the assertion QA hit.
+  /// (NEEDS-LAYOUT) — that is the assertion QA hit. So the row is first
+  /// brought into the built range here (only laid-out tags are trusted), and
+  /// scroll_to_index only does the final centring.
   Future<void> _scrollToMessageIndex(
     int index, {
     required Duration duration,
+    bool Function()? shouldContinue,
   }) async {
     final scrollController = _controller.messagesScrollController;
     if (scrollController.positions.length != 1) {
@@ -317,39 +336,48 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     if (!_isScrollTagLaidOut(scrollController, index)) {
       await SchedulerBinding.instance.endOfFrame;
     }
-    if (!_isScrollTagLaidOut(scrollController, index) &&
-        scrollController.hasClients) {
+
+    // Rows off screen are not built. Jump to an estimate from the real row
+    // heights, then step a viewport at a time toward the row until it is.
+    var usedEstimate = false;
+    var stalled = 0;
+    for (var step = 0;
+        step < _maxRevealSteps && !_isScrollTagLaidOut(scrollController, index);
+        step++) {
+      if (shouldContinue != null && !shouldContinue()) return;
+      if (scrollController.positions.length != 1) return;
       final position = scrollController.position;
-      final nudged = (position.pixels + 1.0)
-          .clamp(
-            position.minScrollExtent,
-            position.maxScrollExtent,
-          )
-          .toDouble();
-      if (nudged != position.pixels) {
-        scrollController.jumpTo(nudged);
+      final nearest = _nearestLaidOutIndex(scrollController, index);
+      double target;
+      if (!usedEstimate || nearest == null) {
+        usedEstimate = true;
+        target = index * _averageLaidOutRowExtent(scrollController);
+      } else {
+        // Reverse list: a higher index (older) sits toward maxScrollExtent.
+        final direction = index > nearest ? 1.0 : -1.0;
+        target = position.pixels + direction * position.viewportDimension * .8;
       }
-      await SchedulerBinding.instance.endOfFrame;
-    }
-    if (scrollController.positions.length != 1) {
-      return;
-    }
-    if (!_isScrollTagLaidOut(scrollController, index)) {
-      final position = scrollController.position;
-      final estimated = (index * (scrollController.suggestedRowHeight ?? 72))
+      target = target
           .clamp(position.minScrollExtent, position.maxScrollExtent)
           .toDouble();
-      await scrollController.animateTo(
-        estimated,
-        duration: duration,
-        curve: Curves.ease,
-      );
+      if ((target - position.pixels).abs() < 1) {
+        // At an edge: a frame lets more rows build (the extent may grow);
+        // stop once that no longer helps.
+        if (++stalled > 2) break;
+        await SchedulerBinding.instance.endOfFrame;
+        continue;
+      }
+      stalled = 0;
+      position.jumpTo(target);
       await SchedulerBinding.instance.endOfFrame;
     }
+
+    if (shouldContinue != null && !shouldContinue()) return;
     if (scrollController.positions.length != 1) {
       return;
     }
     if (!_isScrollTagLaidOut(scrollController, index)) {
+      IsmChatLog.error('Scroll to message: row $index never came into range');
       return;
     }
 
@@ -360,8 +388,40 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
         preferPosition: AutoScrollPosition.middle,
       );
     } catch (e, st) {
-      IsmChatLog.error('Quote scroll failed: $e', st);
+      IsmChatLog.error('Scroll to message failed: $e', st);
     }
+  }
+
+  /// Steps of ~0.8 viewport each; enough for long histories once paged in.
+  static const int _maxRevealSteps = 120;
+
+  /// Laid-out tag index closest to [index], or null when none is laid out.
+  int? _nearestLaidOutIndex(AutoScrollController controller, int index) {
+    int? nearest;
+    for (final key in controller.tagMap.keys) {
+      if (!_isScrollTagLaidOut(controller, key)) continue;
+      if (nearest == null || (key - index).abs() < (nearest - index).abs()) {
+        nearest = key;
+      }
+    }
+    return nearest;
+  }
+
+  /// Mean height of the rows built right now (falls back to
+  /// [AutoScrollController.suggestedRowHeight]).
+  double _averageLaidOutRowExtent(AutoScrollController controller) {
+    var total = 0.0;
+    var count = 0;
+    for (final key in controller.tagMap.keys) {
+      if (!_isScrollTagLaidOut(controller, key)) continue;
+      final box = controller.tagMap[key]!.context.findRenderObject()! as RenderBox;
+      total += box.size.height;
+      count++;
+    }
+    if (count == 0 || total <= 0) {
+      return controller.suggestedRowHeight ?? 72;
+    }
+    return total / count;
   }
 
   bool _isScrollTagLaidOut(AutoScrollController controller, int index) {
@@ -373,11 +433,15 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     return object is RenderBox && object.hasSize && object.attached;
   }
 
-  /// Quoted parent may sit above the currently loaded window.
-  /// ponytail: 10 pages / 1s wait — enough for typical history, not unbounded.
-  Future<void> _loadOlderMessagesUntilFound(String messageId) async {
-    const maxPages = 10;
+  /// Quoted parent / search match may sit above the currently loaded window.
+  /// ponytail: bounded by [maxPages] (default 10) — not unbounded.
+  Future<void> _loadOlderMessagesUntilFound(
+    String messageId, {
+    int maxPages = 10,
+    bool Function()? shouldContinue,
+  }) async {
     for (var page = 0; page < maxPages; page++) {
+      if (shouldContinue != null && !shouldContinue()) return;
       if (IsmChatPageViewModel.reversedScrollIndexForMessageId(
             _controller.messages,
             messageId: messageId,
@@ -385,6 +449,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
           null) {
         return;
       }
+      if (_controller.hasReachedOldestMessage) return;
       for (var wait = 0; wait < 20 && _controller.canCallCurrentApi; wait++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }

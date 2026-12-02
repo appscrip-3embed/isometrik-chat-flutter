@@ -9,7 +9,11 @@ enum IsmChatLeaveGroupMode {
   keepHistory,
 
   /// Remove the conversation from this device after leaving on the server.
-  deleteForMe,
+  deleteForMe;
+
+  /// Server `removalAction` query value for the leave / remove-members APIs.
+  String get removalAction =>
+      this == IsmChatLeaveGroupMode.keepHistory ? 'leave' : 'leaveAndDelete';
 }
 
 /// Local side-effects after `DELETE .../leave` succeeds.
@@ -71,6 +75,7 @@ class IsmChatLeaveGroupCoordinator {
         sentByMe: true,
         transformBeforeSave: _removeCurrentUser,
         syncInMemoryConversation: _removeCurrentUser,
+        unreadMessagesCount: 0,
       );
       IsmChatUtility.chatPageController.isActionAllowed = true;
       final fromDb =
@@ -85,6 +90,7 @@ class IsmChatLeaveGroupCoordinator {
       actionModel: actionModel,
       sentByMe: true,
       transformBeforeSave: _removeCurrentUser,
+      unreadMessagesCount: 0,
     );
   }
 
@@ -111,9 +117,9 @@ class IsmChatLeaveGroupCoordinator {
     if (IsmChatUtility.conversationControllerRegistered) {
       await IsmChatUtility.conversationController.deleteChat(
         trimmedId,
-        deleteFromServer: true,
+        // `removalAction=leaveAndDelete` already removed it on the server.
+        deleteFromServer: false,
         shouldUpdateLocal: true,
-        // Leave API already ran; server `/local` delete may fail for ex-members.
         removeLocalEvenIfServerFails: true,
       );
       return;

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
+import 'package:isometrik_chat_flutter/src/utilities/media_aspect_ratio_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatImageMessage extends StatefulWidget {
@@ -131,6 +132,7 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                               children: [
                                 IsmChatMentionRichText(
                                   body: caption,
+                                  searchHighlight: true,
                                   style: message.style,
                                   message: message,
                                   textAlign: TextAlign.start,
@@ -277,7 +279,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
   void initState() {
     super.initState();
     final attachment = message.attachments?.firstOrNull;
-    _aspectRatio = attachment?.mediaAspectRatio;
+    _aspectRatio = attachment?.mediaAspectRatio ?? _measuredRatio(attachment);
     if (_aspectRatio == null && !isSticker) {
       _scheduleAspectRatioResolution(attachment);
     }
@@ -290,7 +292,8 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
       return;
     }
     final attachment = message.attachments?.firstOrNull;
-    final fromMeta = attachment?.mediaAspectRatio;
+    final fromMeta =
+        attachment?.mediaAspectRatio ?? _measuredRatio(attachment);
     if (fromMeta != null) {
       _stopNetworkAspectListen();
       setState(() => _aspectRatio = fromMeta);
@@ -301,6 +304,23 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
     }
   }
 
+  /// Ratio an earlier copy of this bubble already measured (see
+  /// [IsmChatMediaAspectRatioCache]): the long-press Hero/focus-menu copies
+  /// then start at the list's size and decode width instead of flickering.
+  static double? _measuredRatio(AttachmentModel? attachment) =>
+      IsmChatMediaAspectRatioCache.lookup(
+        bytes: attachment?.bytes,
+        source: attachment?.mediaUrl,
+      );
+
+  static void _rememberRatio(AttachmentModel? attachment, double ratio) {
+    IsmChatMediaAspectRatioCache.store(
+      ratio,
+      bytes: attachment?.bytes,
+      source: attachment?.mediaUrl,
+    );
+  }
+
   void _scheduleAspectRatioResolution(AttachmentModel? attachment) {
     final source =
         '${attachment?.mediaUrl ?? ''}|${attachment?.bytes?.length ?? 0}';
@@ -308,37 +328,43 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
     _aspectSource = source;
     final bytes = attachment?.bytes;
     if (bytes != null && bytes.isNotEmpty) {
-      unawaited(_decodeAspectFromCodec(bytes));
+      unawaited(_decodeAspectFromCodec(bytes, attachment));
       return;
     }
     if (!kIsWeb) {
       final path = attachment?.mediaUrl ?? '';
       if (path.isNotEmpty && !path.isValidUrl) {
-        unawaited(_decodeAspectFromLocalFile(path));
+        unawaited(_decodeAspectFromLocalFile(path, attachment));
         return;
       }
     }
     final mediaUrl = attachment?.mediaUrl ?? '';
     if (mediaUrl.isValidUrl) {
-      _listenNetworkAspectRatio(mediaUrl);
+      _listenNetworkAspectRatio(mediaUrl, attachment);
     }
   }
 
-  Future<void> _decodeAspectFromLocalFile(String path) async {
+  Future<void> _decodeAspectFromLocalFile(
+    String path,
+    AttachmentModel? attachment,
+  ) async {
     if (_aspectRatio != null) return;
     try {
       final fileBytes = await File(path).readAsBytes();
-      await _decodeAspectFromCodec(fileBytes);
+      await _decodeAspectFromCodec(fileBytes, attachment);
     } catch (_) {}
   }
 
-  Future<void> _decodeAspectFromCodec(Uint8List bytes) async {
+  Future<void> _decodeAspectFromCodec(
+    Uint8List bytes,
+    AttachmentModel? attachment,
+  ) async {
     if (_aspectRatio != null) return;
     final ratio =
         await IsmChatImageAttachmentDimensions.aspectRatioFromBytesCodec(bytes);
-    if (!mounted || _aspectRatio != null || ratio == null || ratio <= 0) {
-      return;
-    }
+    if (ratio == null || ratio <= 0) return;
+    _rememberRatio(attachment, ratio);
+    if (!mounted || _aspectRatio != null) return;
     setState(() => _aspectRatio = ratio);
   }
 
@@ -356,7 +382,7 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
     _imageStreamListener = null;
   }
 
-  void _listenNetworkAspectRatio(String url) {
+  void _listenNetworkAspectRatio(String url, AttachmentModel? attachment) {
     if (_aspectRatio != null) return;
     _stopNetworkAspectListen();
     // Only the shape is needed: decode a small copy instead of a second
@@ -374,8 +400,9 @@ class _MessageMediaImageState extends State<_MessageMediaImage> {
         }
         final w = info.image.width;
         final h = info.image.height;
-        if (w > 0 && h > 0 && mounted) {
-          setState(() => _aspectRatio = w / h);
+        if (w > 0 && h > 0) {
+          _rememberRatio(attachment, w / h);
+          if (mounted) setState(() => _aspectRatio = w / h);
         }
         _stopNetworkAspectListen();
       },

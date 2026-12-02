@@ -12,6 +12,8 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
 
   /// Handles reply tap on a message.
   void onReplyTap(IsmChatMessageModel message) {
+    // Left / removed from the group: no composer, so no reply.
+    if (message.isInReadOnlyGroupChat) return;
     _controller.cancelEditMessage();
     _controller.isreplying = true;
     _controller.replayMessage = message;

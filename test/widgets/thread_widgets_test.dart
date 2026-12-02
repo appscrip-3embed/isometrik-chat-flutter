@@ -561,6 +561,62 @@ void main() {
       expect(find.text(IsmChatStrings.threadLoadFailed), findsOneWidget);
     });
 
+    testWidgets('left group: banner replaces the composer, like chat page',
+        (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      api.on('GET', '/chat/messages', FakeResponse.json({'messages': []}));
+      Get.put(
+        IsmChatThreadController(
+          IsmChatThreadViewModel(
+            IsmChatThreadRepository(apiWrapper: api.wrapper()),
+          ),
+        ),
+      );
+      final leftGroup = groupConversation().copyWith(
+        usersOwnDetails: IsmChatUserOwnDetails(
+          memberId: kMeId,
+          isAdmin: false,
+          isDeleted: false,
+          hasLeft: true,
+        ),
+      );
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadView(
+          rootMessage: threadRoot(replyCount: 0),
+          conversation: leftGroup,
+        ),
+      );
+      await settle(tester);
+
+      expect(find.byKey(const Key('ism-thread-not-allowed')), findsOneWidget);
+      expect(find.text(IsmChatStrings.leftGroupMessage), findsOneWidget);
+      expect(find.byKey(const Key('ism-thread-composer-field')), findsNothing);
+    });
+
+    testWidgets('active group member still sees the composer', (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      api.on('GET', '/chat/messages', FakeResponse.json({'messages': []}));
+      Get.put(
+        IsmChatThreadController(
+          IsmChatThreadViewModel(
+            IsmChatThreadRepository(apiWrapper: api.wrapper()),
+          ),
+        ),
+      );
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadView(
+          rootMessage: threadRoot(replyCount: 0),
+          conversation: groupConversation(),
+        ),
+      );
+      await settle(tester);
+
+      expect(find.byKey(const Key('ism-thread-not-allowed')), findsNothing);
+      expect(find.byKey(const Key('ism-thread-composer-field')), findsOneWidget);
+    });
+
     testWidgets('composer sends a thread-only reply', (tester) async {
       await pumpThreadView(tester, replies: [], rootReplyCount: 0);
 

@@ -1099,6 +1099,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     final didLeft = await _controller.viewModel.leaveConversation(
       conversationId,
       isLoading: true,
+      mode: mode,
     );
     if (!didLeft) {
       return;
@@ -1109,9 +1110,10 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       mode: mode,
     );
 
+    // Only leave keeps the chat open read-only; only clear for leave-and-delete.
     final isCurrentConversation =
         _controller.currentConversationId == conversationId;
-    if (isCurrentConversation) {
+    if (isCurrentConversation && mode == IsmChatLeaveGroupMode.deleteForMe) {
       _controller.currentConversation = null;
       _controller.currentConversationId = '';
       _controller.isRenderChatPageaScreen = IsRenderChatPageScreen.none;

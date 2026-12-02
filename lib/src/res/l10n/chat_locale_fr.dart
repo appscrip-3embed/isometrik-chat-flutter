@@ -135,6 +135,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'youAreOnlyAdmin':
       'Vous êtes le seul admin du groupe. Désignez un admin ou une personne sera choisie au hasard.',
   'contactInfo': 'Infos contact',
+  'info': 'Infos',
   'userInfo': 'Infos de l\'utilisateur',
   'loremIpsum':
       'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod',
@@ -281,6 +282,12 @@ const Map<String, String> kIsmChatLocaleFr = {
   'searchMessagesHint': 'Rechercher des messages',
   'searchMessagesEmptyHint':
       'Tapez un mot pour le trouver dans cette discussion',
+  'searchMatchesCount': '{current} sur {total} résultats',
+  'searchNoResults': 'Aucun résultat',
+  'searching': 'Recherche…',
+  'searchOlderMatch': 'Résultat précédent',
+  'searchNewerMatch': 'Résultat suivant',
+  'closeSearch': 'Fermer la recherche',
   'searchParticipantsHint': 'Rechercher par nom ou e-mail',
   'sms': 'SMS',
   'call': 'Appeler',

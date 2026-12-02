@@ -201,6 +201,7 @@ class IsmChatStrings {
   static String get remove => IsmChatL10n.get('remove');
   static String get youAreOnlyAdmin => IsmChatL10n.get('youAreOnlyAdmin');
   static String get contactInfo => IsmChatL10n.get('contactInfo');
+  static String get info => IsmChatL10n.get('info');
   static String get userInfo => IsmChatL10n.get('userInfo');
   static String get loremIpsum => IsmChatL10n.get('loremIpsum');
   static String get demoDate => IsmChatL10n.get('demoDate');
@@ -387,6 +388,16 @@ class IsmChatStrings {
   static String get searchMessagesHint => IsmChatL10n.get('searchMessagesHint');
   static String get searchMessagesEmptyHint =>
       IsmChatL10n.get('searchMessagesEmptyHint');
+  /// In-chat search match bar: "2 of 5 matches" ([total] may be "20+").
+  static String searchMatchesCount(int current, String total) =>
+      IsmChatL10n.get('searchMatchesCount')
+          .replaceAll('{current}', '$current')
+          .replaceAll('{total}', total);
+  static String get searchNoResults => IsmChatL10n.get('searchNoResults');
+  static String get searching => IsmChatL10n.get('searching');
+  static String get searchOlderMatch => IsmChatL10n.get('searchOlderMatch');
+  static String get searchNewerMatch => IsmChatL10n.get('searchNewerMatch');
+  static String get closeSearch => IsmChatL10n.get('closeSearch');
   static String get searchParticipantsHint =>
       IsmChatL10n.get('searchParticipantsHint');
   static String get sms => IsmChatL10n.get('sms');

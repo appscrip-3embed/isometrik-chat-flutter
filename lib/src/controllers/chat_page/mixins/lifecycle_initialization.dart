@@ -58,6 +58,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         .._hasRecorder = true;
     }
     _controller
+      // Search mode belongs to the chat it was opened in.
+      ..closeMessageSearch()
       ..chatInputController.clear()
       ..isActionAllowed = false
       .._generateReactionList()
@@ -152,6 +154,7 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller._pendingMessagesReloadId = null;
     _controller.messagesScrollController.dispose();
     _controller.searchMessageScrollController.dispose();
+    _controller._disposeMessageSearch();
     _controller.attchmentOverlayEntry?.dispose();
     _controller.messageHoldOverlayEntry?.dispose();
     _controller.attchmentOverlayEntry?.dispose();

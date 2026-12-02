@@ -308,6 +308,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
         children: [
           IsmChatMentionRichText(
             body: caption,
+            searchHighlight: true,
             style: messageWithCaption.style,
             message: messageWithCaption,
             textAlign: TextAlign.start,

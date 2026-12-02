@@ -191,13 +191,16 @@ class _IsmChatConverstaionInfoViewState
     }
   }
 
+  /// Back to the chat with in-chat search open (WhatsApp style).
   void _openSearch(BuildContext context) {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
     if (IsmChatResponsive.isWeb(context)) {
       IsmChatUtility.conversationController.isRenderChatPageaScreen =
-          IsRenderChatPageScreen.messageSearchView;
+          IsRenderChatPageScreen.none;
     } else {
-      IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+      Navigator.of(context).maybePop();
     }
+    IsmChatUtility.chatPageController.startMessageSearch();
   }
 
   void _onAddMembers(BuildContext context, IsmChatPageController controller) {

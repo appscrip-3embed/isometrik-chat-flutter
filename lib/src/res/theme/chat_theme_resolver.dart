@@ -231,7 +231,7 @@ class IsmChatThemeResolver {
         custom: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme,
       );
 
-  /// Message search bar ([IsmChatSearchMessgae]).
+  /// Message search bar ([IsmChatMessageSearchHeader]).
   /// Uses [IsmChatPageTheme.searchTextFiledTheme] when set, else composer theme.
   static IsmChatTextFiledTheme searchTextFieldFromConfig(
           BuildContext context) =>

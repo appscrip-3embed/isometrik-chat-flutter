@@ -63,6 +63,7 @@ part './mixins/media_operations.dart';
 part './mixins/message_management.dart';
 part './mixins/block_unblock.dart';
 part './mixins/other_operations.dart';
+part './mixins/message_search.dart';
 
 /// Controller for managing the chat page (individual conversation view).
 ///
@@ -144,6 +145,7 @@ class IsmChatPageController extends GetxController
         IsmChatPageMessageManagementMixin,
         IsmChatPageBlockUnblockMixin,
         IsmChatPageOtherOperationsMixin,
+        IsmChatPageMessageSearchMixin,
         GetTickerProviderStateMixin {
   /// Creates a new instance of [IsmChatPageController].
   ///

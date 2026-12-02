@@ -179,6 +179,7 @@ class _MultipleAttachmentCaption extends StatelessWidget {
       padding: const EdgeInsets.only(left: 4, right: 4, top: 4),
       child: IsmChatMentionRichText(
         body: caption,
+        searchHighlight: true,
         style: message.style,
         message: message,
         textAlign: TextAlign.start,

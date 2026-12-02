@@ -25,54 +25,6 @@ class IsmChatUserInfo extends StatefulWidget {
 }
 
 class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
-  /// Prefer "First Last" for display name; fallback to username.
-  /// Same logic as [IsmChatConverstaionInfoView._memberDisplayName].
-  String _memberDisplayName(UserDetails? member) {
-    if (member == null) return '';
-    final fullName = _metaDataFullName(member);
-    return fullName.isNotEmpty ? fullName : member.userName;
-  }
-
-  String _metaDataFullName(UserDetails member) =>
-      '${member.metaData?.firstName ?? ''} ${member.metaData?.lastName ?? ''}'
-          .trim();
-
-  bool _showsMetaDataFullName(UserDetails? member) =>
-      member != null && _metaDataFullName(member).isNotEmpty;
-
-  /// Conversation model for [IsmChatConversationCardProfileImage] (app
-  /// `conversationInfoAssets.profileImageBuilder`).
-  IsmChatConversationModel? _conversationForProfileImage(
-    IsmChatPageController chatController,
-  ) {
-    final conversationId = widget.conversationId;
-    if (conversationId.isNotEmpty) {
-      if (chatController.conversation?.conversationId == conversationId) {
-        return chatController.conversation;
-      }
-      final cached = conversationController.getConversation(conversationId);
-      if (cached != null) {
-        return cached;
-      }
-    }
-    if (widget.user == null) {
-      return null;
-    }
-    final targetConversationId = conversationId.isNotEmpty
-        ? conversationId
-        : conversationController.getConversationId(widget.user!.userId);
-    return IsmChatConversationModel(
-      messagingDisabled: false,
-      isGroup: false,
-      opponentDetails: widget.user,
-      unreadMessagesCount: 0,
-      lastMessageDetails: null,
-      lastMessageSentAt: 0,
-      membersCount: 1,
-      conversationId: targetConversationId,
-    );
-  }
-
   List<IsmChatMessageModel> mediaList = [];
   List<IsmChatMessageModel> mediaListLinks = [];
   List<IsmChatMessageModel> mediaListDocs = [];
@@ -191,19 +143,6 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
       IsmChatProperties.chatPageProperties.attachments
           .contains(IsmChatAttachmentType.document);
 
-  /// Username when the title is "First Last", else an email / phone identifier.
-  String? _subtitleFor(UserDetails? user) {
-    if (_showsMetaDataFullName(user)) {
-      final userName = user?.userName ?? '';
-      return userName.isEmpty ? null : userName;
-    }
-    final identifier = (user?.userIdentifier ?? '').trim();
-    if (!GetUtils.isEmail(identifier) && !GetUtils.isPhoneNumber(identifier)) {
-      return null;
-    }
-    return identifier;
-  }
-
   void _openMedia(BuildContext context) {
     if (IsmChatResponsive.isWeb(context)) {
       conversationController.mediaList = mediaList;
@@ -230,13 +169,16 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
       IsmChatProperties.chatPageProperties.features
           .contains(IsmChatFeature.searchMessage);
 
+  /// Back to the chat with in-chat search open (WhatsApp style).
   void _openSearch(BuildContext context) {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
     if (IsmChatResponsive.isWeb(context)) {
       conversationController.isRenderChatPageaScreen =
-          IsRenderChatPageScreen.messageSearchView;
+          IsRenderChatPageScreen.none;
     } else {
-      IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+      Navigator.of(context).maybePop();
     }
+    IsmChatUtility.chatPageController.startMessageSearch();
   }
 
   Future<void> _openChat(IsmChatPageController controller) async {
@@ -345,6 +287,28 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
     );
   }
 
+  /// Host quick actions from [IsmChatPageProperties.userProfileActionsBuilder]
+  /// (e.g. Voice / Video call), after Message / Search.
+  List<Widget> _hostActions(
+    BuildContext context,
+    IsmChatPageController controller,
+    Color? backgroundColor,
+  ) {
+    final actions = IsmChatProperties
+            .chatPageProperties.userProfileActionsBuilder
+            ?.call(context, widget.user!, controller.conversation) ??
+        const <IsmChatProfileAction>[];
+    return [
+      for (final action in actions)
+        IsmChatInfoAction(
+          iconWidget: action.icon,
+          label: action.label,
+          backgroundColor: backgroundColor,
+          onTap: action.onTap,
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) => GetBuilder<IsmChatPageController>(
       tag: IsmChat.i.chatPageTag,
@@ -361,7 +325,7 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
         final tokens = IsmChatDesignTokens.of(context);
         final hostTheme = IsmChatThemeResolver.hasCustomProfileTheme;
         final displayName =
-            _memberDisplayName(widget.user).capitalizeFirst ?? '';
+            IsmChatUserProfileDisplay.title(widget.user).capitalizeFirst ?? '';
         final isSelf = IsmChatConfig.communicationConfig.userConfig.userId ==
             widget.user?.userId;
 
@@ -401,7 +365,10 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
                       IsmChatInfoHeader(
                         avatar: IsmChatConversationCardProfileImage(
                           conversation:
-                              _conversationForProfileImage(controller),
+                              IsmChatUserProfileDisplay.conversationForAvatar(
+                            user: widget.user,
+                            conversationId: widget.conversationId,
+                          ),
                           dimensions: 112,
                           fallbackUrl: widget.user?.profileUrl ?? '',
                           displayName: displayName,
@@ -411,7 +378,8 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
                           fontSize: tokens.headline.fontSize,
                           fontWeight: FontWeight.w700,
                         ),
-                        subtitle: _subtitleFor(widget.user),
+                        subtitle:
+                            IsmChatUserProfileDisplay.subtitle(widget.user),
                         subtitleStyle:
                             profileTheme.listTileSubtitleStyle.copyWith(
                           fontSize: tokens.subhead.fontSize,
@@ -429,6 +397,12 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
                               label: IsmChatStrings.search,
                               backgroundColor: profileTheme.cardBackgroundColor,
                               onTap: () => _openSearch(context),
+                            ),
+                          if (!isSelf && widget.user != null)
+                            ..._hostActions(
+                              context,
+                              controller,
+                              profileTheme.cardBackgroundColor,
                             ),
                         ],
                       ),

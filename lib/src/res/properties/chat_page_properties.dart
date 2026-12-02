@@ -61,6 +61,7 @@ class IsmChatPageProperties {
     this.voiceMessageProgressOverlayColorOpponent,
     this.onUserConversationInfoTap,
     this.giphyApiKey,
+    this.userProfileActionsBuilder,
   }) : features = features ?? ismChatDefaultPageFeatures;
 
   final Widget? placeholder;
@@ -397,4 +398,32 @@ class IsmChatPageProperties {
   /// Get a free key at https://developers.giphy.com/
   /// Requires [IsmChatFeature.giphyPicker] in [features].
   final String? giphyApiKey;
+
+  /// Extra quick actions (e.g. Voice / Video call) after **Message** on a
+  /// user's profile — the same idea as [IsmChatPageHeaderProperties.actionBuilder]
+  /// for the chat header.
+  ///
+  /// Rendered in:
+  /// - the user profile sheet opened by tapping an @mention, or a group
+  ///   sender's avatar / name next to a message;
+  /// - Contact Info ([IsmChatUserInfo]) for other users.
+  ///
+  /// Return an empty list (or omit) for no extra actions.
+  ///
+  /// Example:
+  /// ```dart
+  /// userProfileActionsBuilder: (context, user, conversation) => [
+  ///   IsmChatProfileAction(
+  ///     icon: const Icon(Icons.call_outlined),
+  ///     label: 'Voice',
+  ///     onTap: () => myCalls.startAudio(user.userId),
+  ///   ),
+  ///   IsmChatProfileAction(
+  ///     icon: const Icon(Icons.videocam_outlined),
+  ///     label: 'Video',
+  ///     onTap: () => myCalls.startVideo(user.userId),
+  ///   ),
+  /// ],
+  /// ```
+  final UserProfileActionsBuilder? userProfileActionsBuilder;
 }

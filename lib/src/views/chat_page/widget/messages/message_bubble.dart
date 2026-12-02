@@ -237,17 +237,21 @@ class MessageBubble extends StatelessWidget {
                         _message,
                         controller.conversation,
                       ) ??
-                      Text(
-                        name.trim().isNotEmpty
-                            ? name
-                            : _message.senderInfo?.userName ?? '',
-                        style: _message.senderNameTextStyle,
-                        softWrap: true,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: _message.sentByMe
-                            ? TextAlign.end
-                            : TextAlign.start,
-                        maxLines: 1,
+                      _SenderNameTapTarget(
+                        controller: controller,
+                        message: _message,
+                        child: Text(
+                          name.trim().isNotEmpty
+                              ? name
+                              : _message.senderInfo?.userName ?? '',
+                          style: _message.senderNameTextStyle,
+                          softWrap: true,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: _message.sentByMe
+                              ? TextAlign.end
+                              : TextAlign.start,
+                          maxLines: 1,
+                        ),
                       );
                 }),
               ),
@@ -506,4 +510,31 @@ class _OnMessageHoverWeb extends StatelessWidget {
                 ))
             : IsmChatDimens.box0,
       );
+}
+
+/// Opens the sender's profile sheet when the default group sender name in a
+/// bubble is tapped.
+class _SenderNameTapTarget extends StatelessWidget {
+  const _SenderNameTapTarget({
+    required this.controller,
+    required this.message,
+    required this.child,
+  });
+
+  final IsmChatPageController controller;
+  final IsmChatMessageModel message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final sender = message.senderInfo;
+    if (sender == null) return child;
+    return IsmChatTapHandler(
+      onTap: () => controller.showUserProfileSheet(
+        sender,
+        sourceMessage: message,
+      ),
+      child: child,
+    );
+  }
 }

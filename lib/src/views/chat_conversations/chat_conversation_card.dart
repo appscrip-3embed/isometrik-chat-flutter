@@ -255,7 +255,9 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
     );
   }
 
-  bool get _hasUnreadBadge => widget.conversation.unreadMessagesCount != 0;
+  bool get _hasUnreadBadge =>
+      widget.conversation.unreadMessagesCount != 0 &&
+      !widget.conversation.hasCurrentUserLeftGroup;
 
   Widget _unreadBadge() => FittedBox(
         child: CircleAvatar(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
@@ -37,10 +38,30 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
   ///
   /// Used when `textMessageWithLinkBuilder` is null, the message has no valid
   /// web link, or the builder returns null.
-  Widget _buildDefaultTextContent(IsmChatMessageModel message) =>
+  Widget _buildDefaultTextContent(IsmChatMessageModel message) {
+    if (!IsmChatUtility.chatPageControllerRegistered) {
+      return _buildTextContent(message, forceExpanded: false);
+    }
+    final controller = IsmChatUtility.chatPageController;
+    // The focused in-chat search match must not hide its hit behind
+    // "Show more".
+    return Obx(() {
+      final id = message.messageId ?? '';
+      final isActiveMatch = controller.isInMessageSearch &&
+          id.isNotEmpty &&
+          controller.activeMatchMessageId == id;
+      return _buildTextContent(message, forceExpanded: isActiveMatch);
+    });
+  }
+
+  Widget _buildTextContent(
+    IsmChatMessageModel message, {
+    required bool forceExpanded,
+  }) =>
       ValueListenableBuilder<bool>(
         valueListenable: _isExpandedNotifier,
-        builder: (context, isExpanded, _) {
+        builder: (context, isExpandedByUser, _) {
+          final isExpanded = isExpandedByUser || forceExpanded;
           // Measure overflow with the same content max as image/document/
           // contact ([IsmChatMediaGridLayout.chatMediaBubbleMaxWidth]), without
           // LayoutBuilder — LayoutBuilder + IntrinsicWidth can trigger
@@ -64,6 +85,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
             children: [
               IsmChatMentionRichText(
                 body: message.body,
+                searchHighlight: true,
                 style: message.style,
                 message: message,
                 maxLines: isExpanded ? null : 15,
@@ -72,7 +94,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
                 // Inside [MessageBubble]: room for the time on the last line.
                 trailingSpan: ismChatInlineTimeSpacer(context),
               ),
-              if (isOverflowing)
+              if (isOverflowing && !forceExpanded)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(

@@ -23,4 +23,5 @@ export 'thread_coordinator.dart';
 export 'draft_tracker.dart';
 export 'self_chat_status_coordinator.dart';
 export 'typedef.dart';
+export 'user_profile_display.dart';
 export 'utility.dart';

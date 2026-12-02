@@ -281,12 +281,15 @@ class IsmChatPageRepository {
     }
   }
 
-  /// Remove members from a conversation
+  /// Remove members from a conversation.
+  ///
+  /// Always `removalAction=leave`: an admin may remove someone from the group
+  /// but must not delete the conversation from that user's chat list.
   Future<IsmChatResponseModel?> removeMembers(
       String conversationId, String userId, bool? isLoading) async {
     try {
       var response = await _apiWrapper.delete(
-        '${IsmChatAPI.conversationMembers}?conversationId=$conversationId&members=$userId',
+        '${IsmChatAPI.conversationMembers}?conversationId=$conversationId&members=$userId&removalAction=${IsmChatLeaveGroupMode.keepHistory.removalAction}',
         payload: null,
         headers: IsmChatUtility.tokenCommonHeader(),
         showLoader: isLoading ?? false,
@@ -339,10 +342,13 @@ class IsmChatPageRepository {
 
   /// Leave conversation
   Future<IsmChatResponseModel?> leaveConversation(
-      String conversationId, bool? isLoading) async {
+    String conversationId,
+    bool? isLoading, {
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
+  }) async {
     try {
       var response = await _apiWrapper.delete(
-        '${IsmChatAPI.leaveConversation}?conversationId=$conversationId',
+        '${IsmChatAPI.leaveConversation}?conversationId=$conversationId&removalAction=${mode.removalAction}',
         payload: null,
         headers: IsmChatUtility.tokenCommonHeader(),
         showLoader: isLoading ?? false,

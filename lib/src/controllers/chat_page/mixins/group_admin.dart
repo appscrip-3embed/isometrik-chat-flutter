@@ -214,10 +214,13 @@ mixin IsmChatGroupAdminMixin on GetxController {
     _commonController.handleSorSelectedMembers(_controller.groupEligibleUser);
   }
 
-  /// Remove members from conversation
-  Future<bool> leaveConversation(String conversationId) async {
-    final response =
-        await _controller.viewModel.leaveConversation(conversationId, true);
+  /// Leaves [conversationId]; [mode] picks the server `removalAction`.
+  Future<bool> leaveConversation(
+    String conversationId, {
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
+  }) async {
+    final response = await _controller.viewModel
+        .leaveConversation(conversationId, true, mode: mode);
 
     if (response?.hasError ?? true) {
       return false;

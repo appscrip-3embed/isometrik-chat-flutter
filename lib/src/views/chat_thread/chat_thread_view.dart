@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
 
 /// The Slack-style thread panel: one root message and all of its replies.
 ///
@@ -213,10 +214,39 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     });
   }
 
+  /// Same rule as the chat page: when the user has left or was removed from
+  /// the group, show the "left / removed" banner instead of the composer.
+  ///
+  /// Prefers the live chat page state for this conversation (updated on leave
+  /// and by the details API); falls back to the conversation the thread
+  /// opened with.
+  Widget _threadComposerShell(BuildContext context) => Obx(() {
+        final conversationId = _controller.conversationId;
+        final chatPage = IsmChatUtility.chatPageControllerRegistered &&
+                conversationId.isNotEmpty &&
+                IsmChatUtility.chatPageController.conversation
+                        ?.conversationId ==
+                    conversationId
+            ? IsmChatUtility.chatPageController
+            : null;
+        final conversation = chatPage?.conversation ?? _controller.conversation;
+        if (IsmChatMessageNotAllowedBanner.isOutOfGroup(
+          conversation,
+          isActionAllowed: chatPage?.isActionAllowed ?? false,
+        )) {
+          return IsmChatMessageNotAllowedBanner(
+            key: const Key('ism-thread-not-allowed'),
+            showMessage:
+                IsmChatMessageNotAllowedBanner.outOfGroupMessage(conversation),
+          );
+        }
+        return _threadComposer(context);
+      });
+
   /// Outer composer chrome matches [_IsmChatPageView._defaultComposer].
   /// Field background, border, emoji, and attach icons use the same
   /// [IsmChatPageTheme.textFiledTheme] as [IsmChatMessageField].
-  Widget _threadComposerShell(BuildContext context) => Container(
+  Widget _threadComposer(BuildContext context) => Container(
         padding: IsmChatConfig
             .chatTheme.chatPageTheme?.textFiledTheme?.textfieldInsets,
         decoration:

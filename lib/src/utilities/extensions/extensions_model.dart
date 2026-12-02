@@ -249,6 +249,9 @@ extension BlockStatus on IsmChatConversationModel {
   /// "removed" banner.
   bool get hasCurrentUserLeftGroup {
     if (isGroup != true) return false;
+    // Server flag (only-leave / admin remove) — survives list refresh and
+    // other devices, where [members] may be absent.
+    if (usersOwnDetails?.hasLeft == true) return true;
     final currentUserId =
         IsmChatConfig.communicationConfig.userConfig.userId.trim();
     if (currentUserId.isEmpty) return false;
@@ -258,6 +261,12 @@ extension BlockStatus on IsmChatConversationModel {
 
     return !memberList.any((m) => m.userId.trim() == currentUserId);
   }
+
+  /// True when this is a group the signed-in user has left or was removed
+  /// from (but not deleted): history is visible, sending / replying is not.
+  bool get isCurrentUserOutOfGroup =>
+      isGroup == true &&
+      (hasCurrentUserLeftGroup || isLastMessageCurrentUserRemovedFromGroup);
 
   /// Whether the last system message indicates the current user was removed
   /// or left *this* conversation (matched by [conversationId]).
@@ -1768,6 +1777,21 @@ extension MentionMessage on IsmChatMessageModel {
       customType != IsmChatCustomMessageType.deletedForEveryone &&
       (messageId ?? '').trim().isNotEmpty;
 
+  /// True when this message is in the open chat and the signed-in user has
+  /// left or been removed from that group, so Reply / Reply in thread are off.
+  ///
+  /// Same signal as the chat page composer banner: the page's
+  /// `isActionAllowed` flag or [IsmChatConversationModel.isCurrentUserOutOfGroup].
+  bool get isInReadOnlyGroupChat {
+    if (!IsmChatUtility.chatPageControllerRegistered) return false;
+    final page = IsmChatUtility.chatPageController;
+    final conversation = page.conversation;
+    if (conversation == null || conversation.isGroup != true) return false;
+    final id = conversationId?.trim() ?? '';
+    if (id.isNotEmpty && id != conversation.conversationId) return false;
+    return page.isActionAllowed || conversation.isCurrentUserOutOfGroup;
+  }
+
   /// Returns a list of focus menu types available for this message.
   List<IsmChatFocusMenuType> get focusMenuList {
     var menu = [...IsmChatFocusMenuType.values];
@@ -1834,6 +1858,13 @@ extension MentionMessage on IsmChatMessageModel {
     if (!(IsmChatProperties.chatPageProperties.canReplayMessage?.call(this) ??
         true)) {
       menu.remove(IsmChatFocusMenuType.reply);
+    }
+
+    // Left / removed from the group (kept in the list): read-only, no replies.
+    if (isInReadOnlyGroupChat) {
+      menu
+        ..remove(IsmChatFocusMenuType.reply)
+        ..remove(IsmChatFocusMenuType.replyInThread);
     }
 
     // Slack-style threads: channel timeline only — not inside [IsmChatThreadView].

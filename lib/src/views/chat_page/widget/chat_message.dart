@@ -135,7 +135,9 @@ class _IsmChatMessageState extends State<IsmChatMessage>
             _shouldHideMessage(controller)) {
           return const SizedBox.shrink();
         }
-        return IgnorePointer(
+        return _IsmChatSearchMatchTint(
+          message: widget._message!,
+          child: IgnorePointer(
           ignoring: showMessageInCenter || widget._isIgnorTap!,
           child: IsmChatTapHandler(
             onLongPress: showMessageInCenter ||
@@ -153,6 +155,8 @@ class _IsmChatMessageState extends State<IsmChatMessage>
                 ? null
                 : () {
                     IsmChatUtility.hideKeyboard();
+                    // Search mode: a tap only drops the keyboard.
+                    if (controller.isInMessageSearch) return;
                     controller.onMessageSelect(widget._message!);
                     if (controller.showEmojiBoard) {
                       controller.toggleEmojiBoard(false, false);
@@ -203,8 +207,11 @@ class _IsmChatMessageState extends State<IsmChatMessage>
                               ) ??
                               IsmChatTapHandler(
                                 onTap: () async {
-                                  await controller.showUserDetails(
-                                    widget._message!.senderInfo!,
+                                  final sender = widget._message?.senderInfo;
+                                  if (sender == null) return;
+                                  await controller.showUserProfileSheet(
+                                    sender,
+                                    sourceMessage: widget._message,
                                   );
                                 },
                                 child: IsmChatImage.profile(
@@ -295,9 +302,44 @@ class _IsmChatMessageState extends State<IsmChatMessage>
               ),
             ),
           ),
+          ),
         );
       },
     );
+  }
+}
+
+/// Soft tint behind the row the in-chat search bar points at.
+///
+/// Its own [Obx], so moving between matches repaints only this wrapper; the
+/// prebuilt [child] instance is reused as is.
+class _IsmChatSearchMatchTint extends StatelessWidget {
+  const _IsmChatSearchMatchTint({required this.message, required this.child});
+
+  final IsmChatMessageModel message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final id = message.messageId ?? '';
+    if (id.isEmpty || !IsmChatUtility.chatPageControllerRegistered) {
+      return child;
+    }
+    final controller = IsmChatUtility.chatPageController;
+    return Obx(() {
+      final isActive = controller.isInMessageSearch &&
+          controller.activeMatchMessageId == id;
+      return AnimatedContainer(
+        duration: IsmChatConfig.animationDuration,
+        color: isActive
+            ? (IsmChatConfig.chatTheme.chatPageTheme?.messageSelectionColor ??
+                    IsmChatConfig.chatTheme.primaryColor ??
+                    IsmChatColors.primaryColorLight)
+                .applyIsmOpacity(.12)
+            : Colors.transparent,
+        child: child,
+      );
+    });
   }
 }
 

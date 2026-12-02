@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,7 +27,8 @@ class MessageCard extends StatefulWidget {
 class _MessageCardState extends State<MessageCard>
     with SingleTickerProviderStateMixin {
   /// Horizontal travel (px) the bubble must be dragged before releasing
-  /// triggers reply. Small accidental movements while scrolling never reach it.
+  /// triggers the swipe action (right → reply, left → message info). Small
+  /// accidental movements while scrolling never reach it.
   static const double _replyTriggerDistance = 64;
 
   /// The bubble follows the finger up to this distance, then stops.
@@ -63,18 +66,40 @@ class _MessageCardState extends State<MessageCard>
       widget.message.customType !=
           IsmChatCustomMessageType.deletedForEveryone &&
       widget.message.messageId?.isNotEmpty == true &&
+      !widget.message.isInReadOnlyGroupChat &&
       (IsmChatProperties.chatPageProperties.canReplayMessage
               ?.call(widget.message) ??
           true);
 
+  /// Swipe left on an own message opens message info — same rules as the
+  /// long-press "Info" item (`focusMenuList`).
+  bool get _canSwipeToInfo =>
+      !widget.showMessageInCenter &&
+      widget.message.sentByMe &&
+      widget.message.customType !=
+          IsmChatCustomMessageType.deletedForEveryone &&
+      widget.message.messageId?.isNotEmpty == true &&
+      !(IsmChatUtility.chatPageControllerRegistered &&
+          IsmChatUtility.chatPageController.isBroadcast);
+
+  /// Directions allowed for the current drag, captured at drag start so a
+  /// rebuild mid-gesture can't flip them.
+  bool _dragCanReply = false;
+  bool _dragCanInfo = false;
+
   void _onDragStart(DragStartDetails _) {
     _resetController.stop();
+    _dragCanReply = _canSwipeToReply;
+    _dragCanInfo = _canSwipeToInfo;
     _thresholdReached = _dragOffset.value.abs() >= _replyTriggerDistance;
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
     final next = (_dragOffset.value + details.delta.dx)
-        .clamp(-_maxDragOffset, _maxDragOffset)
+        .clamp(
+          _dragCanInfo ? -_maxDragOffset : 0.0,
+          _dragCanReply ? _maxDragOffset : 0.0,
+        )
         .toDouble();
     _dragOffset.value = next;
     final reached = next.abs() >= _replyTriggerDistance;
@@ -85,9 +110,18 @@ class _MessageCardState extends State<MessageCard>
   }
 
   void _onDragEnd(DragEndDetails _) {
-    final shouldReply = _thresholdReached;
+    final triggered = _thresholdReached;
+    final swipedLeft = _dragOffset.value < 0;
     _snapBack();
-    if (shouldReply) {
+    if (!triggered) return;
+    if (swipedLeft) {
+      if (_dragCanInfo) {
+        unawaited(
+          IsmChatUtility.chatPageController
+              .getMessageInformation(widget.message),
+        );
+      }
+    } else if (_dragCanReply) {
       IsmChatUtility.chatPageController.onReplyTap(widget.message);
     }
   }
@@ -217,7 +251,7 @@ class _MessageCardState extends State<MessageCard>
   @override
   Widget build(BuildContext context) {
     final controller = IsmChatUtility.chatPageController;
-    final canSwipe = _canSwipeToReply;
+    final canSwipe = _canSwipeToReply || _canSwipeToInfo;
     return GestureDetector(
       onHorizontalDragStart: canSwipe ? _onDragStart : null,
       onHorizontalDragUpdate: canSwipe ? _onDragUpdate : null,

@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
+import 'package:isometrik_chat_flutter/src/utilities/media_aspect_ratio_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatVideoMessage extends StatefulWidget {
@@ -48,7 +49,15 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
       return;
     }
     final thumbnail = attachment?.thumbnailUrl ?? '';
-    if (thumbnail.isEmpty || thumbnail == _measuringThumbnail) return;
+    if (thumbnail.isEmpty) return;
+    // Measured by an earlier copy (e.g. the long-press Hero/focus menu):
+    // start at the final size instead of square-then-resize.
+    final measured = IsmChatMediaAspectRatioCache.lookup(source: thumbnail);
+    if (measured != null) {
+      _aspectRatio = measured;
+      return;
+    }
+    if (thumbnail == _measuringThumbnail) return;
     _measuringThumbnail = thumbnail;
     final ratio = thumbnail.isValidUrl
         ? IsmChatImageAttachmentDimensions.aspectRatioFromProvider(
@@ -58,9 +67,9 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
             IsmChatLocalBytesCache.decode(thumbnail),
           );
     unawaited(ratio.then((value) {
-      if (!mounted || _aspectRatio != null || value == null || value <= 0) {
-        return;
-      }
+      if (value == null || value <= 0) return;
+      IsmChatMediaAspectRatioCache.store(value, source: thumbnail);
+      if (!mounted || _aspectRatio != null) return;
       setState(() => _aspectRatio = value);
     }));
   }
@@ -154,6 +163,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                       children: [
                         IsmChatMentionRichText(
                           body: message.metaData?.caption ?? '',
+                          searchHighlight: true,
                           style: message.style,
                           message: message,
                           textAlign: TextAlign.start,

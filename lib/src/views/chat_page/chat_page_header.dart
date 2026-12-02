@@ -646,12 +646,14 @@ class _PopupMenuWidget extends StatelessWidget {
           } else if (value == 2) {
             controller.addWallpaper();
           } else if (value == 1) {
-            if (IsmChatResponsive.isWeb(context)) {
+            // Search inside the chat itself (header field + match bar).
+            if (IsmChatResponsive.isWeb(context) &&
+                IsmChatUtility.conversationController.isRenderChatPageaScreen ==
+                    IsRenderChatPageScreen.messageSearchView) {
               IsmChatUtility.conversationController.isRenderChatPageaScreen =
-                  IsRenderChatPageScreen.messageSearchView;
-            } else {
-              IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+                  IsRenderChatPageScreen.none;
             }
+            controller.startMessageSearch();
           } else {
             IsmChatProperties.chatPageProperties.header?.popupItems
                 ?.call(context, controller.conversation)[value - 6]
