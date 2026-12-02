@@ -4,6 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 /// Widget to display multiple images/videos in a grid layout similar to WhatsApp
@@ -121,8 +123,8 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
                   }
 
                   final mediaUrl = isImage
-                      ? message.attachments?.first.mediaUrl ?? ''
-                      : message.attachments?.first.thumbnailUrl ?? '';
+                      ? message.attachments?.firstOrNull?.mediaUrl ?? ''
+                      : message.attachments?.firstOrNull?.thumbnailUrl ?? '';
 
                   // Check if it's a valid network URL
                   final isNetworkImage = mediaUrl.isValidUrl;
@@ -368,11 +370,31 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
     bool isNetworkImage,
     bool isBytes,
     bool isLocalFile,
+  ) =>
+      // Tiles have a fixed size; decode at that size instead of the full
+      // photo for each of the four tiles.
+      LayoutBuilder(
+        builder: (context, constraints) => _buildSizedGridImage(
+          imageUrl,
+          isNetworkImage,
+          isBytes,
+          isLocalFile,
+          IsmChatImageDecodeSize.cover(context, constraints.biggest),
+        ),
+      );
+
+  Widget _buildSizedGridImage(
+    String imageUrl,
+    bool isNetworkImage,
+    bool isBytes,
+    bool isLocalFile,
+    int? decodeWidth,
   ) {
     if (isNetworkImage) {
       return CachedNetworkImage(
         imageUrl: imageUrl,
         fit: BoxFit.cover,
+        memCacheWidth: decodeWidth,
         placeholder: (context, url) => Container(
           color: IsmChatColors.greyColor.applyIsmOpacity(0.2),
           child: const Center(
@@ -391,7 +413,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
         ),
       );
     } else if (isBytes) {
-      final bytes = imageUrl.strigToUnit8List;
+      final bytes = IsmChatLocalBytesCache.decode(imageUrl);
       if (bytes.isEmpty) {
         return Container(
           color: IsmChatColors.greyColor.applyIsmOpacity(0.2),
@@ -401,6 +423,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
       return Image.memory(
         bytes,
         fit: BoxFit.cover,
+        cacheWidth: decodeWidth,
       );
     } else if (isLocalFile) {
       // Check if file exists before trying to load it
@@ -410,6 +433,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
           return Image.file(
             file,
             fit: BoxFit.cover,
+            cacheWidth: decodeWidth,
             errorBuilder: (context, error, stackTrace) => Container(
               color: IsmChatColors.greyColor.applyIsmOpacity(0.2),
               child: const Icon(Icons.error_outline),
@@ -428,6 +452,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
           return CachedNetworkImage(
             imageUrl: imageUrl,
             fit: BoxFit.cover,
+            memCacheWidth: decodeWidth,
             placeholder: (context, url) => Container(
               color: IsmChatColors.greyColor.applyIsmOpacity(0.2),
               child: const Center(
@@ -451,6 +476,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
         return CachedNetworkImage(
           imageUrl: imageUrl,
           fit: BoxFit.cover,
+          memCacheWidth: decodeWidth,
           placeholder: (context, url) => Container(
             color: IsmChatColors.greyColor.applyIsmOpacity(0.2),
             child: const Center(

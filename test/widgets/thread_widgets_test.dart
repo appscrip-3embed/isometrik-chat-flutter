@@ -8,6 +8,7 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/fixtures.dart';
+import '../helpers/keyboard_calls.dart';
 import '../helpers/test_bootstrap.dart';
 
 /// Widget-level cover for the thread surfaces: the "N replies" footer, the
@@ -689,6 +690,66 @@ void main() {
         find.byKey(const ValueKey('ism-thread-attach-clip-icon')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('pressing the attach icon keeps the reply field focused',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final threadController = Get.find<IsmChatThreadController>();
+      // A real tap, then time for the field to rebuild: it only listens for
+      // outside taps once it has rebuilt with focus.
+      await tester.tap(find.byKey(const Key('ism-thread-composer-field')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(threadController.replyFocusNode.hasFocus, isTrue);
+
+      // Losing focus on the press would hide the keyboard before the tap
+      // opens the panel, and the composer would dip.
+      final press = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('ism-thread-attach-button'))),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(threadController.replyFocusNode.hasFocus, isTrue);
+      await press.cancel();
+
+      // Anything outside the field still dismisses the keyboard.
+      final outside = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('ism-thread-send-button'))),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(threadController.replyFocusNode.hasFocus, isFalse);
+      await outside.cancel();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('iOS: reply field swaps skip the keyboard slide first',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final calls = recordKeyboardCalls();
+      final threadController = Get.find<IsmChatThreadController>()
+        ..toggleAttachmentBoard(true);
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      await tester.tap(find.byKey(const Key('ism-thread-composer-field')));
+      await tester.pump();
+      expect(calls, [skipKeyboardSlide, 'TextInput.show']);
+      expect(threadController.isComposerPanelOpen, isFalse);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('tapping the reply field swaps an open panel for the keyboard',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final threadController = Get.find<IsmChatThreadController>()
+        ..toggleAttachmentBoard(true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ism-thread-composer-field')));
+      await tester.pump();
+      expect(threadController.isComposerPanelOpen, isFalse);
+      expect(threadController.replyFocusNode.hasFocus, isTrue);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('attachments can be switched off for threads', (tester) async {

@@ -34,26 +34,41 @@ mixin IsmChatDelegateConversationMixin {
       userConversations.then((value) => value.unreadCount);
 
   /// Updates a conversation's metadata.
+  ///
+  /// No-op (logged) before the chat list controller exists or after logout,
+  /// instead of throwing a GetX "not found" error into the host app.
   Future<void> updateConversation({
     required String conversationId,
     required IsmChatMetaData metaData,
-  }) async =>
-      await IsmChatUtility.conversationController.updateConversation(
-        conversationId: conversationId,
-        metaData: metaData,
-      );
+  }) async {
+    if (!_conversationControllerReady('updateConversation')) return;
+    await IsmChatUtility.conversationController.updateConversation(
+      conversationId: conversationId,
+      metaData: metaData,
+    );
+  }
+
+  bool _conversationControllerReady(String api) {
+    if (IsmChatUtility.conversationControllerRegistered) return true;
+    IsmChatLog.error(
+      'IsmChat.i.$api ignored: the chat list controller is not initialized',
+    );
+    return false;
+  }
 
   /// Updates conversation settings (events, loading state).
   Future<void> updateConversationSetting({
     required String conversationId,
     required IsmChatEvents events,
     required bool isLoading,
-  }) async =>
-      await IsmChatUtility.conversationController.updateConversationSetting(
-        conversationId: conversationId,
-        events: events,
-        isLoading: isLoading,
-      );
+  }) async {
+    if (!_conversationControllerReady('updateConversationSetting')) return;
+    await IsmChatUtility.conversationController.updateConversationSetting(
+      conversationId: conversationId,
+      events: events,
+      isLoading: isLoading,
+    );
+  }
 
   /// Updates push-notification (mute) settings for a conversation.
   ///
@@ -62,12 +77,33 @@ mixin IsmChatDelegateConversationMixin {
     required String conversationId,
     required bool pushNotification,
     bool isLoading = false,
-  }) async =>
-      await IsmChatUtility.conversationController.updateConversationNotifications(
-        conversationId: conversationId,
-        pushNotification: pushNotification,
-        isLoading: isLoading,
-      );
+  }) async {
+    if (!_conversationControllerReady('updateConversationNotifications')) {
+      return false;
+    }
+    return IsmChatUtility.conversationController
+        .updateConversationNotifications(
+      conversationId: conversationId,
+      pushNotification: pushNotification,
+      isLoading: isLoading,
+    );
+  }
+
+  /// Pins or unpins a conversation for the signed-in user.
+  ///
+  /// Returns `true` when the server accepts the change.
+  Future<bool> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async {
+    if (!_conversationControllerReady('updateConversationPin')) return false;
+    return IsmChatUtility.conversationController.updateConversationPin(
+      conversationId: conversationId,
+      isPinned: isPinned,
+      isLoading: isLoading,
+    );
+  }
 
   /// Gets chat conversations from the API.
   Future<void> getChatConversation() async {

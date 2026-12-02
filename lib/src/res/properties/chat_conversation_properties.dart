@@ -173,6 +173,9 @@ class IsmChatConversationProperties {
   ///   return conversation.type == IsmChatConversationType.private;
   /// },
   /// ```
+  ///
+  /// When null, rows slide only for Pin / Unpin
+  /// ([IsmChatFeature.pinConversation]). When set, `false` turns that off too.
   final bool? Function(BuildContext, IsmChatConversationModel)?
       isSlidableEnable;
 
@@ -188,6 +191,9 @@ class IsmChatConversationProperties {
   ///   return conversation.type == IsmChatConversationType.private;
   /// },
   /// ```
+  ///
+  /// Must return `true` for [actions] to show. Pin / Unpin
+  /// ([IsmChatFeature.pinConversation]) shows unless this returns `false`.
   final bool? Function(BuildContext, IsmChatConversationModel)?
       startActionSlidableEnable;
 

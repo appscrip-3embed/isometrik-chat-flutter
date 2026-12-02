@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -27,31 +28,35 @@ class VideoViewPageState extends State<VideoViewPage> with RouteAware {
   void initState() {
     super.initState();
     chatPageController.isVideoVisible = true;
-    _controller = kIsWeb
-        ? VideoPlayerController.networkUrl(
-            Uri.parse(
-              widget.path.isValidUrl
-                  ? widget.path
-                  : IsmChatBlob.blobToUrl(widget.path.strigToUnit8List),
-            ),
-          )
-        : widget.path.isValidUrl
-            ? VideoPlayerController.networkUrl(Uri.parse(widget.path))
-            : VideoPlayerController.file(
-                File(widget.path),
-              )
-      ..setLooping(false)
-      ..initialize().then((_) {
-        _controller
-          ..addListener(() {
-            if (_controller.value.isBuffering == true) {
-              updateState();
-            } else {
-              updateState();
-            }
-          })
-          ..pause();
-      });
+    _openController();
+  }
+
+  VideoPlayerController _buildController(String path) => kIsWeb
+      ? VideoPlayerController.networkUrl(
+          Uri.parse(
+            path.isValidUrl ? path : IsmChatBlob.blobToUrl(path.strigToUnit8List),
+          ),
+        )
+      : path.isValidUrl
+          ? VideoPlayerController.networkUrl(Uri.parse(path))
+          : VideoPlayerController.file(File(path));
+
+  /// Creates and initializes the player for `widget.path`. A failed load
+  /// (expired URL, unsupported codec, offline) used to be an unhandled
+  /// error with a spinner that never ended.
+  void _openController() {
+    final controller = _buildController(widget.path)..setLooping(false);
+    _controller = controller;
+    controller.initialize().then((_) {
+      if (!mounted || !identical(_controller, controller)) return;
+      controller
+        ..addListener(updateState)
+        ..pause();
+      updateState();
+    }).catchError((Object e, StackTrace st) {
+      IsmChatLog.error('Video failed to load: $e', st);
+      updateState();
+    });
   }
 
   void updateState() {
@@ -73,6 +78,14 @@ class VideoViewPageState extends State<VideoViewPage> with RouteAware {
   }
 
   Widget _buildVideoContent() {
+    if (_controller.value.hasError) {
+      return const Center(
+        child: Icon(
+          Icons.error_outline,
+          color: IsmChatColors.whiteColor,
+        ),
+      );
+    }
     if (!_controller.value.isInitialized) {
       return const Center(
         child: CircularProgressIndicator(
@@ -177,28 +190,15 @@ class VideoViewPageState extends State<VideoViewPage> with RouteAware {
   void didUpdateWidget(VideoViewPage oldWidget) {
     if (widget.path != oldWidget.path) {
       IsmChatUtility.doLater(() {
+        if (!mounted) return;
         chatPageController.isVideoVisible = true;
-        _controller.pause();
-        _controller = kIsWeb
-            ? VideoPlayerController.networkUrl(
-                Uri.parse(widget.path.isValidUrl
-                    ? widget.path
-                    : IsmChatBlob.blobToUrl(widget.path.strigToUnit8List)),
-              )
-            : widget.path.isValidUrl
-                ? VideoPlayerController.networkUrl(Uri.parse(widget.path))
-                : VideoPlayerController.file(File(widget.path))
-          ..initialize().then((_) {
-            _controller
-              ..addListener(() {
-                if (_controller.value.isBuffering == true) {
-                  updateState();
-                } else {
-                  updateState();
-                }
-              })
-              ..pause();
-          });
+        // Dispose the previous player: each swipe in the gallery used to
+        // leave one native player behind.
+        final previous = _controller
+          ..removeListener(updateState)
+          ..pause();
+        _openController();
+        unawaited(previous.dispose());
       });
     }
     super.didUpdateWidget(oldWidget);
@@ -207,9 +207,7 @@ class VideoViewPageState extends State<VideoViewPage> with RouteAware {
   @override
   void dispose() {
     _controller
-      ..removeListener(() {
-        _controller.pause();
-      })
+      ..removeListener(updateState)
       ..dispose();
     chatPageController.isVideoVisible = false;
     super.dispose();

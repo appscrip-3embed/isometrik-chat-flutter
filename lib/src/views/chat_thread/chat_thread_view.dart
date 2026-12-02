@@ -156,7 +156,8 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
         : IsmChatConfig.chatTheme.chatListTheme?.backGroundColor ??
             theme.scaffoldBackgroundColor;
     final page = Scaffold(
-      resizeToAvoidBottomInset: true,
+      // IsmChatComposerPanelLayout makes room for the keyboard itself.
+      resizeToAvoidBottomInset: false,
       backgroundColor: scaffoldBackground,
       appBar: IsmChatAppBar(
         title: Text(
@@ -166,53 +167,34 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
         ),
         onBack: () => IsmChatRoute.goBack<void>(),
       ),
-      body: Obx(
-        () => Column(
-          children: [
-            Expanded(
-              // Single scrollable: root + replies. A nested [Column] with a
-              // fixed root tile overflowed when the keyboard shrank the body.
-              child: _wrapKeyboardDismissBehavior(
-                CustomScrollView(
-                  controller: _scrollController,
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  slivers: [
-                    SliverToBoxAdapter(
-                      child: IsmChatThreadMessageTile(
-                        message: _controller.root ?? widget.rootMessage,
-                        isRoot: true,
+      body: _withComposerPanels(
+        Obx(
+          () => Column(
+            children: [
+              Expanded(
+                // Single scrollable: root + replies. A nested [Column] with a
+                // fixed root tile overflowed when the keyboard shrank the body.
+                child: _wrapKeyboardDismissBehavior(
+                  CustomScrollView(
+                    controller: _scrollController,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: IsmChatThreadMessageTile(
+                          message: _controller.root ?? widget.rootMessage,
+                          isRoot: true,
+                        ),
                       ),
-                    ),
-                    SliverToBoxAdapter(child: _replyCountRow(theme)),
-                    ..._replySlivers(theme),
-                  ],
+                      SliverToBoxAdapter(child: _replyCountRow(theme)),
+                      ..._replySlivers(theme),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            // Same stack order as [_IsmChatPageView]: shell then the
-            // keyboard-height panel area (emoji board / attachment panel).
-            _threadComposerShell(context),
-            IsmChatComposerPanelSlot(
-              showEmoji: _controller.showEmojiBoard,
-              showAttachments: _controller.showAttachmentBoard,
-              focusNode: _controller.replyFocusNode,
-              emojiBoard: IsmChatComposerEmojiBoard(
-                key: const Key('ism-thread-emoji-board'),
-                textController: _controller.replyController,
-                emojiBoardTab: _controller.emojiBoardTab,
-                onTabChanged: (tab) => _controller.emojiBoardTab = tab,
-                onBeforeGiphySend: () async {
-                  _controller.syncSendTarget();
-                },
-                onAfterGiphySend: _controller.closeEmojiBoard,
-              ),
-              attachmentBoard: IsmChatAttachmentBoard(
-                key: const Key('ism-thread-attachment-board'),
-                onSelected: _controller.onAttachmentBoardItemTapped,
-              ),
-            ),
-          ],
+              _threadComposerShell(context),
+            ],
+          ),
         ),
       ),
     ).withUnfocusGestureDetctor(context);
@@ -239,12 +221,43 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
             .chatTheme.chatPageTheme?.textFiledTheme?.textfieldInsets,
         decoration:
             IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme?.decoration,
+        // IsmChatComposerPanelLayout drops the bottom inset while a panel shows.
         child: SafeArea(
-          // The panel slot below pads the home indicator while it is open.
-          bottom: !_controller.isComposerPanelOpen,
           child: IsmChatThreadComposer(controller: _controller),
         ),
       );
+
+  /// Same layout as the chat page: replies and composer ([child]) above
+  /// the shared keyboard / emoji / attachment area. The boards and [child]
+  /// are built outside the panel [Obx], so a panel swap does not rebuild them.
+  Widget _withComposerPanels(Widget child) {
+    final emojiBoard = Obx(
+      () => IsmChatComposerEmojiBoard(
+        key: const Key('ism-thread-emoji-board'),
+        textController: _controller.replyController,
+        emojiBoardTab: _controller.emojiBoardTab,
+        onTabChanged: (tab) => _controller.emojiBoardTab = tab,
+        onBeforeGiphySend: () async {
+          _controller.syncSendTarget();
+        },
+        onAfterGiphySend: _controller.closeEmojiBoard,
+      ),
+    );
+    final attachmentBoard = IsmChatAttachmentBoard(
+      key: const Key('ism-thread-attachment-board'),
+      onSelected: _controller.onAttachmentBoardItemTapped,
+    );
+    return Obx(
+      () => IsmChatComposerPanelLayout(
+        showEmoji: _controller.showEmojiBoard,
+        showAttachments: _controller.showAttachmentBoard,
+        focusNode: _controller.replyFocusNode,
+        emojiBoard: emojiBoard,
+        attachmentBoard: attachmentBoard,
+        child: child,
+      ),
+    );
+  }
 
   Widget _replyCountRow(IsmChatThreadTheme theme) {
     final count = _controller.replyCount;

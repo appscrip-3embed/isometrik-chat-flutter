@@ -79,7 +79,11 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
 
   final conversationController = IsmChatUtility.conversationController;
   bool isUserBlock = false;
-  final argument = Get.arguments as Map<String, dynamic>? ?? {};
+  // Get.arguments is global GetX state; a non-map value from a host route
+  // used to throw while this State was being constructed.
+  final Map<String, dynamic> argument = Get.arguments is Map<String, dynamic>
+      ? Get.arguments as Map<String, dynamic>
+      : <String, dynamic>{};
 
   @override
   void initState() {

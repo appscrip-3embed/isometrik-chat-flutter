@@ -94,21 +94,30 @@ mixin IsmChatMqttEventMessageDetailsUpdatedMixin {
         updated,
       );
     } else if (conversation != null && cachedKey != null) {
-      final messages = Map<String, IsmChatMessageModel>.from(
-        conversation.messages ?? {},
-      );
-      messages[cachedKey] = updated;
-      var nextConversation = conversation.copyWith(messages: messages);
-      if (nextConversation.lastMessageDetails?.messageId == messageId) {
-        nextConversation = nextConversation.copyWith(
-          lastMessageDetails: nextConversation.lastMessageDetails?.copyWith(
-            body: updated.body,
-            mentionedUsers: updated.mentionedUsers ?? const [],
-          ),
-        );
-      }
-      await IsmChatConfig.dbWrapper?.saveConversation(
-        conversation: nextConversation,
+      final key = cachedKey;
+      // Apply to the latest stored copy inside the write queue; the copy
+      // read above may be missing a message MQTT inserted since.
+      await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conversationId,
+        update: (latest) {
+          if (latest == null) return null;
+          final messages = Map<String, IsmChatMessageModel>.from(
+            latest.messages ?? {},
+          );
+          if (!messages.containsKey(key)) return null;
+          messages[key] = updated;
+          var nextConversation = latest.copyWith(messages: messages);
+          if (nextConversation.lastMessageDetails?.messageId == messageId) {
+            nextConversation = nextConversation.copyWith(
+              lastMessageDetails:
+                  nextConversation.lastMessageDetails?.copyWith(
+                body: updated.body,
+                mentionedUsers: updated.mentionedUsers ?? const [],
+              ),
+            );
+          }
+          return nextConversation;
+        },
       );
     }
 

@@ -60,12 +60,12 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
         );
         if (IsmChatConstants.videoExtensions.contains(extension)) {
           try {
-            print(
+            IsmChatLog(
                 'Generating thumbnail for video: ${x?.name}, size: ${bytes?.length} bytes');
             final thumbnailBytes =
                 await IsmChatBlob.getVideoThumbnailBytesWithPackage(
                     bytes ?? Uint8List(0));
-            print(
+            IsmChatLog(
                 'Thumbnail generation result: ${thumbnailBytes?.length ?? 0} bytes');
 
             // Always add the video, even if thumbnail fails
@@ -77,9 +77,9 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
                 dataSize: dataSize,
               ),
             );
-            print('Video added to webMedia successfully');
+            IsmChatLog('Video added to webMedia successfully');
           } catch (e) {
-            print('Error in video thumbnail generation: $e');
+            IsmChatLog('Error in video thumbnail generation: $e');
             // Fallback: add video without thumbnail if thumbnail generation fails
             platformFile.thumbnailBytes = Uint8List(0);
             _controller.webMedia.add(
@@ -89,7 +89,7 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
                 dataSize: dataSize,
               ),
             );
-            print('Video added to webMedia with fallback (no thumbnail)');
+            IsmChatLog('Video added to webMedia with fallback (no thumbnail)');
           }
         } else {
           _controller.webMedia.add(
@@ -150,13 +150,13 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
       );
       if (IsmChatConstants.videoExtensions.contains(extension)) {
         try {
-          print(
+          IsmChatLog(
               'Generating thumbnail for video: $name, size: ${bytes.length} bytes');
           final thumbnailBytes =
               await IsmChatBlob.getVideoThumbnailBytesWithPackage(bytes);
-          print(
+          IsmChatLog(
               'Thumbnail generation result: ${thumbnailBytes?.length ?? 0} bytes');
-          // print('Raw thumbnail bytes: ${thumbnailBytes?.take(50).toList() ?? []}'); // Commented out to avoid byte spam
+          // IsmChatLog('Raw thumbnail bytes: ${thumbnailBytes?.take(50).toList() ?? []}'); // Commented out to avoid byte spam
           platformFile.thumbnailBytes = thumbnailBytes ?? Uint8List(0);
           _controller.webMedia.add(
             WebMediaModel(
@@ -165,9 +165,9 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
               dataSize: dataSize,
             ),
           );
-          print('Video added to webMedia successfully');
+          IsmChatLog('Video added to webMedia successfully');
         } catch (e) {
-          print('Error in video thumbnail generation: $e');
+          IsmChatLog('Error in video thumbnail generation: $e');
           platformFile.thumbnailBytes = Uint8List(0);
           _controller.webMedia.add(
             WebMediaModel(
@@ -176,7 +176,7 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
               dataSize: dataSize,
             ),
           );
-          print('Video added to webMedia with fallback (no thumbnail)');
+          IsmChatLog('Video added to webMedia with fallback (no thumbnail)');
         }
       } else {
         _controller.webMedia.add(
@@ -338,23 +338,36 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
 
   /// Shares media from a message.
   Future<void> shareMedia(IsmChatMessageModel message) async {
+    final attachment = message.attachments?.firstOrNull;
+    final mediaUrl = attachment?.mediaUrl ?? '';
+    if (mediaUrl.isEmpty) return;
+    // A download / file / share failure used to leave the (non-dismissible)
+    // loader up and throw unhandled.
+    var loaderOpen = true;
     IsmChatUtility.showLoader();
-    final path = await IsmChatUtility.makeDirectoryWithUrl(
-        urlPath: message.attachments?.first.mediaUrl ?? '',
-        fileName: message.attachments?.first.name ?? '');
-    if (path.path.isNotEmpty) {
-      final file = XFile(path.path);
+    try {
+      final name = (attachment?.name ?? '').trim();
+      final path = await IsmChatUtility.makeDirectoryWithUrl(
+        urlPath: mediaUrl,
+        fileName: name.isNotEmpty
+            ? name
+            : '${message.sentAt}.${attachment?.extension ?? 'bin'}',
+      );
       IsmChatUtility.closeLoader();
+      loaderOpen = false;
+      if (path.path.isEmpty) return;
       final result = await SharePlus.instance.share(ShareParams(
-        files: [file],
+        files: [XFile(path.path)],
       ));
       if (result.status == ShareResultStatus.success) {
         IsmChatUtility.showToast('Share your media');
         IsmChatLog.success('File shared: ${result.status}');
         IsmChatRoute.goBack();
       }
-    } else {
-      IsmChatUtility.closeLoader();
+    } catch (e, st) {
+      IsmChatLog.error('Sharing media failed: $e', st);
+    } finally {
+      if (loaderOpen) IsmChatUtility.closeLoader();
     }
   }
 

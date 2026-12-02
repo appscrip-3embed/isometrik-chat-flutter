@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -45,9 +46,19 @@ class IsmChatWallpaper {
     );
   }
 
+  /// Wallpapers are often full camera photos; decode them at screen size
+  /// (larger physical side) instead of full resolution.
+  static ImageProvider _resized(ImageProvider provider) {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return provider;
+    final size = views.first.physicalSize;
+    final width = math.max(size.width, size.height).ceil();
+    return width > 0 ? ResizeImage(provider, width: width) : provider;
+  }
+
   static ImageProvider _imageProvider(String backgroundImage) {
     if (backgroundImage.isValidUrl) {
-      return NetworkImage(backgroundImage);
+      return _resized(NetworkImage(backgroundImage));
     }
     if (!IsmChatProperties
         .chatPageProperties.backgroundImageUrl.isNullOrEmpty) {
@@ -56,6 +67,6 @@ class IsmChatWallpaper {
     if (backgroundImage.contains('packages/isometrik_chat_flutter/assets')) {
       return AssetImage(backgroundImage);
     }
-    return FileImage(File(backgroundImage));
+    return _resized(FileImage(File(backgroundImage)));
   }
 }

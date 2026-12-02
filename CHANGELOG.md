@@ -41,6 +41,31 @@
   so a row composed inside a thread is owned by the thread panel. Channel sends
   are unaffected.
 
+### Fixed
+
+- **Keyboard, emoji and attachments share one area** in the chat and thread
+  composers, so swapping them no longer moves the composer. On iOS the
+  keyboard replaces a panel in place instead of sliding up; Android keeps its
+  system animation over a still panel. Panels match the measured keyboard
+  height per orientation, also after a restart, and emoji / GIF search stays
+  visible above the keyboard. No host changes needed, but the iOS app must be
+  rebuilt (native plugin change). New: `IsmChatComposerPanelLayout`.
+- **The chat list updates right away.** The last message, order and unread
+  count of a chat no longer wait for a full database reload after a send, on
+  back press or for an incoming message. A reload that started earlier cannot
+  bring back the old text or count.
+  - New: `IsmChatConversationsController.updateConversationRow` (change one
+    row on screen, then save it), `showConversationRow` and
+    `canPreviewMessage`. `updateLastMessagOnCurrentTime` gained an optional
+    `save` (default `true`).
+- Delivered and read requests run in the background, so a slow one no longer
+  delays other incoming messages. They stay in order within a chat.
+- A burst of messages no longer sends one total-unread request per message.
+- A late send result no longer replaces a newer last message, and a failed
+  send shows the error icon in the chat list.
+- Opening another chat right after leaving one no longer breaks the new chat
+  or changes its last message.
+
 ## 0.0.1
 
 - Initial folder structer for architecture

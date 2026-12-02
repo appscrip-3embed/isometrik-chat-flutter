@@ -73,10 +73,17 @@ mixin IsmChatPageSendMessageDocumentMixin {
       return;
     }
 
-    final picked = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
-    );
+    // Throws when permission is denied or a picker is already open.
+    List<PlatformFile> picked;
+    try {
+      picked = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt'],
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Document picker failed: $e', st);
+      return;
+    }
 
     if (picked.isNotEmpty) {
       final files = IsmChatUtility.clampOutboundPickerSelection(picked);
@@ -186,13 +193,9 @@ mixin IsmChatPageSendMessageDocumentMixin {
     unawaited(_controller.scrollDown());
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(documentMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(documentMessage);
-      }
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
+      _controller.updateLastMessagOnCurrentTime(documentMessage);
     }
 
     final notificationTitle =
@@ -567,13 +570,9 @@ mixin IsmChatPageSendMessageDocumentMixin {
     _controller.isreplying = false;
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(documentMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(documentMessage);
-      }
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
+      _controller.updateLastMessagOnCurrentTime(documentMessage);
     }
 
     final notificationTitle =

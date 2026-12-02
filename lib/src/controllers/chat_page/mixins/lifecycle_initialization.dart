@@ -52,9 +52,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     if (generation != _controller.chatOpenGeneration) return;
     if (!IsmChatUtility.chatPageControllerRegistered) return;
 
+    if (!_controller._hasRecorder) {
+      _controller
+        ..recordVoice = AudioRecorder()
+        .._hasRecorder = true;
+    }
     _controller
       ..chatInputController.clear()
-      ..recordVoice = AudioRecorder()
       ..isActionAllowed = false
       .._generateReactionList()
       .._startAnimated()
@@ -141,6 +145,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
       } catch (_) {}
     }
     _controller.conversationDetailsApTimer?.cancel();
+    _controller._messageStatusTimer?.cancel();
+    _controller._messageStatusTimer = null;
     _controller._messagesReloadTimer?.cancel();
     _controller._messagesReloadTimer = null;
     _controller._pendingMessagesReloadId = null;
@@ -152,6 +158,12 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller.fabAnimationController?.dispose();
     _controller.holdController?.dispose();
     _controller.ifTimerMounted();
+    // Stops an in-progress recording (mic indicator) and frees the recorder.
+    _controller.forRecordTimer?.cancel();
+    if (_controller._hasRecorder) {
+      _controller._hasRecorder = false;
+      unawaited(_controller.recordVoice.dispose());
+    }
   }
 
   /// Sets up the current user details from configuration / loaded profile.
@@ -353,12 +365,16 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     final interval =
         IsmChatProperties.chatPageProperties.conversationDetailsApiInterval;
 
+    // Each chat open calls this; cancel the previous timer or they pile up
+    // (one details API call per interval per chat ever opened).
+    _controller.conversationDetailsApTimer?.cancel();
     _controller.conversationDetailsApTimer = Timer.periodic(
       interval,
       (Timer t) {
         if (!IsmChatUtility.chatPageControllerRegistered) {
           t.cancel();
           _controller.conversationDetailsApTimer?.cancel();
+          return;
         }
         if (_controller.conversation?.conversationId != null ||
             _controller.conversation?.conversationId?.isNotEmpty == true) {

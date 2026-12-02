@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 
 class IsmChatMetaData {
   IsmChatMetaData({
@@ -41,11 +42,11 @@ class IsmChatMetaData {
         profilePic: map['profilePic'] as String? ?? '',
         firstName: map['firstName'] as String? ?? '',
         lastName: map['lastName'] as String? ?? '',
-        customType: map['customType'].runtimeType == String
+        customType: map['customType'] is String
             ? {'${map['customType']}': map['customType']}
-            : map['customType'] as Map<String, dynamic>? ?? {},
+            : ismReadMap(map['customType']) ?? {},
         customMetaData: map['customMetaData'] != null
-            ? map['customMetaData'] as Map<String, dynamic>? ?? {}
+            ? ismReadMap(map['customMetaData']) ?? {}
             : map,
         assetList: map['assetList'] == null
             ? []
@@ -61,7 +62,7 @@ class IsmChatMetaData {
                   ),
                 ),
               ).toList(),
-        duration: Duration(seconds: map['duration'] as int? ?? 0),
+        duration: Duration(seconds: ismReadInt(map['duration']) ?? 0),
         replyMessage: map['replyMessage'] != null
             ? IsmChatReplyMessageModel.fromMap(
                 map['replyMessage'] as Map<String, dynamic>)

@@ -17,14 +17,14 @@ class IsmChatBlob {
   static Future<Uint8List?> getVideoThumbnailBytesWithPackage(
       Uint8List videoBytes) async {
     try {
-      print('=== TESTING NEW PACKAGE FUNCTION ===');
-      print(
+      _debugLog('=== TESTING NEW PACKAGE FUNCTION ===');
+      _debugLog(
           'Starting thumbnail generation with flutter_video_thumbnail_plus for ${videoBytes.length} bytes');
-      print('Platform: ${kIsWeb ? "Web" : "Mobile"}');
+      _debugLog('Platform: ${kIsWeb ? "Web" : "Mobile"}');
 
       if (kIsWeb) {
         // Web implementation - use thumbnailDataWeb for direct byte processing
-        print('🌐 WEB: Using thumbnailDataWeb for direct byte processing');
+        _debugLog('🌐 WEB: Using thumbnailDataWeb for direct byte processing');
 
         try {
           // Generate thumbnail using package with bytes directly
@@ -35,21 +35,21 @@ class IsmChatBlob {
           );
 
           if (thumbnailData != null && thumbnailData.isNotEmpty) {
-            print(
+            _debugLog(
                 '✅ SUCCESS: Web thumbnail generated: ${thumbnailData.length} bytes');
             return thumbnailData;
           } else {
-            print('❌ FAILED: Web package returned empty data');
+            _debugLog('❌ FAILED: Web package returned empty data');
             return null;
           }
         } catch (e) {
-          print('❌ ERROR: Web package failed: $e');
-          print('Stack trace: ${StackTrace.current}');
+          _debugLog('❌ ERROR: Web package failed: $e');
+          _debugLog('Stack trace: ${StackTrace.current}');
           return null;
         }
       } else {
         // Mobile implementation - save to temporary file first
-        print('📱 MOBILE: Creating temporary file for thumbnail generation');
+        _debugLog('📱 MOBILE: Creating temporary file for thumbnail generation');
 
         try {
           // Create a temporary file
@@ -57,12 +57,12 @@ class IsmChatBlob {
           final tempFile = File(
               '${tempDir.path}/temp_video_${DateTime.now().millisecondsSinceEpoch}.mp4');
           await tempFile.writeAsBytes(videoBytes);
-          print('Created temp file: ${tempFile.path}');
-          print('Temp file exists: ${await tempFile.exists()}');
-          print('Temp file size: ${await tempFile.length()} bytes');
+          _debugLog('Created temp file: ${tempFile.path}');
+          _debugLog('Temp file exists: ${await tempFile.exists()}');
+          _debugLog('Temp file size: ${await tempFile.length()} bytes');
 
           // Generate thumbnail using the package with file path
-          print(
+          _debugLog(
               'Calling FlutterVideoThumbnailPlus.thumbnailData with file path...');
           final thumbnailData = await FlutterVideoThumbnailPlus.thumbnailData(
             video: tempFile.path,
@@ -72,28 +72,28 @@ class IsmChatBlob {
             quality: 95,
           );
 
-          print('Package returned: ${thumbnailData?.length ?? 0} bytes');
+          _debugLog('Package returned: ${thumbnailData?.length ?? 0} bytes');
 
           // Clean up temp file
           await tempFile.delete();
-          print('Deleted temp file');
+          _debugLog('Deleted temp file');
 
           if (thumbnailData != null && thumbnailData.isNotEmpty) {
-            print(
+            _debugLog(
                 '✅ SUCCESS: Mobile thumbnail generated: ${thumbnailData.length} bytes');
             return thumbnailData;
           } else {
-            print('❌ FAILED: Mobile package returned empty data');
+            _debugLog('❌ FAILED: Mobile package returned empty data');
             return null;
           }
         } catch (e) {
-          print('❌ ERROR: Mobile package failed: $e');
-          print('Stack trace: ${StackTrace.current}');
+          _debugLog('❌ ERROR: Mobile package failed: $e');
+          _debugLog('Stack trace: ${StackTrace.current}');
           return null;
         }
       }
     } catch (e) {
-      print('❌ ERROR: Test function failed: $e');
+      _debugLog('❌ ERROR: Test function failed: $e');
       return null;
     }
   }
@@ -120,4 +120,9 @@ class IsmChatBlob {
   static void listenTabAndRefeshOne() {}
 
   static void openNewTab(String route) {}
+}
+
+/// Debug-only logging: `print` also runs in release builds.
+void _debugLog(Object? message) {
+  if (kDebugMode) debugPrint('$message');
 }

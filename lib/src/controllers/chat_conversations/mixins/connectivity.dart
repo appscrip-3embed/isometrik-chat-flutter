@@ -16,21 +16,22 @@ mixin IsmChatConversationsConnectivityMixin on GetxController {
     _controller.connectivity = Connectivity();
     _controller.connectivitySubscription =
         _controller.connectivity?.onConnectivityChanged.listen((event) async {
+      if (Get.isRegistered<IsmChatMqttController>()) {
+        // Network switch: drop a socket that is probably dead already.
+        Get.find<IsmChatMqttController>().onNetworkChanged(event);
+      }
       await _controller.ensureMqttConnectionForChatList();
       _sendPendingMessage();
     });
   }
 
   /// Sends any pending messages if the internet is available.
+  ///
+  /// Flushes **all** chats (empty conversationId): pending in background
+  /// conversations used to wait until that chat was opened again.
   void _sendPendingMessage() async {
     if (await IsmChatUtility.isNetworkAvailable) {
-      if (_controller.currentConversation?.conversationId?.isNotEmpty == true) {
-        {
-          _controller.sendPendingMessgae(
-              conversationId:
-                  _controller.currentConversation?.conversationId ?? '');
-        }
-      }
+      unawaited(_controller.sendPendingMessgae());
     }
   }
 }

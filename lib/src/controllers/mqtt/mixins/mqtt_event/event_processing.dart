@@ -1,5 +1,7 @@
 // coverage:ignore-file
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
+import 'dart:async';
+
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/block_unblock.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/broadcast.dart';
@@ -23,10 +25,31 @@ mixin IsmChatMqttEventProcessingMixin {
   /// Handles incoming MQTT events and routes them to appropriate handlers.
   ///
   /// - `event`: The MQTT event to process
-  void onMqttEvent({required EventModel event}) async {
+  Future<void> onMqttEvent({required EventModel event}) async {
+    final self = this;
+    if (self is IsmChatMqttEventVariablesMixin &&
+        (self as IsmChatMqttEventVariablesMixin).isMqttDisposed) {
+      return;
+    }
+    // Handlers are fire-and-forget async functions. Running the dispatch in a
+    // guarded zone catches their errors (and those of any future or timer
+    // they start), so a malformed payload is logged instead of reaching the
+    // host app's uncaught-error handler.
+    runZonedGuarded(
+      () => _dispatchMqttEvent(event),
+      (error, stack) => IsmChatLog.error(
+        'MQTT event handling failed (${event.payload['action']}): $error',
+        stack,
+      ),
+    );
+  }
+
+  void _dispatchMqttEvent(EventModel event) {
     final self = this;
     if (self is IsmChatMqttEventVariablesMixin) {
-      (self as IsmChatMqttEventVariablesMixin).eventStreamController.add(event);
+      final controller =
+          (self as IsmChatMqttEventVariablesMixin).eventStreamController;
+      if (!controller.isClosed) controller.add(event);
     }
     final payload = event.payload;
     if (!['chatMessageSentBulk', 'chatMessageSent']
@@ -49,8 +72,9 @@ mixin IsmChatMqttEventProcessingMixin {
           (self as IsmChatMqttEventMessageHandlersMixin)
               .handleLocalNotification(message);
         }
-        vars.deliverdActions.clear();
-        vars.readActions.clear();
+        // Receipts queued in deliverdActions / readActions are not cleared
+        // here: their debounce reads the lists when it fires, and clearing
+        // them dropped read/delivered ticks that arrived in between.
         vars.eventQueue.add(message);
         if (!vars.isEventProcessing) {
           _eventProcessQueue();
@@ -70,16 +94,21 @@ mixin IsmChatMqttEventProcessingMixin {
       if (vars.isEventProcessing) return;
       vars.isEventProcessing = true;
       try {
-        while (vars.eventQueue.isNotEmpty) {
+        while (vars.eventQueue.isNotEmpty && !vars.isMqttDisposed) {
           final event = vars.eventQueue.removeFirst();
-          if (self is IsmChatMqttEventMessageHandlersMixin) {
-            await (self as IsmChatMqttEventMessageHandlersMixin)
-                .handleMessage(event);
+          // Per message: one failing message must not stall the rest.
+          try {
+            if (self is IsmChatMqttEventMessageHandlersMixin) {
+              await (self as IsmChatMqttEventMessageHandlersMixin)
+                  .handleMessage(event);
+            }
+          } catch (e, stack) {
+            IsmChatLog.error(
+              'Error handling MQTT message ${event.messageId}: $e',
+              stack,
+            );
           }
         }
-      } catch (e, stack) {
-        IsmChatLog.error(
-            'Error during event processing: $e Stack trace: $stack ');
       } finally {
         vars.isEventProcessing = false;
       }
@@ -172,6 +201,13 @@ mixin IsmChatMqttEventProcessingMixin {
               .handleDeletChatFromLocal(actionModel);
           (self as IsmChatMqttEventUtilitiesMixin)
               .handleUnreadMessages(actionModel.userDetails?.userId ?? '');
+        }
+        break;
+      case IsmChatActionEvents.conversationPinned:
+      case IsmChatActionEvents.conversationUnpinned:
+        if (self is IsmChatMqttEventConversationOperationsMixin) {
+          (self as IsmChatMqttEventConversationOperationsMixin)
+              .handleConversationPin(actionModel);
         }
         break;
       case IsmChatActionEvents.memberLeave:

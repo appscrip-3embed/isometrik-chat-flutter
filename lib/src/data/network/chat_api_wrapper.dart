@@ -87,6 +87,9 @@ class IsmChatApiWrapper {
         hasError: true,
         errorCode: 1000,
       );
+    } catch (_) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      rethrow;
     }
   }
 
@@ -124,6 +127,9 @@ class IsmChatApiWrapper {
         hasError: true,
         errorCode: 1000,
       );
+    } catch (_) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      rethrow;
     }
   }
 
@@ -166,6 +172,9 @@ class IsmChatApiWrapper {
         hasError: true,
         errorCode: 1000,
       );
+    } catch (_) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      rethrow;
     }
   }
 
@@ -207,6 +216,9 @@ class IsmChatApiWrapper {
         hasError: true,
         errorCode: 1000,
       );
+    } catch (_) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      rethrow;
     }
   }
 
@@ -248,6 +260,22 @@ class IsmChatApiWrapper {
         hasError: true,
         errorCode: 1000,
       );
+    } catch (_) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      rethrow;
+    }
+  }
+
+  /// Offline, DNS, TLS and socket errors (`ClientException`,
+  /// `SocketException`, `HandshakeException`) skipped the `closeLoader` call
+  /// above, and the loader is not dismissible, so the UI stayed locked.
+  ///
+  /// The error is still rethrown: repositories catch it, and the send and
+  /// offline-queue paths rely on "threw" meaning "never reached the server,
+  /// keep it pending" (an error response means "rejected, mark failed").
+  void _closeLoaderOnFailure({required bool showLoader}) {
+    if (showLoader) {
+      IsmChatUtility.closeLoader();
     }
   }
 

@@ -6,34 +6,55 @@ part of '../isometrik_chat_flutter.dart';
 /// and resource management.
 mixin IsmChatDelegateCleanupMixin {
   /// Logs out and cleans up all resources.
+  ///
+  /// Order matters: MQTT and the controllers stop first so no event or
+  /// in-flight handler writes into the database while (or after) it is
+  /// cleared, then the local data is wiped.
   Future<void> logout() async {
     try {
       IsmChatCallMeetingLiveness.clear();
-      await IsmChatConfig.dbWrapper?.deleteChatLocalDb();
+      if (Get.isRegistered<IsmChatMqttController>()) {
+        final mqttController = Get.find<IsmChatMqttController>();
+        mqttController.mqttHelper
+            .unsubscribeTopics(mqttController.subscribedTopics);
+      }
+      // onClose tears the MQTT client down even while it is reconnecting.
+      await _deleteIfRegistered<IsmChatMqttController>();
       await Future.wait([
-        Get.delete<IsmChatConversationsController>(
-            tag: IsmChat.i.chatListPageTag, force: true),
-        Get.delete<IsmChatCommonController>(force: true),
-        Get.delete<IsmChatMqttController>(force: true),
+        _deleteIfRegistered<IsmChatPageController>(tag: IsmChat.i.chatPageTag),
+        _deleteIfRegistered<IsmChatConversationsController>(
+          tag: IsmChat.i.chatListPageTag,
+        ),
+        _deleteIfRegistered<IsmChatCommonController>(),
         // Drop cached storage-quota usage/media so the next user starts clean.
-        if (Get.isRegistered<IsmChatStorageQuotaController>())
-          Get.delete<IsmChatStorageQuotaController>(force: true),
+        _deleteIfRegistered<IsmChatStorageQuotaController>(),
         // Drop any open thread panel state (replies are memory-only).
-        if (Get.isRegistered<IsmChatThreadController>())
-          Get.delete<IsmChatThreadController>(force: true),
+        _deleteIfRegistered<IsmChatThreadController>(),
       ]);
+      await IsmChatConfig.dbWrapper?.clearChatLocalDb();
+      // Decoded local media of the previous account.
+      IsmChatLocalBytesCache.clear();
     } catch (e, st) {
       IsmChatLog.error('Error $e stackTree $st');
+    }
+  }
+
+  Future<void> _deleteIfRegistered<T>({String? tag}) async {
+    try {
+      if (Get.isRegistered<T>(tag: tag)) {
+        await Get.delete<T>(tag: tag, force: true);
+      }
+    } catch (e, st) {
+      IsmChatLog.error('logout: deleting $T failed: $e', st);
     }
   }
 
   /// Disconnects from MQTT.
   Future<void> disconnectMQTT() async {
     if (Get.isRegistered<IsmChatMqttController>()) {
-      final mqttController = Get.find<IsmChatMqttController>();
-      if (mqttController.connectionState == IsmChatConnectionState.connected) {
-        mqttController.mqttHelper.disconnect();
-      }
+      // Stays disconnected: health checks / connectivity / resume used to
+      // reconnect within ~90 s. Safe when already down.
+      Get.find<IsmChatMqttController>().disconnectByUser();
     }
   }
 
@@ -48,6 +69,12 @@ mixin IsmChatDelegateCleanupMixin {
     bool deleteFromServer = true,
     bool shouldUpdateLocal = true,
   }) async {
+    if (!IsmChatUtility.conversationControllerRegistered) {
+      IsmChatLog.error(
+        'IsmChat.i.deleteChat ignored: the chat list controller is not initialized',
+      );
+      return;
+    }
     await IsmChatUtility.conversationController.deleteChat(
       conversationId,
       deleteFromServer: deleteFromServer,
@@ -57,9 +84,11 @@ mixin IsmChatDelegateCleanupMixin {
 
   /// Deletes a chat from the database.
   Future<bool> deleteChatFormDB(String isometrickChatId,
-          {String conversationId = ''}) async =>
-      await Get.find<IsmChatMqttController>()
-          .deleteChatFormDB(isometrickChatId, conversationId: conversationId);
+      {String conversationId = ''}) async {
+    if (!Get.isRegistered<IsmChatMqttController>()) return false;
+    return Get.find<IsmChatMqttController>()
+        .deleteChatFormDB(isometrickChatId, conversationId: conversationId);
+  }
 
   /// Exits a group conversation.
   Future<void> exitGroup({

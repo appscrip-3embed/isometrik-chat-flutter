@@ -61,7 +61,8 @@ class ChatList extends StatelessWidget {
                 chatPageTheme: IsmChatPageTheme(
                   centerMessageTheme:
                       const IsmChatCenterMessageTheme(textColor: Colors.white),
-                  // Mobile: widen bubbles to 80% of screen (SDK default is 60%).
+                  // Mobile: widen bubbles to 80% of screen (SDK default matches
+                  // media width via chatMediaBubbleMaxWidth).
                   // Web keeps SDK defaults when this is null.
                   messageConstraints: IsmChatResponsive.isWeb(context)
                       ? null
@@ -101,6 +102,7 @@ class ChatList extends StatelessWidget {
                 features: [
                   ...ismChatDefaultPageFeatures,
                   IsmChatFeature.edit,
+                  IsmChatFeature.pinConversation,
                 ],
                 // Configure the interval for periodic conversation details API calls
                 // Default is 1 minute. You can customize it as needed:

@@ -137,11 +137,7 @@ class IsmChatThreadComposer extends StatelessWidget {
                             cursorColor: _textFiledTheme?.cursorColor ??
                                 IsmChatConfig.chatTheme.primaryColor,
                             onSubmitted: (_) => _sendText(),
-                            // Tapping the field while the emoji panel is
-                            // open must swap it for the keyboard; the focus
-                            // listener alone misses this when the field
-                            // already has focus.
-                            onTap: controller.hideEmojiBoardForKeyboard,
+                            onTap: controller.onReplyFieldTap,
                             onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
                             onChanged: controller.handleComposerTextChanged,
                             decoration: InputDecoration(
@@ -182,7 +178,12 @@ class IsmChatThreadComposer extends StatelessWidget {
                         if (_props.showAttachments &&
                             !controller.isEditing &&
                             !IsmChatResponsive.isWeb(context))
-                          const _ThreadAttachmentIcon(),
+                          // Part of the field for onTapOutside: otherwise
+                          // pressing it hides the keyboard before the tap
+                          // opens the panel, and the composer dips.
+                          const TextFieldTapRegion(
+                            child: _ThreadAttachmentIcon(),
+                          ),
                           ],
                         ),
                       ],
@@ -307,9 +308,16 @@ class _ThreadEmojiButton extends StatelessWidget {
               child: child,
             ),
             child: controller.showEmojiBoard
-                ? Icon(Icons.keyboard_rounded, key: UniqueKey())
+                // Fixed keys: the icon only animates when it changes.
+                ? const Icon(
+                    Icons.keyboard_rounded,
+                    key: ValueKey('ism-thread-emoji-keyboard-icon'),
+                  )
                 : IsmChatProperties.chatPageProperties.emojiIcon ??
-                    Icon(Icons.emoji_emotions_rounded, key: UniqueKey()),
+                    const Icon(
+                      Icons.emoji_emotions_rounded,
+                      key: ValueKey('ism-thread-emoji-smile-icon'),
+                    ),
           ),
           onPressed: () {
             final conv = controller.conversation;
@@ -529,25 +537,36 @@ class _ThreadMicOrSendButton extends StatelessWidget {
       audioPath = 'audio_thread_${DateTime.now().millisecondsSinceEpoch}.m4a';
     }
 
-    if (!kIsWeb) {
-      const encoder = AudioEncoder.aacLc;
-      if (!await page.isEncoderSupported(encoder)) {
-        controller.cancelRecordingUi();
-        return;
+    // `start` throws when the mic is busy (a call, another app).
+    try {
+      if (!kIsWeb) {
+        const encoder = AudioEncoder.aacLc;
+        if (!await page.isEncoderSupported(encoder)) {
+          controller.cancelRecordingUi();
+          return;
+        }
+        const config = RecordConfig(encoder: encoder, numChannels: 1);
+        await page.recordVoice.start(config, path: audioPath);
+      } else {
+        await page.recordVoice.start(
+          const RecordConfig(encoder: AudioEncoder.wav),
+          path: audioPath,
+        );
       }
-      const config = RecordConfig(encoder: encoder, numChannels: 1);
-      await page.recordVoice.start(config, path: audioPath);
-    } else {
-      await page.recordVoice.start(
-        const RecordConfig(encoder: AudioEncoder.wav),
-        path: audioPath,
-      );
+    } catch (e, st) {
+      IsmChatLog.error('Starting thread voice recording failed: $e', st);
+      controller.cancelRecordingUi();
     }
   }
 
   Future<void> _finishRecordingAndSend(IsmChatPageController page) async {
     final secondsCaptured = controller.recordingSeconds;
-    final audioPath = await page.recordVoice.stop() ?? '';
+    var audioPath = '';
+    try {
+      audioPath = await page.recordVoice.stop() ?? '';
+    } catch (e, st) {
+      IsmChatLog.error('Stopping thread voice recording failed: $e', st);
+    }
     controller.cancelRecordingUi();
     if (audioPath.isEmpty) return;
 

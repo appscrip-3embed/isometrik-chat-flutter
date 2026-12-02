@@ -35,7 +35,11 @@ class IsmChatMediaGridLayout {
   /// Web keeps the older fit-inside-a-box behavior.
   static const double webMediaMaxHeight = 250;
 
-  /// Same max inner width as [IsmChatImageMessage] still/GIF bubbles.
+  /// Shared max *content* width for image, document, contact, location, link,
+  /// and the text that sits inside a bubble.
+  ///
+  /// Reuse this instead of a one-off screen fraction. For the painted bubble
+  /// shell (text and media must match), use [chatBubbleShellMaxWidth].
   static double chatMediaBubbleMaxWidth(
     double screenWidth, {
     required bool isWeb,
@@ -43,6 +47,18 @@ class IsmChatMediaGridLayout {
       isWeb
           ? screenWidth * .35
           : screenWidth * mobileMediaWidthFactor - mobileMediaWidthReduction;
+
+  /// Painted bubble shell max width — same for long text and media cards.
+  ///
+  /// [horizontalChrome] is bubble padding.horizontal plus border on both
+  /// sides (e.g. `Border.all(width: 1)` → 2). Content inside stays at
+  /// [chatMediaBubbleMaxWidth]; the shell grows just enough to hold it.
+  static double chatBubbleShellMaxWidth(
+    double screenWidth, {
+    required bool isWeb,
+    double horizontalChrome = 0,
+  }) =>
+      chatMediaBubbleMaxWidth(screenWidth, isWeb: isWeb) + horizontalChrome;
 
   /// Tallest frame [chatMediaFrameSize] can return.
   static double chatMediaMaxHeight(

@@ -185,6 +185,8 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
 
   /// Sets up input controllers and focus node listeners.
   void _intputAndFocustNode() {
+    if (_controller._inputListenersAdded) return;
+    _controller._inputListenersAdded = true;
     if (IsmChatProperties.chatPageProperties.features
         .contains(IsmChatFeature.audioMessage)) {
       _controller.chatInputController.addListener(() {
@@ -203,9 +205,12 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
           _controller.showEmojiBoard = false;
           _controller.showAttachmentBoard = false;
         }
+        // conversation is null right after leaving a group.
+        final conversation = _controller.conversation;
+        if (conversation == null) return;
         IsmChatProperties.chatPageProperties.meessageFieldFocusNode?.call(
             IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
-            _controller.conversation!,
+            conversation,
             _controller.messageFocusNode.hasFocus);
       },
     );
@@ -213,6 +218,8 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
 
   /// Initializes animation controllers for hold gestures.
   void _startAnimated() {
+    // Recreated on every chat open; release the previous one.
+    _controller.holdController?.dispose();
     _controller.holdController = AnimationController(
       vsync: _controller,
       duration: IsmChatConstants.transitionDuration,

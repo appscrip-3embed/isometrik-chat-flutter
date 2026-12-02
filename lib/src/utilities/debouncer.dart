@@ -66,6 +66,12 @@ class IsmChatDebounce {
     }
     _timer = Timer(duration, action);
   }
+
+  /// Cancels a pending action, if any.
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+  }
 }
 
 /// Debouncer utility for action events (faster than [IsmChatDebounce]).
@@ -124,5 +130,11 @@ class IsmChatActionDebounce {
       _timer!.cancel();
     }
     _timer = Timer(duration, action);
+  }
+
+  /// Cancels a pending action, if any.
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
   }
 }

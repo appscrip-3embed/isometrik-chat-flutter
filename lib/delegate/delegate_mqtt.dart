@@ -14,7 +14,7 @@ mixin IsmChatDelegateMqttMixin {
   }) async {
     if (Get.isRegistered<IsmChatMqttController>()) {
       IsmChatConfig.showNotification = showNotification;
-      Get.find<IsmChatMqttController>().onMqttEvent(
+      await Get.find<IsmChatMqttController>().onMqttEvent(
         event: event,
       );
     }
@@ -30,7 +30,10 @@ mixin IsmChatDelegateMqttMixin {
     }
     var mqttController = Get.find<IsmChatMqttController>();
     mqttController.eventListeners.add(listener);
-    return mqttController.eventStreamController.stream.listen(listener);
+    final subscription =
+        mqttController.eventStreamController.stream.listen(listener);
+    mqttController.eventListenerSubscriptions[listener] = subscription;
+    return subscription;
   }
 
   /// Removes an event listener from the MQTT event stream.
@@ -40,10 +43,11 @@ mixin IsmChatDelegateMqttMixin {
     if (Get.isRegistered<IsmChatMqttController>()) {
       var mqttController = Get.find<IsmChatMqttController>();
       mqttController.eventListeners.remove(listener);
-      await mqttController.eventStreamController.stream.drain();
-      for (var listener in mqttController.eventListeners) {
-        mqttController.eventStreamController.stream.listen(listener);
-      }
+      // Cancel only this listener's subscription. The old drain() waited on
+      // a stream that never closes, so this call never returned.
+      await mqttController.eventListenerSubscriptions
+          .remove(listener)
+          ?.cancel();
     }
   }
 
@@ -68,8 +72,11 @@ mixin IsmChatDelegateMqttMixin {
   /// Reconnects MQTT when disconnected (e.g. while on chat list).
   Future<void> ensureMqttConnected({bool refreshChatList = true}) async {
     if (Get.isRegistered<IsmChatMqttController>()) {
-      await Get.find<IsmChatMqttController>()
-          .ensureMqttConnected(refreshChatList: refreshChatList);
+      await Get.find<IsmChatMqttController>().ensureMqttConnected(
+        refreshChatList: refreshChatList,
+        // The host asking explicitly lifts a disconnectMQTT() stop.
+        userInitiated: true,
+      );
     }
   }
 }

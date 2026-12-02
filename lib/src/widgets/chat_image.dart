@@ -4,8 +4,9 @@ import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/src/res/res.dart';
+import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/utilities/utilities.dart';
 
 String _buildInitials(String name, {int maxLetters = 2}) {
@@ -75,8 +76,15 @@ class IsmChatImage extends StatelessWidget {
   final bool _isProfileImage;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-        dimension: _isProfileImage ? dimensions : context.width * 0.6,
+  Widget build(BuildContext context) {
+    final side = _isProfileImage ? dimensions : MediaQuery.sizeOf(context).width * 0.6;
+    // Avatars and thumbnails are small squares; decode them at that size
+    // rather than the full source image.
+    final decodeWidth = side == null
+        ? null
+        : IsmChatImageDecodeSize.cover(context, Size.square(side));
+    return SizedBox.square(
+        dimension: side,
         child: ClipRRect(
           borderRadius: _isProfileImage
               ? BorderRadius.circular(dimensions! / 2)
@@ -87,7 +95,8 @@ class IsmChatImage extends StatelessWidget {
                   initialsColor: initialsColor,
                   imageUrl: imageUrl,
                   isProfileImage: _isProfileImage,
-                  name: _name)
+                  name: _name,
+                  decodeWidth: decodeWidth)
               : isBytes
                   ? _MemeroyImage(
                       backgroundColor: backgroundColor,
@@ -95,6 +104,7 @@ class IsmChatImage extends StatelessWidget {
                       imageUrl: imageUrl,
                       name: _name,
                       isProfileImage: _isProfileImage,
+                      decodeWidth: decodeWidth,
                     )
                   : _FileImage(
                       backgroundColor: backgroundColor,
@@ -102,9 +112,11 @@ class IsmChatImage extends StatelessWidget {
                       imageUrl: imageUrl,
                       name: _name,
                       isProfileImage: _isProfileImage,
+                      decodeWidth: decodeWidth,
                     ),
         ),
       );
+  }
 }
 
 class _FileImage extends StatelessWidget {
@@ -114,7 +126,9 @@ class _FileImage extends StatelessWidget {
     required this.isProfileImage,
     this.backgroundColor,
     this.initialsColor,
+    this.decodeWidth,
   });
+  final int? decodeWidth;
   final String imageUrl;
   final String name;
   final bool isProfileImage;
@@ -136,6 +150,7 @@ class _FileImage extends StatelessWidget {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      cacheWidth: decodeWidth,
       errorBuilder: (_, __, ___) => _ErrorImage(
         backgroundColor: backgroundColor,
         initialsColor: initialsColor,
@@ -153,7 +168,9 @@ class _MemeroyImage extends StatelessWidget {
     required this.isProfileImage,
     this.backgroundColor,
     this.initialsColor,
+    this.decodeWidth,
   });
+  final int? decodeWidth;
   final String imageUrl;
   final String name;
   final bool isProfileImage;
@@ -164,7 +181,7 @@ class _MemeroyImage extends StatelessWidget {
   Widget build(BuildContext context) {
     Uint8List? bytes;
     if (imageUrl.isNotEmpty && imageUrl != 'null') {
-      bytes = imageUrl.strigToUnit8List;
+      bytes = IsmChatLocalBytesCache.decode(imageUrl);
     }
     if (bytes == null || bytes.isEmpty) {
       return _ErrorImage(
@@ -179,6 +196,7 @@ class _MemeroyImage extends StatelessWidget {
       fit: BoxFit.cover,
       width: double.infinity,
       height: double.infinity,
+      cacheWidth: decodeWidth,
       errorBuilder: (_, __, ___) => _ErrorImage(
         backgroundColor: backgroundColor,
         initialsColor: initialsColor,
@@ -196,9 +214,11 @@ class _NetworkImage extends StatelessWidget {
     required String name,
     this.backgroundColor,
     this.initialsColor,
+    this.decodeWidth,
   })  : _isProfileImage = isProfileImage,
         _name = name;
 
+  final int? decodeWidth;
   final String imageUrl;
   final Color? backgroundColor;
   final Color? initialsColor;
@@ -221,6 +241,7 @@ class _NetworkImage extends StatelessWidget {
         fit: BoxFit.cover,
         alignment: Alignment.center,
         cacheKey: imageUrl,
+        memCacheWidth: decodeWidth,
         // DecorationImage in imageBuilder decodes async; failures (e.g. SVG
         // cached as a file) skip errorWidget — use Image.errorBuilder instead.
         imageBuilder: (context, imageProvider) => Image(

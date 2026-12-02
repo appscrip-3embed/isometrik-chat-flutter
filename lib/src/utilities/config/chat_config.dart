@@ -20,8 +20,11 @@ class IsmChatConfig {
   /// **Reuse:** any controller/utility that only needs an optional BuildContext
   /// (keyboard insets, hide-keyboard side effects, etc.) should call this.
   static BuildContext? get contextOrNull {
-    final navContext = kNavigatorKey.currentContext;
-    if (navContext != null) return navContext;
+    try {
+      // kNavigatorKey is `late` too: reading it before initialize threw.
+      final navContext = kNavigatorKey.currentContext;
+      if (navContext != null) return navContext;
+    } catch (_) {}
     try {
       return context;
     } catch (_) {

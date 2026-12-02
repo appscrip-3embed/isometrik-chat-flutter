@@ -29,7 +29,11 @@ class _VideoTrimmerViewState extends State<IsmVideoTrimmerView> {
   var isPlaying = false.obs;
   var playPausedAction = true;
   var descriptionTEC = TextEditingController();
-  final arguments = Get.arguments as Map<String, dynamic>? ?? {};
+  // Get.arguments is global GetX state; a host route may have set a non-map
+  // value, and the cast threw while this State was being constructed.
+  final Map<String, dynamic> arguments = Get.arguments is Map<String, dynamic>
+      ? Get.arguments as Map<String, dynamic>
+      : <String, dynamic>{};
   var file = XFile('');
 
   @override
@@ -42,11 +46,27 @@ class _VideoTrimmerViewState extends State<IsmVideoTrimmerView> {
   }
 
   void loadVideo(String url) async {
-    await trimmer.loadVideo(videoFile: File(url));
+    try {
+      await trimmer.loadVideo(videoFile: File(url));
+    } catch (e, st) {
+      IsmChatLog.error('Trimmer could not load video: $e', st);
+      return;
+    }
+    if (!mounted) return;
     trimmer.videoPlayerController?.addListener(checkVideo);
   }
 
+  @override
+  void dispose() {
+    // The trimmer's player outlived the page (and called setState on it).
+    trimmer.videoPlayerController?.removeListener(checkVideo);
+    trimmer.dispose();
+    descriptionTEC.dispose();
+    super.dispose();
+  }
+
   void checkVideo() async {
+    if (!mounted) return;
     if (trimmer.videoPlayerController?.value.isPlaying == false) {
       setState(() {
         playPausedAction = true;
@@ -104,11 +124,13 @@ class _VideoTrimmerViewState extends State<IsmVideoTrimmerView> {
                   startValue: startValue.value,
                   endValue: endValue.value,
                 );
+                if (!mounted) return;
                 isPlaying.value = playBackState;
                 playPausedAction = true;
                 setState(() {});
                 if (playBackState == false) return;
                 await Future<void>.delayed(const Duration(milliseconds: 1000));
+                if (!mounted) return;
                 playPausedAction = false;
                 setState(() {});
               },

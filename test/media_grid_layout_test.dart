@@ -63,6 +63,23 @@ void main() {
       );
     });
 
+    test('chatBubbleShellMaxWidth adds horizontal chrome', () {
+      const screenWidth = 400.0;
+      const chrome = 10.0;
+      final content = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+        screenWidth,
+        isWeb: false,
+      );
+      expect(
+        IsmChatMediaGridLayout.chatBubbleShellMaxWidth(
+          screenWidth,
+          isWeb: false,
+          horizontalChrome: chrome,
+        ),
+        content + chrome,
+      );
+    });
+
     group('chatMediaFrameSize (mobile)', () {
       const screenWidth = 400.0;
       // 3/4 of the screen minus the reduction: 300 - 30 = 270.

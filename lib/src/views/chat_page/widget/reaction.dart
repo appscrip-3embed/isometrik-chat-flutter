@@ -64,10 +64,15 @@ class _ImsChatReactionState extends State<ImsChatReaction> {
       children: List.generate(
           showCount ? 3 : widget.message.reactions?.length ?? 0, (index) {
         var reactionName = widget.message.reactions?[index].emojiKey;
-        var reactionValue =
-            IsmChatEmoji.values.firstWhere((e) => e.value == reactionName);
-        var reaction = widget._controller.reactions
-            .firstWhere((e) => e.name == reactionValue.emojiKeyword);
+        // Skip reactions this SDK has no emoji for instead of throwing in
+        // build (which greyed out the whole bubble).
+        final reactionValue = IsmChatEmoji.tryFromValue(reactionName);
+        final reaction = reactionValue == null
+            ? null
+            : widget._controller.reactions
+                .where((e) => e.name == reactionValue.emojiKeyword)
+                .firstOrNull;
+        if (reaction == null) return const SizedBox.shrink();
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {

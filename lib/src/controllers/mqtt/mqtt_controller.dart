@@ -1,10 +1,15 @@
 // coverage:ignore-file
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event.dart';
+import 'package:mqtt_client/mqtt_client.dart';
 
 /// A controller class that handles MQTT communication for the chat functionality.
 /// This controller manages MQTT connections, message handling, and various chat events.
@@ -58,7 +63,7 @@ class IsmChatMqttController extends GetxController
   List<String>? _savedExtraTopics;
   List<String>? _savedTopicChannels;
   bool _savedAutoReconnect = true;
-  bool _savedEnableLogging = true;
+  bool _savedEnableLogging = kDebugMode;
 
   /// True after a successful [MqttHelper.initialize] for this session. Used to
   /// decide between a soft broker auto-reconnect nudge and a full re-init.
@@ -88,6 +93,23 @@ class IsmChatMqttController extends GetxController
   /// initialize concurrently — overlapping inits tear each other's client down
   /// and were a source of the zombie-connection event loss.
   bool _initInFlight = false;
+
+  /// Set by [disconnectByUser]: automatic paths (health check, connectivity,
+  /// disconnect debounce, resume) must not reconnect until the host asks.
+  bool _userDisconnected = false;
+
+  /// The broker rejected the credentials; retrying them cannot succeed.
+  bool _authRejected = false;
+
+  /// Consecutive failed full re-inits, for exponential backoff.
+  int _reinitFailures = 0;
+  DateTime? _nextReinitAt;
+  Timer? _reinitRetryTimer;
+
+  /// Last PONG from the broker, to spot a dead socket on resume.
+  DateTime? _lastPongAt;
+
+  AppLifecycleListener? _lifecycleListener;
 
   /// Whether a usable MQTT server config is present. Guards every init /
   /// reconnect path against firing before [setup] has supplied the config —
@@ -122,6 +144,75 @@ class IsmChatMqttController extends GetxController
   /// Chat delegate for handling chat-related callbacks.
   final chatDelegate = IsmChatDelegate();
 
+  @override
+  void onInit() {
+    super.onInit();
+    try {
+      _lifecycleListener = AppLifecycleListener(onStateChange: _onAppLifecycle);
+    } catch (e) {
+      // No widgets binding (pure unit tests): lifecycle hints unavailable.
+      IsmChatLog.error('MQTT lifecycle listener unavailable: $e');
+    }
+  }
+
+  /// Keeps [isAppInBackground] accurate (it was never set, so read receipts
+  /// went out while backgrounded) and checks the connection on resume, also
+  /// when the host does not mount the SDK chat list.
+  void _onAppLifecycle(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.resumed:
+        isAppInBackground = false;
+        nudgeReconnectAfterAppResume();
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        isAppInBackground = true;
+        break;
+      case AppLifecycleState.inactive:
+        break;
+    }
+  }
+
+  String? _lastNetworkSignature;
+  DateTime? _lastNetworkForcedReconnectAt;
+
+  /// Connectivity changed (e.g. Wi-Fi <-> mobile data). The old socket is
+  /// usually dead, but the client keeps reporting connected until the
+  /// keep-alive times out (up to ~40 s), and messages sent meanwhile are
+  /// lost. Reconnect right away when the network actually changed.
+  void onNetworkChanged(List<ConnectivityResult> results) {
+    if (isMqttDisposed || _userDisconnected || _authRejected) return;
+    final online =
+        results.isNotEmpty && results.any((r) => r != ConnectivityResult.none);
+    final signature = (results.map((r) => r.name).toList()..sort()).join(',');
+    final changed = signature != _lastNetworkSignature;
+    _lastNetworkSignature = signature;
+    if (!online || !changed) return;
+    if (!mqttHelper.isConnected) {
+      unawaited(ensureMqttConnected());
+      return;
+    }
+    final last = _lastNetworkForcedReconnectAt;
+    final now = DateTime.now();
+    if (last != null && now.difference(last) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastNetworkForcedReconnectAt = now;
+    mqttHelper.forceReconnect();
+  }
+
+  /// Disconnects and keeps it that way until [ensureMqttConnected] is called
+  /// by the host (`IsmChat.i.ensureMqttConnected`) or [setup] runs again.
+  void disconnectByUser() {
+    _userDisconnected = true;
+    _disconnectDebounceTimer?.cancel();
+    _disconnectDebounceTimer = null;
+    _reinitRetryTimer?.cancel();
+    _reinitRetryTimer = null;
+    mqttHelper.disconnect();
+  }
+
   /// Sets up the MQTT controller with necessary configurations.
   ///
   /// Parameters:
@@ -134,6 +225,11 @@ class IsmChatMqttController extends GetxController
     required IsmMqttProperties mqttProperties,
   }) async {
     final previousUserId = userConfig?.userId;
+    // An explicit setup (new credentials or user) lifts both stops.
+    _userDisconnected = false;
+    _authRejected = false;
+    _reinitFailures = 0;
+    _nextReinitAt = null;
     _config = config;
     projectConfig = _config?.projectConfig;
     mqttConfig = _config?.mqttConfig;
@@ -142,6 +238,11 @@ class IsmChatMqttController extends GetxController
     if (mqttProperties.shouldSetupMqtt) {
       final userChanged =
           previousUserId != null && previousUserId != userConfig?.userId;
+      if (userChanged) {
+        // Topics are per user; carrying them over would keep the previous
+        // user's message and status topics subscribed.
+        subscribedTopics = <String>[];
+      }
 
       if (_mqttInitialized && !userChanged) {
         // MQTT is already initialized for this user. Calling setup() again —
@@ -187,12 +288,12 @@ class IsmChatMqttController extends GetxController
   /// - `topics`: Optional list of additional topics to subscribe to
   /// - `topicChannels`: Optional list of channel topics
   /// - `autoReconnect`: Whether to automatically reconnect (defaults to true)
-  /// - `enableLogging`: Whether to enable logging (defaults to true)
+  /// - `enableLogging`: Whether to enable logging (defaults to debug builds only)
   Future<void> setupIsmMqttConnection({
     List<String>? topics,
     List<String>? topicChannels,
     bool autoReconnect = true,
-    bool enableLogging = true,
+    bool enableLogging = kDebugMode,
   }) async {
     // Never initialize without a usable config. Doing so connects to an empty
     // host, fails, and disables auto-reconnect on a client that then gets
@@ -274,8 +375,15 @@ class IsmChatMqttController extends GetxController
         ),
         autoSubscribe: true,
         topics: subscribedTopics,
+        // Merge into our own list; never adopt the helper's list object.
+        // Sharing it let a later re-init iterate a list that was being
+        // appended to, which killed realtime delivery after reconnects.
         subscribedTopicsCallback: (topics) {
-          subscribedTopics = topics;
+          for (final topic in topics) {
+            if (topic.isNotEmpty && !subscribedTopics.contains(topic)) {
+              subscribedTopics.add(topic);
+            }
+          }
         },
         // unSubscribedTopicsCallback: (topics) {
         //   subscribedTopics = topics;
@@ -306,8 +414,10 @@ class IsmChatMqttController extends GetxController
         mqttHelper.onConnectionChange(_handleMqttConnectionChange);
     _mqttEventSub = mqttHelper.onEvent(
       (event) {
-        IsmChatLog.info('Mqtt event: => ${event.toMap()}');
-        onMqttEvent(event: event);
+        if (kDebugMode) {
+          IsmChatLog.info('Mqtt event: => ${event.toMap()}');
+        }
+        unawaited(onMqttEvent(event: event));
       },
     );
   }
@@ -326,6 +436,11 @@ class IsmChatMqttController extends GetxController
     _disconnectDebounceTimer?.cancel();
     _disconnectDebounceTimer = null;
     _consecutiveNudges = 0;
+    _reinitFailures = 0;
+    _nextReinitAt = null;
+    _reinitRetryTimer?.cancel();
+    _reinitRetryTimer = null;
+    _lastPongAt = DateTime.now();
     // A live connection means we definitely have a usable initialized client,
     // regardless of whether the initial connect attempt had succeeded.
     _mqttInitialized = true;
@@ -365,7 +480,18 @@ class IsmChatMqttController extends GetxController
   /// recovering can drop subscriptions and surface stale callbacks). Escalates
   /// to a full re-init when the helper was never initialized, or after repeated
   /// nudges fail to recover.
-  Future<void> ensureMqttConnected({bool refreshChatList = true}) async {
+  Future<void> ensureMqttConnected({
+    bool refreshChatList = true,
+    bool userInitiated = false,
+  }) async {
+    if (isMqttDisposed) return;
+    if (userInitiated) {
+      _userDisconnected = false;
+      _authRejected = false;
+      _nextReinitAt = null;
+    } else if (_userDisconnected || _authRejected) {
+      return;
+    }
     if (!IsmChatConfig.shouldSetupMqtt || _mqttSetupInProgress) return;
 
     // Config not ready yet (setup() hasn't supplied it) — do nothing. Prevents
@@ -394,6 +520,15 @@ class IsmChatMqttController extends GetxController
       return;
     }
 
+    // Backoff between full re-inits. A failed re-init disconnects, which
+    // fires onDisconnected and came straight back here: a tight loop (every
+    // ~3 s, up to 15 CONNECTs each) with no limit while the broker was down.
+    final retryAt = _nextReinitAt;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      _scheduleReinitRetry(retryAt.difference(DateTime.now()));
+      return;
+    }
+
     _mqttSetupInProgress = true;
     try {
       IsmChatLog.info('MQTT down — full re-init via ensureMqttConnected');
@@ -408,24 +543,79 @@ class IsmChatMqttController extends GetxController
         autoReconnect: _savedAutoReconnect,
         enableLogging: _savedEnableLogging,
       );
+      if (mqttHelper.isConnected) {
+        _reinitFailures = 0;
+        _nextReinitAt = null;
+      } else {
+        _onReinitFailed();
+      }
       if (refreshChatList &&
           IsmChatUtility.conversationControllerRegistered) {
         await IsmChatUtility.conversationController.getChatConversations();
       }
     } catch (e, st) {
       IsmChatLog.error('ensureMqttConnected failed: $e', st);
+      _onReinitFailed();
     } finally {
       _mqttSetupInProgress = false;
     }
+  }
+
+  void _onReinitFailed() {
+    final code = mqttHelper.lastConnectReturnCode;
+    if (code == MqttConnectReturnCode.notAuthorized ||
+        code == MqttConnectReturnCode.badUsernameOrPassword) {
+      // Same credentials will be rejected again; wait for a new setup().
+      _authRejected = true;
+      IsmChatLog.error(
+        'MQTT credentials rejected ($code); reconnect paused until setup '
+        'is called with new credentials',
+      );
+      if (connectionState != IsmChatConnectionState.disconnected) {
+        connectionState = IsmChatConnectionState.disconnected;
+        IsmChatConfig.mqttConnectionStatus?.call(connectionState);
+      }
+      return;
+    }
+    _reinitFailures++;
+    // 2 s, 4 s, 8 s ... capped at 60 s, with up to 25% jitter so many
+    // devices do not reconnect in lockstep after a broker outage.
+    final base = math.min(60, math.pow(2, _reinitFailures).toInt());
+    final jitterMs = math.Random().nextInt(base * 250 + 1);
+    final delay = Duration(milliseconds: base * 1000 + jitterMs);
+    _nextReinitAt = DateTime.now().add(delay);
+    _scheduleReinitRetry(delay);
+  }
+
+  void _scheduleReinitRetry(Duration delay) {
+    if (_reinitRetryTimer?.isActive ?? false) return;
+    _reinitRetryTimer = Timer(delay, () {
+      _reinitRetryTimer = null;
+      if (isMqttDisposed || mqttHelper.isConnected) return;
+      unawaited(ensureMqttConnected());
+    });
   }
 
   /// Lightweight reconnect hint for app resume — nudges the broker's own
   /// auto-reconnect when the socket is down. Falls back to a full re-init only
   /// when the helper was never initialized. Safe no-op when already connected.
   void nudgeReconnectAfterAppResume() {
+    if (isMqttDisposed || _userDisconnected || _authRejected) return;
     if (!IsmChatConfig.shouldSetupMqtt || !_hasValidMqttConfig) return;
     if (mqttHelper.isConnected) {
-      _markConnected();
+      // Messages sent while backgrounded are not replayed (QoS 0), so fetch
+      // the open chat. A socket that died in the background still reports
+      // connected until the keep-alive times out; no recent PONG means it is
+      // dead, so reconnect now instead of up to ~40 s later.
+      final lastPong = _lastPongAt;
+      if (lastPong != null &&
+          DateTime.now().difference(lastPong) > _stalePongAfter) {
+        IsmChatLog.info('MQTT no PONG for a while on resume — reconnecting');
+        mqttHelper.forceReconnect();
+      } else {
+        _markConnected();
+      }
+      unawaited(_refreshOpenChat());
       return;
     }
     if (_mqttInitialized) {
@@ -442,7 +632,8 @@ class IsmChatMqttController extends GetxController
   void _ensureTopicsSubscribed() {
     if (!_mqttInitialized || subscribedTopics.isEmpty) return;
     if (!mqttHelper.isConnected) return;
-    for (final topic in subscribedTopics) {
+    // Copy: subscribeTopic can report back into subscribedTopics.
+    for (final topic in List<String>.of(subscribedTopics)) {
       try {
         mqttHelper.subscribeTopic(topic);
       } catch (e) {
@@ -461,13 +652,42 @@ class IsmChatMqttController extends GetxController
     } catch (e, st) {
       IsmChatLog.error('Refresh after MQTT reconnect failed: $e', st);
     }
+    // Messages sent while the socket was down are not replayed (QoS 0).
+    await _refreshOpenChat();
+  }
+
+  /// No PONG for this long (keep-alive is 30 s) means the socket is dead.
+  static const Duration _stalePongAfter = Duration(seconds: 70);
+
+  Future<void> _refreshOpenChat() async {
+    try {
+      if (!IsmChatUtility.chatPageControllerRegistered) return;
+      final page = IsmChatUtility.chatPageController;
+      if ((page.conversation?.conversationId ?? '').isEmpty) return;
+      await page.getMessagesFromAPI();
+    } catch (e, st) {
+      IsmChatLog.error('Refreshing the open chat failed: $e', st);
+    }
   }
 
   @override
   void onClose() {
+    // Handlers still awaiting DB/API work check this and stop.
+    isMqttDisposed = true;
     _disconnectDebounceTimer?.cancel();
+    _disconnectDebounceTimer = null;
+    _reinitRetryTimer?.cancel();
+    _reinitRetryTimer = null;
+    _lifecycleListener?.dispose();
+    _lifecycleListener = null;
     _mqttConnectionSub?.cancel();
     _mqttEventSub?.cancel();
+    cancelMqttEventTimers();
+    // Always tear the client down, even mid auto-reconnect: a surviving
+    // client keeps reconnecting with this user's credentials after logout.
+    mqttHelper.dispose();
+    _mqttInitialized = false;
+    connectionState = IsmChatConnectionState.disconnected;
     super.onClose();
   }
 
@@ -522,6 +742,7 @@ class IsmChatMqttController extends GetxController
   /// The pong mechanism is part of the MQTT protocol's keep-alive functionality that ensures
   /// the connection between client and broker remains active.
   void _pong() {
+    _lastPongAt = DateTime.now();
     IsmChatLog.info('MQTT pong');
   }
 

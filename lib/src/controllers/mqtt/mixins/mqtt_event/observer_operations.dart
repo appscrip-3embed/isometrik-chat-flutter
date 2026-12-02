@@ -17,9 +17,11 @@ mixin IsmChatMqttEventObserverOperationsMixin {
     if (self is IsmChatMqttEventUtilitiesMixin) {
       final utils = self as IsmChatMqttEventUtilitiesMixin;
       if (utils.isSenderMe(actionModel.senderId)) return;
-      final conversation = await IsmChatConfig.dbWrapper
-          ?.getConversation(actionModel.conversationId ?? '');
-      if (conversation != null) {
+      final conversationId = actionModel.conversationId ?? '';
+      final hasConversation =
+          await IsmChatConfig.dbWrapper?.hasConversation(conversationId) ??
+              false;
+      if (hasConversation) {
         final message = IsmChatMessageModel(
           body: '',
           userName: actionModel.userDetails?.userName ?? '',
@@ -37,9 +39,14 @@ mixin IsmChatMqttEventObserverOperationsMixin {
           metaData: IsmChatMetaData(messageSentAt: actionModel.sentAt),
         );
 
-        conversation.messages?.addEntries({message.key: message}.entries);
-        await IsmChatConfig.dbWrapper
-            ?.saveConversation(conversation: conversation);
+        await IsmChatConfig.dbWrapper?.updateConversation(
+          conversationId: conversationId,
+          update: (conversation) => conversation?.copyWith(
+            messages: Map<String, IsmChatMessageModel>.from(
+              conversation.messages ?? const {},
+            )..[message.key] = message,
+          ),
+        );
         if (IsmChatUtility.chatPageControllerRegistered) {
           final chatController = IsmChatUtility.chatPageController;
           if (chatController.conversation?.conversationId ==

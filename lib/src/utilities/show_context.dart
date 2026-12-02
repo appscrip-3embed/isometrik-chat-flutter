@@ -7,20 +7,9 @@ class IsmChatContextWidget {
   IsmChatContextWidget._();
 
   /// Navigator / config context when present; `null` in headless tests.
-  static BuildContext? tryDialogContext([BuildContext? context]) {
-    if (context != null) {
-      return context;
-    }
-    final fromKey = IsmChatConfig.kNavigatorKey.currentContext;
-    if (fromKey != null) {
-      return fromKey;
-    }
-    try {
-      return IsmChatConfig.context;
-    } catch (_) {
-      return null;
-    }
-  }
+  static BuildContext? tryDialogContext([BuildContext? context]) =>
+      // contextOrNull also guards the `late` navigator key.
+      context ?? IsmChatConfig.contextOrNull;
 
   static BuildContext _dialogContext(BuildContext? context) =>
       tryDialogContext(context) ??

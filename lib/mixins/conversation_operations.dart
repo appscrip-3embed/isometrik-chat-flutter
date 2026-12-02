@@ -144,6 +144,43 @@ mixin IsmChatConversationOperationsMixin {
         isLoading: isLoading,
       );
 
+  /// Pin or unpin a conversation for the signed-in user.
+  ///
+  /// Other members keep their own pins. The SDK chat list already offers this
+  /// as a swipe action; call it from custom rows
+  /// ([IsmChatConversationProperties.cardBuilder] or
+  /// [IsmChatConversationProperties.conversationScreenBuilder]).
+  /// Requires [IsmChatFeature.pinConversation] in
+  /// [IsmChatPageProperties.features].
+  ///
+  /// Parameters:
+  /// [conversationId]: The ID of the conversation to update.
+  /// [isPinned]: `true` to pin, `false` to unpin. Pinning again moves the
+  /// conversation to the top of the pinned group.
+  /// [isLoading]: Whether to show a loading indicator. Defaults to false.
+  ///
+  /// Returns `true` when the server accepts the change. Returns `false` if it
+  /// fails, the feature is off, or a request for this conversation is already
+  /// running.
+  ///
+  /// Example:
+  /// ```dart
+  /// await IsmChat.i.updateConversationPin(
+  ///   conversationId: 'conversation_id',
+  ///   isPinned: true,
+  /// );
+  /// ```
+  Future<bool> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async =>
+      await _delegate.updateConversationPin(
+        conversationId: conversationId,
+        isPinned: isPinned,
+        isLoading: isLoading,
+      );
+
   /// Get the total count of conversations.
   ///
   /// This function retrieves the total count of conversations. It returns a future that resolves to an integer representing the count.

@@ -22,191 +22,102 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     return list.where((c) => !c.isSelfChat).toList();
   }
 
+  /// Reload of the chat list from the database that is running now.
+  Future<void>? _conversationsFromDbRun;
+  bool _conversationsFromDbQueued = false;
+  String? _queuedConversationsSearchTag;
+
   /// Retrieves conversations from the local database and updates the observable list.
   ///
   /// `searchTag`: Optional search term for filtering conversations.
+  ///
+  /// Single-flight with one trailing run: about 20 MQTT handlers call this,
+  /// and each run decodes every stored conversation. Calls made while a run
+  /// is in progress share its Future, which completes after one more run
+  /// with the latest [searchTag], so callers still see fresh data.
   Future<void> getConversationsFromDB({
     String? searchTag,
+  }) {
+    _queuedConversationsSearchTag = searchTag;
+    final running = _conversationsFromDbRun;
+    if (running != null) {
+      _conversationsFromDbQueued = true;
+      return running;
+    }
+    final run = _runConversationsFromDB();
+    _conversationsFromDbRun = run;
+    return run;
+  }
+
+  Future<void> _runConversationsFromDB() async {
+    try {
+      do {
+        _conversationsFromDbQueued = false;
+        await _loadConversationsFromDB(
+          searchTag: _queuedConversationsSearchTag,
+        );
+      } while (_conversationsFromDbQueued);
+    } catch (e, st) {
+      IsmChatLog.error('Loading conversations from DB failed: $e', st);
+    } finally {
+      _conversationsFromDbRun = null;
+    }
+  }
+
+  Future<void> _loadConversationsFromDB({
+    String? searchTag,
   }) async {
+    // Rows changed after this point are newer than the data read below.
+    final revision = _rowChanges.revision;
     final dbConversations =
         await IsmChatConfig.dbWrapper?.getAllConversations() ?? [];
 
-    _controller.conversations.clear();
     if (dbConversations.isEmpty == true) {
+      _controller.conversations.clear();
       IsmChatProperties.conversationProperties.conversationListEmptyOrNot
           ?.call(dbConversations.isEmpty);
       return;
     }
+    // The current list stays on screen until the new one is assigned below;
+    // clearing it first flashed an empty list during the preview repairs.
 
     // Recompute lastMessageDetails from stored messages when needed.
     // This fixes cases after app restart where conversation.lastMessageDetails
     // falls back to "Conversation created" even though real messages exist in DB.
     final updatedConversations = <IsmChatConversationModel>[];
     for (final conv in dbConversations) {
-      final messagesMap = conv.messages;
-      final lastPreview = conv.lastMessageDetails;
-      var needsRecompute = (lastPreview == null) ||
-          (lastPreview?.customType ==
-              IsmChatCustomMessageType.conversationCreated) ||
-          (lastPreview?.customType == IsmChatCustomMessageType.block) ||
-          (lastPreview?.customType == IsmChatCustomMessageType.unblock) ||
-          (lastPreview?.action ==
-                  IsmChatActionEvents.messageDetailsUpdated.name &&
-              lastPreview!.body.trim().isEmpty);
-
-      if (!needsRecompute &&
-          lastPreview != null &&
-          messagesMap != null &&
-          messagesMap.isNotEmpty) {
-        final previewId = lastPreview.messageId.trim();
-        if (previewId.isNotEmpty) {
-          for (final row in messagesMap.values) {
-            if ((row.messageId ?? '').trim() != previewId) continue;
-            if (row.body.trim() != lastPreview.body.trim()) {
-              needsRecompute = true;
-            }
-            break;
-          }
-        }
-      }
-
-      // Empty [messages] is normal for chats not opened yet — keep API/DB preview.
-      // Cleared chats null [lastMessageDetails] via [withClearedMessageHistory].
-      if (!needsRecompute ||
-          messagesMap == null ||
-          messagesMap.isEmpty ||
-          (conv.conversationId ?? '').isEmpty) {
-        updatedConversations.add(conv);
-        continue;
-      }
-
-      final messages = messagesMap.values.toList()
-        ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
-
-      IsmChatMessageModel? lastReal;
-      for (var i = messages.length - 1; i >= 0; i--) {
-        final m = messages[i];
-        if (m.customType == IsmChatCustomMessageType.date ||
-            m.customType == IsmChatCustomMessageType.conversationCreated ||
-            m.customType == IsmChatCustomMessageType.block ||
-            m.customType == IsmChatCustomMessageType.unblock ||
-            !m.isVisibleInGroupChat(conv)) {
-          continue;
-        }
-        lastReal = m;
-        break;
-      }
-
-      if (lastReal == null) {
-        updatedConversations.add(conv);
-        continue;
-      }
-
-      final base = conv.lastMessageDetails;
-      final rebuilt = base != null
-          ? base.copyWith(
-              sentByMe: lastReal.sentByMe,
-              senderId:
-                  lastReal.senderInfo?.userId ?? lastReal.initiatorId ?? '',
-              senderName: lastReal.senderInfo?.userName ??
-                  lastReal.userName ??
-                  lastReal.initiatorName ??
-                  '',
-              showInConversation: true,
-              sentAt: lastReal.sentAt,
-              messageType: lastReal.messageType?.value ?? 0,
-              messageId: lastReal.messageId ?? '',
-              conversationId:
-                  lastReal.conversationId ?? conv.conversationId ?? '',
-              body: lastReal.body,
-              mentionedUsers: lastReal.mentionedUsers ?? const [],
-              customType: lastReal.customType,
-              action: lastReal.action,
-              deliverCount: lastReal.deliveredTo?.length ?? 0,
-              deliveredTo: lastReal.deliveredTo ?? const <MessageStatus>[],
-              readCount: lastReal.readBy?.length ?? 0,
-              readBy: lastReal.readBy ?? const <MessageStatus>[],
-              initiatorId: lastReal.initiatorId,
-              members:
-                  lastReal.members?.map((e) => e.memberName ?? '').toList() ??
-                      const <String>[],
-              metaData: lastReal.metaData,
-              audioOnly: lastReal.audioOnly,
-              callDurations: lastReal.callDurations,
-              meetingId: lastReal.meetingId,
-              meetingType: lastReal.meetingType,
-              isInvalidMessage: lastReal.isInvalidMessage,
-            )
-          : LastMessageDetails(
-              showInConversation: true,
-              sentAt: lastReal.sentAt,
-              senderName: lastReal.senderInfo?.userName ??
-                  lastReal.userName ??
-                  lastReal.initiatorName ??
-                  '',
-              senderId:
-                  lastReal.senderInfo?.userId ?? lastReal.initiatorId ?? '',
-              messageType: lastReal.messageType?.value ?? 0,
-              messageId: lastReal.messageId ?? '',
-              conversationId:
-                  lastReal.conversationId ?? conv.conversationId ?? '',
-              body: lastReal.body,
-              mentionedUsers: lastReal.mentionedUsers ?? const [],
-              deliverCount: lastReal.deliveredTo?.length ?? 0,
-              readCount: lastReal.readBy?.length ?? 0,
-              sentByMe: lastReal.sentByMe,
-              customType: lastReal.customType,
-              members:
-                  lastReal.members?.map((e) => e.memberName ?? '').toList() ??
-                      const <String>[],
-              action: lastReal.action,
-              userId: lastReal.userId,
-              initiatorId: lastReal.initiatorId,
-              deliveredTo: lastReal.deliveredTo ?? const <MessageStatus>[],
-              readBy: lastReal.readBy ?? const <MessageStatus>[],
-              metaData: lastReal.metaData,
-              audioOnly: lastReal.audioOnly,
-              callDurations: lastReal.callDurations,
-              meetingId: lastReal.meetingId,
-              meetingType: lastReal.meetingType,
-              isInvalidMessage: lastReal.isInvalidMessage,
-            );
-
-      final patched = conv.copyWith(
-        lastMessageDetails: rebuilt,
-        lastMessageSentAt: lastReal.sentAt,
+      final repaired = _withRepairedPreview(conv);
+      updatedConversations.add(repaired ?? conv);
+      if (repaired == null) continue;
+      // Persist so next restart also shows correct preview. Repaired again
+      // from the latest stored row (in the write queue): this snapshot can be
+      // older, and saving its result would undo a newer preview.
+      await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conv.conversationId ?? '',
+        update: (stored) =>
+            stored == null ? null : _withRepairedPreview(stored),
       );
-      updatedConversations.add(patched);
-      // Persist so next restart also shows correct preview.
-      await IsmChatConfig.dbWrapper?.saveConversation(conversation: patched);
     }
 
-    _controller.conversations = _visibleConversations(
-      updatedConversations
+    // A row changed while this snapshot was decoded is newer on screen. No
+    // await between here and the assignment below.
+    final onScreen = {
+      for (final row in _controller.conversations) row.conversationId: row,
+    };
+    final latestConversations = [
+      for (final row in updatedConversations)
+        _rowChanges.isNewer(row.conversationId ?? '', revision)
+            ? onScreen[row.conversationId] ?? row
+            : row,
+    ];
+    _rowChanges.forgetUpTo(revision);
+
+    // Build the list locally and publish it once: each assignment to the
+    // observable list rebuilds the whole chat list.
+    var list = _visibleConversations(
+      latestConversations
           .map((conversation) => conversation.normalizeOpponentDetails()),
     );
-    _controller.isConversationsLoading = false;
-
-    if (_controller.conversations.length > 1) {
-      _controller.conversations.sort((a, b) {
-        int sortKey(IsmChatConversationModel c) =>
-            c.lastMessageDetails?.sentAt ?? c.lastMessageSentAt ?? 0;
-        return sortKey(b).compareTo(sortKey(a));
-      });
-      final opponentEmptyData = <IsmChatConversationModel>[];
-      final opponentData = <IsmChatConversationModel>[];
-      for (var x in _controller.conversations) {
-        if (x.isGroup == false &&
-            !x.isSelfChat &&
-            x.opponentDetails?.userId.isEmpty == true) {
-          opponentEmptyData.add(x);
-        } else {
-          opponentData.add(x);
-        }
-      }
-      opponentData.addAll(opponentEmptyData);
-      _controller.conversations = opponentData;
-    }
 
     // Always apply search filter — previously skipped when length <= 1, so a
     // single non-matching chat never showed [searchPlaceholder].
@@ -214,7 +125,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       final rawSearchText = (searchTag ?? '').trim().toLowerCase();
       final normalizedSearchText =
           rawSearchText.replaceAll(RegExp(r'\s+'), ' ');
-      _controller.conversations = _controller.conversations.where((e) {
+      list = list.where((e) {
         if (e.isGroup == true) {
           return (e.conversationTitle ?? '').toLowerCase().contains(
                     normalizedSearchText,
@@ -254,21 +165,292 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       }).toList();
     }
 
-    if (IsmChatConfig.sortConversationWithIdentifier != null) {
-      var target = IsmChatConfig.sortConversationWithIdentifier?.call();
-      _controller.conversations.sort((a, b) {
-        if (a.opponentDetails?.userIdentifier == target) {
-          return -1;
-        }
-        if (b.opponentDetails?.userIdentifier == target) {
-          return 1;
-        }
-        return -1;
-      });
-    }
+    _controller.conversations = orderConversations(list);
+    _controller.isConversationsLoading = false;
 
     IsmChatProperties.conversationProperties.conversationListEmptyOrNot
         ?.call(_controller.conversations.isEmpty);
+  }
+
+  /// Rows changed since a running reload read the database.
+  final _rowChanges = IsmChatRowChangeTracker();
+
+  /// Saves one conversation and updates its chat-list row right away.
+  ///
+  /// Reuse for a change to a single chat. A reload ([getConversationsFromDB])
+  /// decodes every stored message of every chat, which can take seconds.
+  ///
+  /// - [show] changes the row on screen before anything is saved. Leave it out
+  ///   to update the row once saved.
+  /// - [save] makes the same change to the stored conversation, with the same
+  ///   rules as [IsmChatDBWrapper.updateConversation].
+  ///
+  /// Only a row already in [conversations] changes, so an active search stays
+  /// as it is. Returns the saved conversation, or null if nothing was written.
+  Future<IsmChatConversationModel?> updateConversationRow({
+    required String conversationId,
+    required IsmChatConversationModel? Function(
+      IsmChatConversationModel? stored,
+    ) save,
+    IsmChatConversationModel Function(IsmChatConversationModel row)? show,
+  }) async {
+    final shown = show != null && _replaceRow(conversationId, show);
+    final startedAt = _rowChanges.revision;
+
+    _rowChanges.begin(conversationId);
+    IsmChatConversationModel? saved;
+    var isLatest = false;
+    try {
+      saved = await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: conversationId,
+        update: save,
+      );
+    } finally {
+      isLatest = _rowChanges.end(conversationId, saved: saved != null);
+      // Nothing was written: go back to the stored row. It can include
+      // another save that finished while this one was running.
+      if (saved == null &&
+          (shown ||
+              (isLatest && _rowChanges.isNewer(conversationId, startedAt)))) {
+        _reloadWithSameFilter();
+      }
+    }
+    if (saved == null || !isLatest || isClosed) return saved;
+
+    final row = (_withRepairedPreview(saved) ?? saved)
+        .normalizeOpponentDetails();
+    if (!_replaceRow(conversationId, (_) => row) &&
+        _conversationsFromDbRun != null) {
+      // Not on screen yet, and the running reload may have read it too early.
+      _reloadWithSameFilter();
+    }
+    return saved;
+  }
+
+  /// Changes a chat-list row without saving it.
+  ///
+  /// Follow up with [updateConversationRow]: the next reload replaces a
+  /// change that was never saved.
+  void showConversationRow(
+    String conversationId,
+    IsmChatConversationModel Function(IsmChatConversationModel row) change,
+  ) =>
+      _replaceRow(conversationId, change);
+
+  /// Reloads the list with the filter it was last loaded with.
+  void _reloadWithSameFilter() {
+    if (isClosed) return;
+    unawaited(
+      getConversationsFromDB(searchTag: _queuedConversationsSearchTag),
+    );
+  }
+
+  /// Replaces one row and restores the list order.
+  ///
+  /// False when the row is not in the list, or [change] returned it as is.
+  bool _replaceRow(
+    String conversationId,
+    IsmChatConversationModel Function(IsmChatConversationModel row) change,
+  ) {
+    final index = _controller.conversations
+        .indexWhere((row) => row.conversationId == conversationId);
+    if (conversationId.isEmpty || index == -1) return false;
+    final row = _controller.conversations[index];
+    final changed = change(row);
+    if (identical(changed, row)) return false;
+    final list = List<IsmChatConversationModel>.from(_controller.conversations)
+      ..[index] = changed;
+    _controller.conversations = orderConversations(list);
+    return true;
+  }
+
+  /// Whether [message] can be the chat-list preview of [conversation].
+  ///
+  /// Date, block and status rows are part of the chat but not its last message.
+  bool canPreviewMessage(
+    IsmChatMessageModel message,
+    IsmChatConversationModel? conversation,
+  ) =>
+      message.customType != IsmChatCustomMessageType.date &&
+      message.customType != IsmChatCustomMessageType.conversationCreated &&
+      message.customType != IsmChatCustomMessageType.block &&
+      message.customType != IsmChatCustomMessageType.unblock &&
+      !IsmChatConversationPinCoordinator.isStatusMessage(message) &&
+      message.isVisibleInGroupChat(conversation);
+
+  /// [conv] with its preview rebuilt from its stored messages, or null when
+  /// the preview is already right.
+  IsmChatConversationModel? _withRepairedPreview(
+    IsmChatConversationModel conv,
+  ) {
+    final messagesMap = conv.messages;
+    final lastPreview = conv.lastMessageDetails;
+    var needsRecompute = (lastPreview == null) ||
+        (lastPreview?.customType ==
+            IsmChatCustomMessageType.conversationCreated) ||
+        (lastPreview?.customType == IsmChatCustomMessageType.block) ||
+        (lastPreview?.customType == IsmChatCustomMessageType.unblock) ||
+        (lastPreview?.action ==
+                IsmChatActionEvents.messageDetailsUpdated.name &&
+            lastPreview!.body.trim().isEmpty);
+
+    if (!needsRecompute &&
+        lastPreview != null &&
+        messagesMap != null &&
+        messagesMap.isNotEmpty) {
+      final previewId = lastPreview.messageId.trim();
+      if (previewId.isNotEmpty) {
+        for (final row in messagesMap.values) {
+          if ((row.messageId ?? '').trim() != previewId) continue;
+          if (row.body.trim() != lastPreview.body.trim()) {
+            needsRecompute = true;
+          }
+          break;
+        }
+      }
+    }
+
+    // Empty [messages] is normal for chats not opened yet — keep API/DB preview.
+    // Cleared chats null [lastMessageDetails] via [withClearedMessageHistory].
+    if (!needsRecompute ||
+        messagesMap == null ||
+        messagesMap.isEmpty ||
+        (conv.conversationId ?? '').isEmpty) {
+      return null;
+    }
+
+    final messages = messagesMap.values.toList()
+      ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+
+    IsmChatMessageModel? lastReal;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      if (!canPreviewMessage(m, conv)) continue;
+      lastReal = m;
+      break;
+    }
+
+    if (lastReal == null) return null;
+
+    final base = conv.lastMessageDetails;
+    final rebuilt = base != null
+        ? base.copyWith(
+            sentByMe: lastReal.sentByMe,
+            senderId:
+                lastReal.senderInfo?.userId ?? lastReal.initiatorId ?? '',
+            senderName: lastReal.senderInfo?.userName ??
+                lastReal.userName ??
+                lastReal.initiatorName ??
+                '',
+            showInConversation: true,
+            sentAt: lastReal.sentAt,
+            messageType: lastReal.messageType?.value ?? 0,
+            messageId: lastReal.messageId ?? '',
+            conversationId:
+                lastReal.conversationId ?? conv.conversationId ?? '',
+            body: lastReal.body,
+            mentionedUsers: lastReal.mentionedUsers ?? const [],
+            customType: lastReal.customType,
+            action: lastReal.action,
+            deliverCount: lastReal.deliveredTo?.length ?? 0,
+            deliveredTo: lastReal.deliveredTo ?? const <MessageStatus>[],
+            readCount: lastReal.readBy?.length ?? 0,
+            readBy: lastReal.readBy ?? const <MessageStatus>[],
+            initiatorId: lastReal.initiatorId,
+            members:
+                lastReal.members?.map((e) => e.memberName ?? '').toList() ??
+                    const <String>[],
+            metaData: lastReal.metaData,
+            audioOnly: lastReal.audioOnly,
+            callDurations: lastReal.callDurations,
+            meetingId: lastReal.meetingId,
+            meetingType: lastReal.meetingType,
+            isInvalidMessage: lastReal.isInvalidMessage,
+          )
+        : LastMessageDetails(
+            showInConversation: true,
+            sentAt: lastReal.sentAt,
+            senderName: lastReal.senderInfo?.userName ??
+                lastReal.userName ??
+                lastReal.initiatorName ??
+                '',
+            senderId:
+                lastReal.senderInfo?.userId ?? lastReal.initiatorId ?? '',
+            messageType: lastReal.messageType?.value ?? 0,
+            messageId: lastReal.messageId ?? '',
+            conversationId:
+                lastReal.conversationId ?? conv.conversationId ?? '',
+            body: lastReal.body,
+            mentionedUsers: lastReal.mentionedUsers ?? const [],
+            deliverCount: lastReal.deliveredTo?.length ?? 0,
+            readCount: lastReal.readBy?.length ?? 0,
+            sentByMe: lastReal.sentByMe,
+            customType: lastReal.customType,
+            members:
+                lastReal.members?.map((e) => e.memberName ?? '').toList() ??
+                    const <String>[],
+            action: lastReal.action,
+            userId: lastReal.userId,
+            initiatorId: lastReal.initiatorId,
+            deliveredTo: lastReal.deliveredTo ?? const <MessageStatus>[],
+            readBy: lastReal.readBy ?? const <MessageStatus>[],
+            metaData: lastReal.metaData,
+            audioOnly: lastReal.audioOnly,
+            callDurations: lastReal.callDurations,
+            meetingId: lastReal.meetingId,
+            meetingType: lastReal.meetingType,
+            isInvalidMessage: lastReal.isInvalidMessage,
+          );
+
+    return conv.copyWith(
+      lastMessageDetails: rebuilt,
+      lastMessageSentAt: lastReal.sentAt,
+    );
+  }
+
+  /// Returns [conversations] in chat-list order.
+  ///
+  /// Newest message first, deleted users last, then the user's pinned chats on
+  /// top ([IsmChatFeature.pinConversation]). The host's
+  /// [IsmChatConfig.sortConversationWithIdentifier] row stays above all.
+  List<IsmChatConversationModel> orderConversations(
+    List<IsmChatConversationModel> conversations,
+  ) {
+    var list = List<IsmChatConversationModel>.from(conversations);
+    if (list.length > 1) {
+      int sortKey(IsmChatConversationModel c) =>
+          c.lastMessageDetails?.sentAt ?? c.lastMessageSentAt ?? 0;
+      // Stable, unlike List.sort: updating one row must not swap other rows
+      // that share a time.
+      mergeSort(
+        list,
+        compare: (a, b) => sortKey(b).compareTo(sortKey(a)),
+      );
+      final opponentEmptyData = <IsmChatConversationModel>[];
+      final opponentData = <IsmChatConversationModel>[];
+      for (var x in list) {
+        if (x.isGroup == false &&
+            !x.isSelfChat &&
+            x.opponentDetails?.userId.isEmpty == true) {
+          opponentEmptyData.add(x);
+        } else {
+          opponentData.add(x);
+        }
+      }
+      opponentData.addAll(opponentEmptyData);
+      list = IsmChatConversationPinCoordinator.pinnedFirst(opponentData);
+    }
+
+    if (IsmChatConfig.sortConversationWithIdentifier != null) {
+      final target = IsmChatConfig.sortConversationWithIdentifier?.call();
+      // Pinned identifier first, everything else in its existing order. (The
+      // old comparator returned -1 for any pair, which is not a valid order.)
+      list = [
+        ...list.where((c) => c.opponentDetails?.userIdentifier == target),
+        ...list.where((c) => c.opponentDetails?.userIdentifier != target),
+      ];
+    }
+    return list;
   }
 
   /// Fetches chat conversations from the server and updates the local
@@ -311,6 +493,56 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       return null;
     }();
 
+    // Internal refreshes (MQTT, reconnect, after a send) share one request:
+    // about 20 call sites trigger this and each run re-syncs a page.
+    if (origin == null && skip == 0 && resolvedSearch == null) {
+      return _syncFirstConversationsPage();
+    }
+    return _fetchChatConversations(
+      skip: skip,
+      origin: origin,
+      resolvedSearch: resolvedSearch,
+    );
+  }
+
+  Future<List<IsmChatConversationModel>>? _firstPageSync;
+  bool _firstPageSyncQueued = false;
+
+  /// Single-flight with one trailing run, so a refresh requested while one
+  /// is in flight still sees changes that happened after it started.
+  Future<List<IsmChatConversationModel>> _syncFirstConversationsPage() {
+    final running = _firstPageSync;
+    if (running != null) {
+      _firstPageSyncQueued = true;
+      return running;
+    }
+    Future<List<IsmChatConversationModel>> run() async {
+      try {
+        var page = <IsmChatConversationModel>[];
+        do {
+          _firstPageSyncQueued = false;
+          page = await _fetchChatConversations(
+            skip: 0,
+            origin: null,
+            resolvedSearch: null,
+          );
+        } while (_firstPageSyncQueued);
+        return page;
+      } finally {
+        _firstPageSync = null;
+      }
+    }
+
+    final future = run();
+    _firstPageSync = future;
+    return future;
+  }
+
+  Future<List<IsmChatConversationModel>> _fetchChatConversations({
+    required int skip,
+    required ApiCallOrigin? origin,
+    required String? resolvedSearch,
+  }) async {
     if (_controller.conversations.isEmpty) {
       _controller.isConversationsLoading = true;
     }
@@ -538,20 +770,30 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       }
     }
 
-    // Persist metadata, but never wipe Hive messages on a metadata-only update
-    // that omitted the messages map (common for unblock / list-driven patches).
-    var toSave = normalizedConversation;
-    if (!isSwitchingConversation &&
-        (toSave.messages == null || toSave.messages!.isEmpty) &&
-        nextConversationId.isNotEmpty) {
-      final existing =
-          await IsmChatConfig.dbWrapper?.getConversation(nextConversationId);
-      if (existing?.messages?.isNotEmpty == true) {
-        toSave = toSave.copyWith(messages: existing!.messages);
-      }
-    }
-    await IsmChatConfig.dbWrapper?.saveConversation(
-      conversation: toSave,
+    // Persist metadata against the latest stored row, inside the write
+    // queue. The caller's copy (often the chat-list snapshot) can be older
+    // than Hive: saving its messages as-is erased rows MQTT inserted since,
+    // and a metadata-only patch without messages wiped them all.
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: nextConversationId,
+      update: (stored) {
+        // The caller's copy can hold an old pin, or none at all (conversation
+        // details, notifications), so the stored pin always wins.
+        final next = normalizedConversation.copyWith(
+          isPinned: stored?.isPinned,
+          pinnedAt: stored?.pinnedAt,
+        );
+        final storedMessages = stored?.messages;
+        if (storedMessages == null || storedMessages.isEmpty) {
+          return next;
+        }
+        return next.copyWith(
+          messages: {
+            ...?normalizedConversation.messages,
+            ...storedMessages,
+          },
+        );
+      },
     );
   }
 
@@ -618,45 +860,104 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     return true;
   }
 
+  /// Conversations with a pin request in flight.
+  final Set<String> _pinRequests = {};
+
+  /// Pins or unpins a conversation for the signed-in user only.
+  ///
+  /// Requires [IsmChatFeature.pinConversation]. Pinning a conversation that is
+  /// already pinned moves it to the top of the pinned group. The list changes
+  /// only after the server accepts. Returns whether it did.
+  Future<bool> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async {
+    if (!IsmChatConversationPinCoordinator.isEnabled) {
+      IsmChatLog.error(
+        'updateConversationPin ignored: add IsmChatFeature.pinConversation to '
+        'IsmChatPageProperties.features',
+      );
+      return false;
+    }
+    final id = conversationId.trim();
+    // One request per chat, so a double tap cannot leave the two out of order.
+    if (id.isEmpty || !_pinRequests.add(id)) return false;
+    try {
+      final response = await _controller.viewModel.updateConversationPin(
+        conversationId: id,
+        isPinned: isPinned,
+        isLoading: isLoading,
+      );
+      if (response == null || response.hasError) {
+        IsmChatUtility.showToast(
+          isPinned
+              ? IsmChatStrings.pinConversationFailed
+              : IsmChatStrings.unpinConversationFailed,
+        );
+        // The server disagrees with the local state, e.g. the chat was
+        // already unpinned on another device.
+        if (response?.errorCode == 400) {
+          IsmChatConversationPinCoordinator.refreshFromServer();
+        }
+        return false;
+      }
+      await IsmChatConversationPinCoordinator.applyChange(
+        conversationId: id,
+        isPinned: isPinned,
+      );
+      return true;
+    } finally {
+      _pinRequests.remove(id);
+    }
+  }
+
   /// Persists mute / push-notification setting across DB, list, and open chat.
   Future<void> _syncLocalPushNotifications({
     required String conversationId,
     required bool pushNotifications,
   }) async {
-    var conversation =
-        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    conversation ??= getConversation(conversationId);
-    if (conversation == null &&
+    var fallback = getConversation(conversationId);
+    if (fallback == null &&
         IsmChatUtility.chatPageControllerRegistered &&
         IsmChatUtility.chatPageController.conversation?.conversationId ==
             conversationId) {
-      conversation = IsmChatUtility.chatPageController.conversation;
+      fallback = IsmChatUtility.chatPageController.conversation;
     }
-    if (conversation == null) return;
 
-    final currentUserId =
-        IsmChatConfig.communicationConfig.userConfig.userId.trim();
-    final updatedMembers = (conversation.members ?? const <UserDetails>[])
-        .map(
-          (member) => member.userId.trim() == currentUserId
-              ? member.copyWith(pushNotification: pushNotifications)
-              : member,
-        )
-        .toList();
+    IsmChatConversationModel? apply(IsmChatConversationModel? stored) {
+      final conversation = stored ?? fallback;
+      if (conversation == null) return null;
+      final currentUserId =
+          IsmChatConfig.communicationConfig.userConfig.userId.trim();
+      final updatedMembers = (conversation.members ?? const <UserDetails>[])
+          .map(
+            (member) => member.userId.trim() == currentUserId
+                ? member.copyWith(pushNotification: pushNotifications)
+                : member,
+          )
+          .toList();
+      return conversation.copyWith(
+        pushNotifications: pushNotifications,
+        members: updatedMembers.isEmpty ? conversation.members : updatedMembers,
+        config: (conversation.config ??
+                ConversationConfigModel(
+                  typingEvents: true,
+                  readEvents: true,
+                  pushNotifications: pushNotifications,
+                ))
+            .copyWith(pushNotifications: pushNotifications),
+      );
+    }
 
-    final updated = conversation.copyWith(
-      pushNotifications: pushNotifications,
-      members: updatedMembers.isEmpty ? conversation.members : updatedMembers,
-      config: (conversation.config ??
-              ConversationConfigModel(
-                typingEvents: true,
-                readEvents: true,
-                pushNotifications: pushNotifications,
-              ))
-          .copyWith(pushNotifications: pushNotifications),
-    );
-
-    await IsmChatConfig.dbWrapper?.saveConversation(conversation: updated);
+    final db = IsmChatConfig.dbWrapper;
+    final updated = db == null
+        ? apply(null)
+        : await db.updateConversation(
+            conversationId: conversationId,
+            update: apply,
+          );
+    if (updated == null) return;
 
     final index = _controller.conversations
         .indexWhere((e) => e.conversationId == conversationId);

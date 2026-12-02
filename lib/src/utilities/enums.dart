@@ -206,14 +206,13 @@ enum IsmChatCustomMessageType {
   }
 
   factory IsmChatCustomMessageType.fromMap(dynamic value) {
-    if (value.runtimeType != int && value.runtimeType != String) {
-      return IsmChatCustomMessageType.text;
+    if (value is int) {
+      return IsmChatCustomMessageType.fromValue(value);
     }
-    if (value.runtimeType == int) {
-      return IsmChatCustomMessageType.fromValue(value as int);
-    } else {
-      return IsmChatCustomMessageType.fromString(value as String);
+    if (value is String) {
+      return IsmChatCustomMessageType.fromString(value);
     }
+    return IsmChatCustomMessageType.text;
   }
 
   factory IsmChatCustomMessageType.withBody(IsmChatMessageModel message) {
@@ -281,6 +280,9 @@ enum IsmChatCustomMessageType {
       case IsmChatActionEvents.clearConversation:
         return null;
       case IsmChatActionEvents.deleteConversationLocally:
+        return null;
+      case IsmChatActionEvents.conversationPinned:
+      case IsmChatActionEvents.conversationUnpinned:
         return null;
       case IsmChatActionEvents.reactionAdd:
         return null;
@@ -611,7 +613,13 @@ enum IsmChatActionEvents {
   meetingEndedDueToRejectionByAll,
   meetingEndedDueToNoUserPublishing,
   joinRequestAccept,
-  messageDetailsUpdated;
+  messageDetailsUpdated,
+
+  /// The signed-in user pinned a conversation (sent only to that user).
+  conversationPinned,
+
+  /// The signed-in user unpinned a conversation (sent only to that user).
+  conversationUnpinned;
 
   factory IsmChatActionEvents.fromName(String name) {
     switch (name) {
@@ -683,6 +691,10 @@ enum IsmChatActionEvents {
         return IsmChatActionEvents.joinRequestAccept;
       case 'messageDetailsUpdated':
         return IsmChatActionEvents.messageDetailsUpdated;
+      case 'conversationPinned':
+        return IsmChatActionEvents.conversationPinned;
+      case 'conversationUnpinned':
+        return IsmChatActionEvents.conversationUnpinned;
       default:
         return IsmChatActionEvents.typingEvent;
     }
@@ -759,6 +771,10 @@ enum IsmChatActionEvents {
         return 'joinRequestAccept';
       case IsmChatActionEvents.messageDetailsUpdated:
         return 'messageDetailsUpdated';
+      case IsmChatActionEvents.conversationPinned:
+        return 'conversationPinned';
+      case IsmChatActionEvents.conversationUnpinned:
+        return 'conversationUnpinned';
     }
   }
 }
@@ -911,6 +927,12 @@ enum IsmChatEmoji {
   final String value;
   final String emojiKeyword;
 
+  /// The emoji for a reaction key, or null when this SDK does not know it
+  /// (sent by another platform or a newer SDK version).
+  static IsmChatEmoji? tryFromValue(String? value) => value == null
+      ? null
+      : IsmChatEmoji.values.where((e) => e.value == value).firstOrNull;
+
   @override
   String toString() =>
       'IsmChatEmoji(value: $value, emojiKeyword: $emojiKeyword)';
@@ -942,12 +964,20 @@ enum IsmChatFeature {
   /// Sender text edit (focus menu + PATCH `/chat/message`). **Opt-in:** omitted
   /// from [IsmChatPageProperties] default [features]; add explicitly. See
   /// `docs/EDIT_MESSAGE.md`.
-  edit;
+  edit,
+
+  /// Pin / unpin in the conversation list: swipe-right action, pin icon and
+  /// pinned-first order (PATCH `/chat/conversation/pin`). **Opt-in:** omitted
+  /// from [IsmChatPageProperties] default [features]; add explicitly. See
+  /// `docs/PIN_CONVERSATION.md`.
+  pinConversation;
 }
 
 /// Chat-page features enabled when [IsmChatPageProperties.features] is omitted.
 List<IsmChatFeature> get ismChatDefaultPageFeatures => IsmChatFeature.values
-    .where((f) => f != IsmChatFeature.edit)
+    .where(
+      (f) => f != IsmChatFeature.edit && f != IsmChatFeature.pinConversation,
+    )
     .toList(growable: false);
 
 /// Which slice of a conversation a message fetch should return.

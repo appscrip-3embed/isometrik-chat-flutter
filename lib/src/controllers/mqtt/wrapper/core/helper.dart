@@ -120,6 +120,12 @@ class MqttHelper {
   bool get isConnected =>
       _client?.connectionStatus?.state == MqttConnectionState.connected;
 
+  /// Broker return code of the last connect attempt (null before any).
+  ///
+  /// `notAuthorized` / `badUsernameOrPassword` mean retrying with the same
+  /// credentials cannot succeed.
+  MqttConnectReturnCode? lastConnectReturnCode;
+
   /// Subscription for inbound MQTT messages; replaced on each successful connect.
   StreamSubscription<List<MqttReceivedMessage<MqttMessage>>>? _updatesSub;
 
@@ -157,6 +163,11 @@ class MqttHelper {
     // with `helper_connected:false`, and stream-topic subscriptions queued
     // against a not-yet-connected client and subsequently lost).
     _teardownPreviousClient();
+    if (_initialized) {
+      // Close the previous streams; their listeners were replaced by the
+      // caller after the last initialize and would otherwise leak.
+      _closeStreams();
+    }
 
     _rawEventStream = StreamController<MqttHelperPayload>.broadcast();
     _eventStream = StreamController<EventModel>.broadcast();
@@ -165,7 +176,12 @@ class MqttHelper {
     _initialized = true;
     _config = config;
     _callbacks = callbacks;
-    _topics = topics ?? [];
+    // Own copies only. Sharing a list with the caller let a re-init iterate
+    // a list that subscribeTopic was appending to (concurrent modification
+    // thrown inside onConnected, before the updates listener was attached).
+    _topics = List<String>.of(topics ?? const <String>[]);
+    // A fresh client starts with no broker subscriptions.
+    subscribedTopics = <String>[];
     _autoSubscribe = autoSubscribe;
     _pendingSubscriptions.clear();
 
@@ -278,7 +294,7 @@ class MqttHelper {
   }
 
   void _debugLog(String message) {
-    if (_config.enableLogging) {
+    if (_initialized && _config.enableLogging) {
       log('[MQTTHelper] $message');
     }
   }
@@ -379,6 +395,7 @@ class MqttHelper {
               : null,
         ),
       );
+      lastConnectReturnCode = res?.returnCode;
       if (res?.state == MqttConnectionState.connected) {
         _debugLog(
           'MQTT connect() finished (state: ${res?.state}, '
@@ -386,13 +403,14 @@ class MqttHelper {
         );
         _applyAutoReconnectSettings();
         if (_autoSubscribe) {
-          subscribedTopics.clear();
           subscribeTopics(_topics);
         }
       } else {
         throw Exception('Failed MQTT connect: ${res?.state}');
       }
     } on NoConnectionException catch (e, st) {
+      lastConnectReturnCode =
+          _client?.connectionStatus?.returnCode ?? lastConnectReturnCode;
       disconnect();
       log('[MQTTHelper] - $e', stackTrace: st);
     } catch (e, st) {
@@ -408,21 +426,25 @@ class MqttHelper {
   /// Parameters:
   ///   - `topic`: The topic to subscribe to.
   void subscribeTopic(String topic) {
-    if (!_initialized) {
-      throw Exception(
-        'MqttConfig is not initialized. Initialize it by calling initialize(config)',
-      );
-    }
+    // Not initialized (or disposed): nothing to subscribe on. The caller keeps
+    // its own topic list and passes it to the next initialize.
+    if (!_initialized || topic.isEmpty) return;
     // `mqtt_client` requires the connection to be fully established before
     // subscribing; defer until `_onConnected` / `_onAutoReconnected`.
     if (!_isClientConnected()) {
       _enqueueSubscription(topic);
       return;
     }
-    if (_client?.getSubscriptionsStatus(topic) ==
-        MqttSubscriptionStatus.doesNotExist) {
-      _client?.subscribe(topic, MqttQos.atMostOnce);
-      subscribedTopics.add(topic);
+    try {
+      if (_client?.getSubscriptionsStatus(topic) ==
+          MqttSubscriptionStatus.doesNotExist) {
+        _client?.subscribe(topic, MqttQos.atMostOnce);
+        if (!subscribedTopics.contains(topic)) {
+          subscribedTopics.add(topic);
+        }
+      }
+    } catch (e, st) {
+      _debugLog('subscribeTopic("$topic") failed: $e\n$st');
     }
   }
 
@@ -433,15 +455,12 @@ class MqttHelper {
   /// Parameters:
   ///   - `topics`: The list of topics to subscribe to.
   void subscribeTopics(List<String> topics) {
-    if (!_initialized) {
-      throw Exception(
-        'MqttConfig is not initialized. Initialize it by calling initialize(config)',
-      );
-    }
-    for (var topic in topics) {
+    if (!_initialized) return;
+    // Iterate a copy: [topics] may be [subscribedTopics] itself.
+    for (final topic in List<String>.of(topics)) {
       subscribeTopic(topic);
     }
-    _subscribedTopicsCallback?.call(subscribedTopics);
+    _subscribedTopicsCallback?.call(List<String>.of(subscribedTopics));
   }
 
   /// Unsubscribes from a single topic.
@@ -451,9 +470,18 @@ class MqttHelper {
   /// Parameters:
   ///   - `topic`: The topic to unsubscribe from.
   void unsubscribeTopic(String topic) {
-    if (_client?.getSubscriptionsStatus(topic) ==
-        MqttSubscriptionStatus.active) {
-      _client?.unsubscribe(topic);
+    _pendingSubscriptions.remove(topic);
+    subscribedTopics.remove(topic);
+    // mqtt_client drops its subscriptions manager on disconnect, and
+    // getSubscriptionsStatus then throws a null-check error.
+    if (!_isClientConnected()) return;
+    try {
+      if (_client?.getSubscriptionsStatus(topic) ==
+          MqttSubscriptionStatus.active) {
+        _client?.unsubscribe(topic);
+      }
+    } catch (e, st) {
+      _debugLog('unsubscribeTopic("$topic") failed: $e\n$st');
     }
   }
 
@@ -464,10 +492,10 @@ class MqttHelper {
   /// Parameters:
   ///   - `topics`: The list of topics to unsubscribe from.
   void unsubscribeTopics(List<String> topics) {
-    for (var topic in topics) {
+    for (final topic in List<String>.of(topics)) {
       unsubscribeTopic(topic);
     }
-    _unSubscribedTopicsCallback?.call(subscribedTopics);
+    _unSubscribedTopicsCallback?.call(List<String>.of(subscribedTopics));
   }
 
   /// If the client is down but `MqttClient.autoReconnect` is still enabled,
@@ -495,6 +523,21 @@ class MqttHelper {
     );
   }
 
+  /// Forces the client's own auto-reconnect even if it believes it is
+  /// connected. Used when no PONG arrived for a while (dead socket after a
+  /// network switch or iOS resume, which is otherwise noticed only after the
+  /// keep-alive timeout, losing messages meanwhile).
+  void forceReconnect() {
+    final client = _client;
+    if (!_initialized || client == null || !client.autoReconnect) return;
+    unawaited(
+      _runZoneGuarded<void>(
+        'forceReconnect',
+        () async => client.doAutoReconnect(force: true),
+      ),
+    );
+  }
+
   /// Disconnects from the broker and stops auto-reconnect until the next
   /// [initialize]. The underlying client clears subscriptions on disconnect.
   void disconnect() {
@@ -504,6 +547,39 @@ class MqttHelper {
     _pendingSubscriptions.clear();
     _client?.autoReconnect = false;
     _client?.disconnect();
+  }
+
+  /// Tears the client down for good (logout / controller close).
+  ///
+  /// Unlike [disconnect], this runs whatever the connection state is: a
+  /// client that is mid auto-reconnect is detached and stopped too, so it
+  /// cannot reconnect later with the previous user's credentials. Call
+  /// [initialize] to use the helper again.
+  void dispose() {
+    _teardownPreviousClient();
+    _client = null;
+    _helperClient = null;
+    _pendingSubscriptions.clear();
+    subscribedTopics = <String>[];
+    if (_initialized) {
+      _closeStreams();
+    }
+    _initialized = false;
+    _callbacks = null;
+    _subscribedTopicsCallback = null;
+    _unSubscribedTopicsCallback = null;
+  }
+
+  void _closeStreams() {
+    for (final controller in <StreamController<dynamic>>[
+      _rawEventStream,
+      _eventStream,
+      _connectionStream,
+    ]) {
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+    }
   }
 
   /// A callback function for when the MQTT client receives a PONG response.
@@ -550,34 +626,65 @@ class MqttHelper {
     _debugLog(
       'MQTT connected — ${_client?.connectionStatus ?? 'no status'}',
     );
-    _connectionStream.add(true);
-    _callbacks?.onConnected?.call();
+    // Attach the inbound listener before anything that can throw. An error
+    // in an app callback used to skip this, leaving a "connected" client
+    // that processed no messages.
+    _listenUpdates();
+    if (!_connectionStream.isClosed) {
+      _connectionStream.add(true);
+    }
+    _runCallback('onConnected', () => _callbacks?.onConnected?.call());
     // Subscriptions may have been requested while the client was still
     // connecting (or while auto-reconnect was in progress).
-    _flushPendingSubscriptions();
+    _runCallback('flushPendingSubscriptions', _flushPendingSubscriptions);
+  }
+
+  /// (Re)attaches the single inbound-message listener on the current client.
+  void _listenUpdates() {
     _updatesSub?.cancel();
+    _updatesSub = null;
     final updates = _client?.updates;
     if (updates == null) return;
     _updatesSub = updates.listen(
-      (List<MqttReceivedMessage<MqttMessage>> c) async {
-        _rawEventStream.add(c);
-        if (c.isEmpty) return;
-        final recMess = c.first.payload as MqttPublishMessage;
-        final topic = c.first.topic;
-
-        var payload = jsonDecode(
-          MqttPublishPayload.bytesToStringAsString(recMess.payload.message),
-        ) as Map<String, dynamic>;
-
-        _eventStream.add(
-          EventModel(
-            topic: topic,
-            payload: payload,
-          ),
-        );
-      },
+      _handleIncomingFrames,
       onError: _handleUpdatesStreamError,
     );
+  }
+
+  /// Parses inbound publishes. A frame that is not a JSON object (bad UTF-8
+  /// decodes to an empty string, arrays, non-publish messages) is logged and
+  /// skipped instead of throwing out of the listener.
+  void _handleIncomingFrames(List<MqttReceivedMessage<MqttMessage>> c) {
+    if (!_rawEventStream.isClosed) {
+      _rawEventStream.add(c);
+    }
+    if (c.isEmpty) return;
+    try {
+      final message = c.first.payload;
+      if (message is! MqttPublishMessage) return;
+      final decoded = jsonDecode(
+        MqttPublishPayload.bytesToStringAsString(message.payload.message),
+      );
+      if (decoded is! Map<String, dynamic>) {
+        _debugLog('Skipped MQTT frame on ${c.first.topic}: not a JSON object');
+        return;
+      }
+      if (!_eventStream.isClosed) {
+        _eventStream.add(EventModel(topic: c.first.topic, payload: decoded));
+      }
+    } catch (e, st) {
+      _debugLog('Skipped malformed MQTT frame on ${c.first.topic}: $e\n$st');
+    }
+  }
+
+  /// Runs an app callback without letting its error escape into
+  /// mqtt_client's connect / reconnect handling.
+  void _runCallback(String label, void Function() callback) {
+    try {
+      callback();
+    } catch (e, st) {
+      _debugLog('$label callback failed: $e\n$st');
+    }
   }
 
   /// Publishes a message to an MQTT topic.
@@ -636,40 +743,21 @@ class MqttHelper {
     // Re-attach the inbound message listener that was cancelled during
     // _onAutoReconnect. Without this, the MQTT client receives messages but
     // the app never processes them (green indicator, no messages).
-    _updatesSub?.cancel();
-    final updates = _client?.updates;
-    if (updates != null) {
-      _updatesSub = updates.listen(
-        (List<MqttReceivedMessage<MqttMessage>> c) async {
-          _rawEventStream.add(c);
-          if (c.isEmpty) return;
-          final recMess = c.first.payload as MqttPublishMessage;
-          final topic = c.first.topic;
-
-          var payload = jsonDecode(
-            MqttPublishPayload.bytesToStringAsString(recMess.payload.message),
-          ) as Map<String, dynamic>;
-
-          _eventStream.add(
-            EventModel(
-              topic: topic,
-              payload: payload,
-            ),
-          );
-        },
-        onError: _handleUpdatesStreamError,
-      );
-    }
+    _listenUpdates();
 
     final updatesReattached = _updatesSub != null;
 
     if (!_connectionStream.isClosed) {
       _connectionStream.add(true);
     }
-    _callbacks?.onConnected?.call();
-    _callbacks?.onAutoReconnected?.call(updatesReattached: updatesReattached);
+    _runCallback('onConnected', () => _callbacks?.onConnected?.call());
+    _runCallback(
+      'onAutoReconnected',
+      () => _callbacks?.onAutoReconnected
+          ?.call(updatesReattached: updatesReattached),
+    );
 
     // In case app requested new topics while reconnecting, flush them now.
-    _flushPendingSubscriptions();
+    _runCallback('flushPendingSubscriptions', _flushPendingSubscriptions);
   }
 }

@@ -102,6 +102,82 @@ void main() {
     });
   });
 
+  group('tolerant server payloads', () {
+    test('int ids, numeric strings, string metaData and reaction maps', () {
+      final model = IsmChatMessageModel.fromMap({
+        'messageId': 'm-1',
+        'body': 'hi',
+        'conversationId': kDirectConversationId,
+        'sentAt': '1700',
+        'senderId': 42,
+        'senderMetaData': 'not a map',
+        'customType': 1,
+        'metaData': '{"locationAddress":"Pune"}',
+        'messageType': 0.0,
+        'reactions': [
+          {
+            'emojiKey': 'like',
+            'userIds': ['u1'],
+          },
+          '{"emojiKey":"love","userIds":["u2"]}',
+        ],
+      });
+      expect(model.sentAt, 1700);
+      expect(model.senderInfo?.userId, '42');
+      expect(model.customType, IsmChatCustomMessageType.text);
+      expect(model.metaData?.locationAddress, 'Pune');
+      expect(model.reactions?.map((r) => r.emojiKey), ['like', 'love']);
+    });
+
+    test('reactions as an emoji map tolerate null user lists', () {
+      final model = IsmChatMessageModel.fromMap({
+        'messageId': 'm-2',
+        'body': '',
+        'sentAt': 1,
+        'reactions': {
+          'like': ['u1', 7],
+          'love': null,
+        },
+      });
+      final byKey = {for (final r in model.reactions!) r.emojiKey: r.userIds};
+      expect(byKey['like'], ['u1', '7']);
+      expect(byKey['love'], isEmpty);
+    });
+
+    test('MQTT action numbers and ids of other types do not throw', () {
+      final action = IsmChatMqttActionModel.fromMap({
+        'action': IsmChatActionEvents.messageDelivered.name,
+        'conversationId': kDirectConversationId,
+        'messageId': 'm1',
+        'sentAt': 12.0,
+        'senderId': 99,
+        'reactionsCount': '3',
+        'customType': 1,
+      });
+      expect(action.sentAt, 12);
+      expect(action.senderId, '99');
+      expect(action.reactionsCount, 3);
+    });
+  });
+
+  group('stored-row parsing', () {
+    test('a non-empty lastReadAt survives a storage round trip', () {
+      final original = message(sentAt: 3)
+        ..lastReadAt = const [IsmChatLastReadAt(userId: 'u1', readAt: 9)];
+      final restored = IsmChatMessageModel.fromJson(original.toJson());
+      expect(restored.lastReadAt, hasLength(1));
+      expect(restored.lastReadAt?.first.userId, 'u1');
+    });
+
+    test('lastReadAt from the API (userId → time map) is parsed', () {
+      expect(
+        IsmChatMessageModel.parseLastReadAt({'u1': 5, 'u2': 6}),
+        hasLength(2),
+      );
+      expect(IsmChatMessageModel.parseLastReadAt('junk'), isEmpty);
+    });
+  });
+
   group('IsmChatMessageModel.resolveSentByMe', () {
     test('uses initiator / userId / createdBy fallbacks', () {
       expect(
@@ -144,6 +220,25 @@ void main() {
   });
 
   group('IsmChatMessageModel.contacts', () {
+    test('metadata contacts win over a JSON body (no decode per build)', () {
+      final model = message(
+        body: '[{"id":"c1","displayName":"Bob"}]',
+        customType: IsmChatCustomMessageType.contact,
+        metaData: IsmChatMetaData(
+          contacts: [IsmChatContactMetaDatModel(contactName: 'Alice')],
+        ),
+      );
+      expect(model.contacts.single.contactName, 'Alice');
+    });
+
+    test('a body that is not JSON falls back to metadata', () {
+      final model = message(
+        body: 'not json',
+        customType: IsmChatCustomMessageType.contact,
+      );
+      expect(model.contacts, isEmpty);
+    });
+
     test('empty body uses metadata instead of jsonDecode', () {
       final model = message(
         body: '',
@@ -169,6 +264,31 @@ void main() {
         ),
       );
       expect(model.contacts.single.contactName, 'Bob');
+    });
+  });
+
+  group('isWideMediaBubble', () {
+    // Keep in sync with surfaces that use
+    // [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth].
+    test('media-width cards include file, contact, location, link', () {
+      final msgs = attachmentMessages();
+      expect(msgs[IsmChatCustomMessageType.file]!.isWideMediaBubble, isTrue);
+      expect(msgs[IsmChatCustomMessageType.contact]!.isWideMediaBubble, isTrue);
+      expect(
+        msgs[IsmChatCustomMessageType.location]!.isWideMediaBubble,
+        isTrue,
+      );
+      expect(
+        message(customType: IsmChatCustomMessageType.link, body: 'https://a.com')
+            .isWideMediaBubble,
+        isTrue,
+      );
+      expect(
+        message(body: 'see https://example.com').isWideMediaBubble,
+        isTrue,
+      );
+      expect(message(body: 'plain text').isWideMediaBubble, isFalse);
+      expect(msgs[IsmChatCustomMessageType.audio]!.isWideMediaBubble, isFalse);
     });
   });
 

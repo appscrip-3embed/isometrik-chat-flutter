@@ -126,14 +126,8 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     super.dispose();
   }
 
-  int _itemCount() {
-    if (_controller.userConversations.isNotEmpty) {
-      return _controller.userConversations.length;
-    }
-    return 1;
-  }
-
-  bool get _showingPlaceholder => _controller.userConversations.isEmpty;
+  int _itemCount(List<IsmChatConversationModel> items) =>
+      items.isNotEmpty ? items.length : 1;
 
   double _placeholderExtent(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -170,9 +164,16 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     );
   }
 
-  Widget _conversationTile(BuildContext context, int index) {
-    final conversation = _controller.userConversations[index];
+  Widget _conversationTile(
+    BuildContext context,
+    List<IsmChatConversationModel> items,
+    int index,
+  ) {
+    final conversation = items[index];
     return IsmChatTapHandler(
+      // Stable identity: when a chat moves to the top its row keeps its
+      // element and state instead of being matched by index.
+      key: ValueKey<String>(conversation.conversationId ?? 'index-$index'),
       onTap: () async {
         IsmChatProperties.conversationProperties.onChatTap
             ?.call(context, conversation);
@@ -190,25 +191,42 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
   }
 
   Widget _listView() {
+    // `userConversations` filters into a new list on every read; it was read
+    // for every tile and separator (quadratic per rebuild).
+    final items = _controller.userConversations;
+    final showingPlaceholder = items.isEmpty;
+    final indexById = <String, int>{
+      for (var i = 0; i < items.length; i++)
+        if ((items[i].conversationId ?? '').isNotEmpty)
+          items[i].conversationId!: i,
+    };
     return ListView.separated(
       key: _listKey,
       padding: IsmChatDimens.edgeInsets0_10,
-      itemCount: _itemCount(),
+      itemCount: _itemCount(items),
+      // Separated lists interleave separators, so item i is child 2 * i.
+      // (findItemIndexCallback replaces this in newer Flutter, but host apps
+      // on older Flutter versions do not have it.)
+      // ignore: deprecated_member_use
+      findChildIndexCallback: (key) {
+        final item = key is ValueKey<String> ? indexById[key.value] : null;
+        return item == null ? null : item * 2;
+      },
       controller: _controller.conversationScrollController,
       physics: const AlwaysScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),
       ),
       separatorBuilder: (context, index) {
-        if (_showingPlaceholder) return const SizedBox.shrink();
+        if (showingPlaceholder) return const SizedBox.shrink();
         return IsmChatProperties.conversationProperties.conversationDivider ??
             IsmChatDimens.boxHeight2;
       },
       addAutomaticKeepAlives: true,
       itemBuilder: (context, index) {
-        if (_showingPlaceholder) {
+        if (showingPlaceholder) {
           return _placeholderTile(context);
         }
-        return _conversationTile(context, index);
+        return _conversationTile(context, items, index);
       },
     );
   }
@@ -254,52 +272,155 @@ class _SlidableWidgetState extends State<_SlidableWidget>
 
   final controller = IsmChatUtility.conversationController;
 
+  /// Typing label for this conversation ('' when nobody types). Kept in
+  /// state so a typing event elsewhere does not rebuild this card: the card's
+  /// Obx used to read the shared typing list, rebuilding every tile.
+  String _typingLabel = '';
+  Worker? _typingWorker;
+
   @override
   void initState() {
     slidableController = SlidableController(this);
     super.initState();
+    _typingLabel = _readTypingLabel();
+    if (Get.isRegistered<IsmChatMqttController>()) {
+      final typingUsers = Get.find<IsmChatMqttController>().typingUsers;
+      _typingWorker = ever<List<IsmChatTypingModel>>(
+        typingUsers as RxInterface<List<IsmChatTypingModel>>,
+        (_) => _refreshTyping(),
+      );
+    }
   }
 
   @override
-  Widget build(BuildContext context) => Slidable(
+  void didUpdateWidget(covariant _SlidableWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversation.conversationId !=
+        widget.conversation.conversationId) {
+      _typingLabel = _readTypingLabel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _typingWorker?.dispose();
+    slidableController?.dispose();
+    super.dispose();
+  }
+
+  String _readTypingLabel() {
+    try {
+      return widget.conversation.isSomeoneTyping
+          ? widget.conversation.typingUsers
+          : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  void _refreshTyping() {
+    final next = _readTypingLabel();
+    if (next != _typingLabel && mounted) {
+      setState(() => _typingLabel = next);
+    }
+  }
+
+  /// Swipe-right actions: the host's own, then Pin / Unpin.
+  ///
+  /// Host [IsmChatConversationProperties.actions] keep their own opt-in rules.
+  /// [IsmChatFeature.pinConversation] is enough to show Pin, unless the host's
+  /// `isSlidableEnable` or `startActionSlidableEnable` turns this row off.
+  ActionPane? _startActionPane(
+    BuildContext context, {
+    required bool hostSlidable,
+  }) {
+    final properties = IsmChatProperties.conversationProperties;
+    final startEnabled = properties.startActionSlidableEnable
+        ?.call(context, widget.conversation);
+    final hostActions = hostSlidable && (startEnabled ?? false)
+        ? properties.actions ?? const <IsmChatConversationAction>[]
+        : const <IsmChatConversationAction>[];
+    final showPin = IsmChatConversationPinCoordinator.isEnabled &&
+        (widget.conversation.conversationId ?? '').isNotEmpty &&
+        (hostSlidable || properties.isSlidableEnable == null) &&
+        (startEnabled ?? true);
+
+    if (hostActions.isEmpty && !showPin) return null;
+    return ActionPane(
+      extentRatio: !showPin
+          ? 0.3
+          : hostActions.isEmpty
+              ? 0.25
+              : 0.5,
+      motion: const ScrollMotion(),
+      children: [
+        ...hostActions.map(
+          (e) => IsmChatActionWidget(
+            onTap: () {
+              slidableController?.close();
+              e.onTap.call(widget.conversation);
+            },
+            decoration: e.decoration,
+            icon: e.icon,
+            label: e.label,
+            labelStyle: e.labelStyle,
+          ),
+        ),
+        if (showPin) _pinAction(),
+      ],
+    );
+  }
+
+  Widget _pinAction() {
+    final theme = IsmChatConfig.chatTheme.chatListCardThemData;
+    final isPinned = widget.conversation.isPinned == true;
+    return SlidableAction(
+      onPressed: (_) => unawaited(
+        controller.updateConversationPin(
+          conversationId: widget.conversation.conversationId ?? '',
+          isPinned: !isPinned,
+        ),
+      ),
+      backgroundColor: theme?.pinActionBackgroundColor ??
+          IsmChatConfig.chatTheme.primaryColor ??
+          IsmChatColors.primaryColorLight,
+      foregroundColor: theme?.pinActionForegroundColor,
+      icon: isPinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+      label: isPinned ? IsmChatStrings.unpin : IsmChatStrings.pin,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hostSlidable = IsmChatProperties
+            .conversationProperties.isSlidableEnable
+            ?.call(context, widget.conversation) ??
+        false;
+    return _slidable(
+      context,
+      hostSlidable: hostSlidable,
+      startActionPane: _startActionPane(context, hostSlidable: hostSlidable),
+    );
+  }
+
+  Widget _slidable(
+    BuildContext context, {
+    required bool hostSlidable,
+    required ActionPane? startActionPane,
+  }) =>
+      Slidable(
         controller: slidableController,
         direction: Axis.horizontal,
-        enabled: IsmChatProperties.conversationProperties.isSlidableEnable
-                ?.call(context, widget.conversation) ??
-            false,
-        startActionPane: !(IsmChatProperties
-                    .conversationProperties.startActionSlidableEnable
-                    ?.call(context, widget.conversation) ??
-                false)
-            ? null
-            : (IsmChatProperties.conversationProperties.actions == null ||
-                    IsmChatProperties.conversationProperties.actions?.isEmpty ==
-                        true)
-                ? null
-                : ActionPane(
-                    extentRatio: 0.3,
-                    motion: const ScrollMotion(),
-                    children: [
-                      ...IsmChatProperties.conversationProperties.actions?.map(
-                            (e) => IsmChatActionWidget(
-                              onTap: () {
-                                slidableController?.close();
-                                e.onTap.call(widget.conversation);
-                              },
-                              decoration: e.decoration,
-                              icon: e.icon,
-                              label: e.label,
-                              labelStyle: e.labelStyle,
-                            ),
-                          ) ??
-                          [],
-                    ],
-                  ),
-        endActionPane: !IsmChatProperties.conversationProperties.allowDelete &&
-                !(IsmChatProperties
-                        .conversationProperties.endActionSlidableEnable
-                        ?.call(context, widget.conversation) ??
-                    true)
+        enabled: hostSlidable || startActionPane != null,
+        startActionPane: startActionPane,
+        // Pin can enable swiping by itself; that must not expose Delete or
+        // host end actions where the host never enabled swiping.
+        endActionPane: !hostSlidable ||
+                (!IsmChatProperties.conversationProperties.allowDelete &&
+                    !(IsmChatProperties
+                            .conversationProperties.endActionSlidableEnable
+                            ?.call(context, widget.conversation) ??
+                        true))
             ? null
             : !IsmChatProperties.conversationProperties.allowDelete &&
                     (IsmChatProperties.conversationProperties.endActions ==
@@ -381,11 +502,11 @@ class _SlidableWidgetState extends State<_SlidableWidget>
               widget.conversation,
               profileImageBuilder: IsmChatProperties.conversationProperties
                   .cardElementBuilders?.profileImageBuilder,
-              subtitleBuilder: !widget.conversation.isSomeoneTyping
+              subtitleBuilder: _typingLabel.isEmpty
                   ? IsmChatProperties.conversationProperties
                       .cardElementBuilders?.subtitleBuilder
                   : (_, __, ___) => Text(
-                        widget.conversation.typingUsers,
+                        _typingLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: IsmChatStyles.typing,

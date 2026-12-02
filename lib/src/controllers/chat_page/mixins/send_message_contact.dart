@@ -89,8 +89,9 @@ mixin IsmChatPageSendMessageContactMixin {
     _controller.isreplying = false;
 
     if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper!
-          .saveMessage(contactMessage, IsmChatDbBox.pending);
+      await IsmChatConfig.dbWrapper
+          ?.saveMessage(contactMessage, IsmChatDbBox.pending);
+      _controller.updateLastMessagOnCurrentTime(contactMessage);
     }
 
     final notificationTitle =

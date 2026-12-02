@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatVideoMessage extends StatefulWidget {
@@ -55,7 +55,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
             CachedNetworkImageProvider(thumbnail),
           )
         : IsmChatImageAttachmentDimensions.aspectRatioFromBytesCodec(
-            thumbnail.strigToUnit8List,
+            IsmChatLocalBytesCache.decode(thumbnail),
           );
     unawaited(ratio.then((value) {
       if (!mounted || _aspectRatio != null || value == null || value <= 0) {
@@ -76,7 +76,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
     final message = widget.message;
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
-    final thumbnailUrl = message.attachments?.first.thumbnailUrl ?? '';
+    final thumbnailUrl = message.attachments?.firstOrNull?.thumbnailUrl ?? '';
     final isNetworkThumbnail = thumbnailUrl.isValidUrl;
     final frame = _frameSize(context);
     // Inside [MessageBubble]: time pill on an uncaptioned video.
@@ -217,12 +217,12 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
   /// shape clamped to 3:4…16:9). Web keeps its square thumbnail.
   Size _frameSize(BuildContext context) {
     if (IsmChatResponsive.isWeb(context)) {
-      final byScreen = context.width * .25;
+      final byScreen = MediaQuery.sizeOf(context).width * .25;
       final byTheme = IsmChatDimens.twoHundredTwenty;
       return Size.square(byScreen < byTheme ? byScreen : byTheme);
     }
     return IsmChatMediaGridLayout.chatMediaFrameSize(
-      screenWidth: context.width,
+      screenWidth: MediaQuery.sizeOf(context).width,
       isWeb: false,
       aspectRatio: _aspectRatio,
     );

@@ -84,8 +84,7 @@ mixin IsmChatMqttEventGroupOperationsMixin {
       final utils = self as IsmChatMqttEventUtilitiesMixin;
       final vars = self as IsmChatMqttEventVariablesMixin;
       // Process self-initiated add/remove so the actor sees the center banner.
-      if (vars.messageId == actionModel.sentAt.toString()) return;
-      vars.messageId = actionModel.sentAt.toString();
+      if (!vars.markActionHandled(actionModel)) return;
 
       if (!IsmChatUtility.conversationControllerRegistered) {
         return;
@@ -140,8 +139,7 @@ mixin IsmChatMqttEventGroupOperationsMixin {
         self is IsmChatMqttEventVariablesMixin) {
       final utils = self as IsmChatMqttEventUtilitiesMixin;
       final vars = self as IsmChatMqttEventVariablesMixin;
-      if (vars.messageId == actionModel.sentAt.toString()) return;
-      vars.messageId = actionModel.sentAt.toString();
+      if (!vars.markActionHandled(actionModel)) return;
 
       if (!IsmChatUtility.conversationControllerRegistered) {
         return;
@@ -209,8 +207,7 @@ mixin IsmChatMqttEventGroupOperationsMixin {
       final vars = self as IsmChatMqttEventVariablesMixin;
       // Don't skip if sender is me - we want to receive the event and message
       // when we make someone admin or remove admin
-      if (vars.messageId == actionModel.sentAt.toString()) return;
-      vars.messageId = actionModel.sentAt.toString();
+      if (!vars.markActionHandled(actionModel)) return;
 
       if (!IsmChatUtility.conversationControllerRegistered) {
         return;

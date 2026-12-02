@@ -37,13 +37,9 @@ class _ImsChatShowUserReactionState extends State<ImsChatShowUserReaction>
         getIsmChatEmoji(reaction: widget.message.reactions![widget.index]);
   }
 
-  IsmChatEmoji getIsmChatEmoji({required MessageReactionModel reaction}) {
-    var reactionName = reaction.emojiKey;
-    var reactionValue =
-        IsmChatEmoji.values.firstWhere((e) => e.value == reactionName);
-
-    return reactionValue;
-  }
+  // Unknown keys fall back to the first emoji rather than throwing.
+  IsmChatEmoji getIsmChatEmoji({required MessageReactionModel reaction}) =>
+      IsmChatEmoji.tryFromValue(reaction.emojiKey) ?? IsmChatEmoji.values.first;
 
   List<MessageReactionModel> getAllReaction(
       List<MessageReactionModel> reactions) {

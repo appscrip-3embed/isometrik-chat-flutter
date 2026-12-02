@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/blob_io.dart'
     if (dart.library.html) 'package:isometrik_chat_flutter/src/utilities/blob_html.dart';
+import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:photo_view/photo_view.dart';
 
 class IsmWebMessageMediaPreview extends StatefulWidget {
@@ -64,7 +65,7 @@ class _WebMessageMediaPreviewState extends State<IsmWebMessageMediaPreview> {
       IsmChatBlob.fileDownloadWithUrl(attachment?.mediaUrl ?? '');
     } else {
       IsmChatBlob.fileDownloadWithBytes(
-          attachment?.mediaUrl?.strigToUnit8List ?? [],
+          IsmChatLocalBytesCache.decode(attachment?.mediaUrl ?? ''),
           downloadName: '${attachment!.name}.${attachment.extension}');
       IsmChatUtility.showToast('Save your media');
     }

@@ -36,7 +36,7 @@ class IsmChatMessageField extends StatelessWidget {
               if (controller.isEnableRecordingAudio) ...[
                 Expanded(
                   child: Container(
-                    width: MediaQuery.of(context).size.width * 0.8,
+                    width: MediaQuery.sizeOf(context).width * 0.8,
                     padding: IsmChatDimens.edgeInsets20,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
@@ -237,18 +237,7 @@ class IsmChatMessageField extends StatelessWidget {
                                       maxLines: 4,
                                       minLines: 1,
                                       focusNode: controller.messageFocusNode,
-                                      // Swap the emoji panel for the keyboard
-                                      // on tap; the focus listener misses this
-                                      // when the field already has focus.
-                                      onTap: () {
-                                        if (controller.showEmojiBoard) {
-                                          controller.showEmojiBoard = false;
-                                        }
-                                        if (controller.showAttachmentBoard) {
-                                          controller.showAttachmentBoard =
-                                              false;
-                                        }
-                                      },
+                                      onTap: controller.onComposerFieldTap,
                                       controller:
                                           controller.chatInputController,
                                       cursorColor: IsmChatConfig
@@ -362,14 +351,15 @@ class _EmojiButton extends StatelessWidget {
               child: child,
             ),
             child: controller.showEmojiBoard
-                ? Icon(
+                // Fixed keys: the icon only animates when it changes.
+                ? const Icon(
                     Icons.keyboard_rounded,
-                    key: UniqueKey(),
+                    key: ValueKey('ism-emoji-keyboard-icon'),
                   )
                 : IsmChatProperties.chatPageProperties.emojiIcon ??
-                    Icon(
+                    const Icon(
                       Icons.emoji_emotions_rounded,
-                      key: UniqueKey(),
+                      key: ValueKey('ism-emoji-smile-icon'),
                     ),
           ),
           onPressed: () {
@@ -404,11 +394,19 @@ class _MicOrSendButton extends StatelessWidget {
               }
               if (controller.showSendButton) {
                 if (controller.isEnableRecordingAudio) {
-                  var audioPath = await controller.recordVoice.stop() ?? '';
+                  var audioPath = '';
+                  try {
+                    audioPath = await controller.recordVoice.stop() ?? '';
+                  } catch (e, st) {
+                    IsmChatLog.error('Stopping voice recording failed: $e', st);
+                  }
                   controller
                     ..forRecordTimer?.cancel()
                     ..showSendButton = false
                     ..isEnableRecordingAudio = false;
+                  // Nothing was recorded (start failed, mic taken by a call):
+                  // reading File('') below used to throw.
+                  if (audioPath.isEmpty) return;
                   String? sizeMedia;
                   WebMediaModel? webMediaModel;
                   final audioAllowed = await IsmChatProperties
@@ -473,7 +471,8 @@ class _MicOrSendButton extends StatelessWidget {
               } else if (IsmChatProperties.chatPageProperties.features
                   .contains(IsmChatFeature.audioMessage)) {
                 if (controller.showEmojiBoard) {
-                  controller.toggleEmojiBoard();
+                  // Recording replaces the field: don't raise the keyboard.
+                  controller.toggleEmojiBoard(false, false);
                 }
                 if (controller.showAttachmentBoard) {
                   controller.toggleAttachmentBoard(false, false);
@@ -518,13 +517,6 @@ class _MicOrSendButton extends StatelessWidget {
                       controller.conversation?.lastMessageDetails?.userId ==
                           IsmChatConfig
                               .communicationConfig.userConfig.userId)) {
-                    controller
-                      ..isEnableRecordingAudio = true
-                      ..showSendButton = true
-                      ..forRecordTimer =
-                          Timer.periodic(const Duration(seconds: 1), (_) {
-                        controller.seconds++;
-                      });
                     String? audioPath;
                     if (!kIsWeb) {
                       final dir = await getApplicationDocumentsDirectory();
@@ -537,24 +529,40 @@ class _MicOrSendButton extends StatelessWidget {
                           'audio_${DateTime.now().millisecondsSinceEpoch}.m4a';
                     }
 
-                    if (!kIsWeb) {
-                      const encoder = AudioEncoder.aacLc;
-                      if (!await controller.isEncoderSupported(encoder)) {
-                        return;
-                      }
+                    // Enter recording mode only once the recorder really
+                    // started: `start` throws when the mic is busy (a call,
+                    // another app), and the UI used to be stuck recording.
+                    try {
+                      if (!kIsWeb) {
+                        const encoder = AudioEncoder.aacLc;
+                        if (!await controller.isEncoderSupported(encoder)) {
+                          return;
+                        }
 
-                      const config =
-                          RecordConfig(encoder: encoder, numChannels: 1);
-                      await controller.recordVoice.start(
-                        config,
-                        path: audioPath,
-                      );
-                    } else {
-                      await controller.recordVoice.start(
-                        const RecordConfig(encoder: AudioEncoder.wav),
-                        path: audioPath,
-                      );
+                        const config =
+                            RecordConfig(encoder: encoder, numChannels: 1);
+                        await controller.recordVoice.start(
+                          config,
+                          path: audioPath,
+                        );
+                      } else {
+                        await controller.recordVoice.start(
+                          const RecordConfig(encoder: AudioEncoder.wav),
+                          path: audioPath,
+                        );
+                      }
+                    } catch (e, st) {
+                      IsmChatLog.error('Starting voice recording failed: $e', st);
+                      return;
                     }
+                    controller
+                      ..isEnableRecordingAudio = true
+                      ..showSendButton = true
+                      ..forRecordTimer?.cancel()
+                      ..forRecordTimer =
+                          Timer.periodic(const Duration(seconds: 1), (_) {
+                        controller.seconds++;
+                      });
                   }
                 }
               }

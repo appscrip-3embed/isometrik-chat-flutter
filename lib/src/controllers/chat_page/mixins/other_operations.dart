@@ -30,8 +30,12 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     if (adminCount == 1 && isUserAdmin) {
       final members =
           _controller.groupMembers.where((e) => !e.isAdmin).toList();
-      final member = members[Random().nextInt(members.length)];
-      await _controller.makeAdmin(member.userId, member.userName, false);
+      // Nobody to promote (alone in the group, everyone else is an admin, or
+      // members not loaded yet): leave without handing over admin.
+      if (members.isNotEmpty) {
+        final member = members[Random().nextInt(members.length)];
+        await _controller.makeAdmin(member.userId, member.userName, false);
+      }
     }
     final didLeft = await _controller.leaveConversation(conversationId);
     if (didLeft) {
@@ -97,7 +101,7 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
       userDetails.userId,
     );
     final conversationUser =
-        await IsmChatConfig.dbWrapper!.getConversation(conversationId);
+        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
     UserDetails? user;
     if (conversationUser != null) {
       user = conversationUser.opponentDetails;

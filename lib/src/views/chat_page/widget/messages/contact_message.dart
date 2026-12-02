@@ -68,78 +68,91 @@ class IsmChatContactMessage extends StatelessWidget {
 
   /// Flat, WhatsApp-style layout drawn directly on the chat bubble: avatar,
   /// name, chevron, time above a full-width divider, "View" below.
+  ///
+  /// Width matches document and single-image bubbles via
+  /// [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth] (also listed on
+  /// [IsmChatMessageModel.isWideMediaBubble] so the parent bubble can grow).
   Widget _buildBubbleLayout(BuildContext context, {required bool showTime}) {
     final textColor = message.textColor ?? message.style.color;
-    return SizedBox(
-      width: double.infinity, // clamps to the bubble's max width
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding:
-                IsmChatConfig.chatTheme.chatPageTheme?.contactMessagePadding ??
-                    EdgeInsets.fromLTRB(
-                      IsmChatDimens.six,
-                      IsmChatDimens.five,
-                      IsmChatDimens.six,
-                      0,
-                    ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    _avatarStack(
-                      context,
-                      width: IsmChatDimens.fortyFive +
-                          IsmChatDimens.ten * (_visibleAvatarCount - 1),
-                    ),
-                    IsmChatDimens.boxWidth8,
-                    Expanded(child: _nameText()),
-                    IsmChatDimens.boxWidth4,
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: IsmChatDimens.twentyFour,
-                      color: textColor?.applyIsmOpacity(.7),
+    // Same width cap as [IsmChatFileMessage] / single still image. Inside a
+    // narrower parent (reply, thread panel) the card takes the parent's width.
+    final maxWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      MediaQuery.sizeOf(context).width,
+      isWeb: IsmChatResponsive.isWeb(context),
+    );
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: IsmChatConfig
+                      .chatTheme.chatPageTheme?.contactMessagePadding ??
+                  EdgeInsets.fromLTRB(
+                    IsmChatDimens.six,
+                    IsmChatDimens.five,
+                    IsmChatDimens.six,
+                    0,
+                  ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      _avatarStack(
+                        context,
+                        width: IsmChatDimens.fortyFive +
+                            IsmChatDimens.ten * (_visibleAvatarCount - 1),
+                      ),
+                      IsmChatDimens.boxWidth8,
+                      Expanded(child: _nameText()),
+                      IsmChatDimens.boxWidth4,
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: IsmChatDimens.twentyFour,
+                        color: textColor?.applyIsmOpacity(.7),
+                      ),
+                    ],
+                  ),
+                  if (showTime) ...[
+                    IsmChatDimens.boxHeight10,
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IgnorePointer(
+                        child: IsmChatMessageTimeStatusRow(message: message),
+                      ),
                     ),
                   ],
-                ),
-                if (showTime) ...[
-                  IsmChatDimens.boxHeight10,
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IgnorePointer(
-                      child: IsmChatMessageTimeStatusRow(message: message),
-                    ),
-                  ),
                 ],
-              ],
-            ),
-          ),
-          if (!IsmChatResponsive.isWeb(context)) ...[
-            SizedBox(height: IsmChatDimens.six),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: textColor?.applyIsmOpacity(.2),
-            ),
-            Padding(
-              padding: EdgeInsets.only(
-                top: IsmChatDimens.ten,
-                bottom: IsmChatDimens.five,
               ),
-              child: Center(
-                child: Text(
-                  _viewLabel,
-                  style: message.style.copyWith(fontWeight: FontWeight.w600),
+            ),
+            if (!IsmChatResponsive.isWeb(context)) ...[
+              SizedBox(height: IsmChatDimens.six),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: textColor?.applyIsmOpacity(.2),
+              ),
+              Padding(
+                padding: EdgeInsets.only(
+                  top: IsmChatDimens.ten,
+                  bottom: IsmChatDimens.five,
+                ),
+                child: Center(
+                  child: Text(
+                    _viewLabel,
+                    style: message.style.copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
-            ),
-          ] else
-            IsmChatDimens.boxHeight4,
-        ],
+            ] else
+              IsmChatDimens.boxHeight4,
+          ],
+        ),
       ),
     );
   }

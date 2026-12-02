@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/composer_keyboard.dart';
 
 /// Reactive state + actions for one open thread (Slack-style replies).
 ///
@@ -193,13 +194,12 @@ class IsmChatThreadController extends GetxController {
   /// Focus-menu edit → thread composer (mirrors [IsmChatPageController.beginEditMessage]).
   void beginEditMessage(IsmChatMessageModel message) {
     if (!message.canShowEditInFocusMenu) return;
-    if (showEmojiBoard) closeEmojiBoard();
     replyTo = null;
     isEditing = true;
     editingMessage = message;
     replyController.text = message.body;
     showComposerSendButton = true;
-    replyFocusNode.requestFocus();
+    focusReplyField();
     if (IsmChatUtility.chatPageControllerRegistered) {
       final page = IsmChatUtility.chatPageController;
       page
@@ -227,12 +227,9 @@ class IsmChatThreadController extends GetxController {
   /// Thread rows no longer start this on tap; kept for host composers and
   /// the focus-menu path ([IsmChatThreadCoordinator.isMessageInOpenThreadPanel]).
   void beginReplyTo(IsmChatMessageModel message) {
-    if (showEmojiBoard) {
-      closeEmojiBoard();
-    }
     cancelEditMessage();
     replyTo = message;
-    replyFocusNode.requestFocus();
+    focusReplyField();
     if (IsmChatUtility.chatPageControllerRegistered) {
       final page = IsmChatUtility.chatPageController;
       page
@@ -350,7 +347,7 @@ class IsmChatThreadController extends GetxController {
       selection: TextSelection.collapsed(offset: updatedText.length),
     );
     handleComposerTextChanged(updatedText);
-    replyFocusNode.requestFocus();
+    focusReplyField();
   }
 
   /// Starts the recording affordance (timer only — capture lives on the page).
@@ -428,11 +425,14 @@ class IsmChatThreadController extends GetxController {
     // Same focus/keyboard dance as [IsmChatPageUiStateManagementMixin.toggleEmojiBoard].
     if (showEmoji ?? showEmojiBoard) {
       if (focusKeyboard) {
-        replyFocusNode.requestFocus();
+        IsmChatComposerKeyboard.show(
+          replyFocusNode,
+          overPanel: isComposerPanelOpen,
+        );
       }
+    } else if (showEmoji == null) {
+      IsmChatComposerKeyboard.hideBehindPanel(() => isComposerPanelOpen);
     } else {
-      // contextOrNull stays null in headless unit tests (no chat host mounted).
-      IsmChatUtility.rememberKeyboardViewInset(IsmChatConfig.contextOrNull);
       IsmChatUtility.hideKeyboard();
     }
     _showEmojiBoard.value = showEmoji ?? !showEmojiBoard;
@@ -448,6 +448,24 @@ class IsmChatThreadController extends GetxController {
   void hideEmojiBoardForKeyboard() {
     if (showEmojiBoard) _showEmojiBoard.value = false;
     if (showAttachmentBoard) _showAttachmentBoard.value = false;
+  }
+
+  /// Focuses the reply field. An open panel is replaced by the keyboard in
+  /// place.
+  void focusReplyField() {
+    IsmChatComposerKeyboard.show(
+      replyFocusNode,
+      overPanel: isComposerPanelOpen,
+    );
+    hideEmojiBoardForKeyboard();
+  }
+
+  /// Reply field tap: swaps an open panel for the keyboard. The focus
+  /// listener alone misses this when the field already has focus.
+  void onReplyFieldTap() {
+    if (!isComposerPanelOpen) return;
+    IsmChatComposerKeyboard.prepareShowOverPanel(replyFocusNode);
+    hideEmojiBoardForKeyboard();
   }
 
   void _onReplyFocusChanged() {
@@ -472,11 +490,10 @@ class IsmChatThreadController extends GetxController {
   ]) {
     final open = show ?? !showAttachmentBoard;
     if (open) {
-      IsmChatUtility.rememberKeyboardViewInset(IsmChatConfig.contextOrNull);
-      IsmChatUtility.hideKeyboard();
+      IsmChatComposerKeyboard.hideBehindPanel(() => isComposerPanelOpen);
       _showEmojiBoard.value = false;
     } else if (focusKeyboard && showAttachmentBoard) {
-      replyFocusNode.requestFocus();
+      IsmChatComposerKeyboard.show(replyFocusNode, overPanel: true);
     }
     _showAttachmentBoard.value = open;
   }

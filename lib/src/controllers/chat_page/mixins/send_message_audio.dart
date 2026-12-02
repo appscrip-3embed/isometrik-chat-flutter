@@ -123,11 +123,7 @@ mixin IsmChatPageSendMessageAudioMixin {
     if (!_controller.isBroadcast) {
       await IsmChatConfig.dbWrapper
           ?.saveMessage(audioMessage, IsmChatDbBox.pending);
-      if (kIsWeb &&
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context)) {
-        _controller.updateLastMessagOnCurrentTime(audioMessage);
-      }
+      _controller.updateLastMessagOnCurrentTime(audioMessage);
     }
 
     final notificationTitle =

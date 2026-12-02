@@ -34,8 +34,12 @@ class IsmChatMessage extends StatefulWidget {
 
 class _IsmChatMessageState extends State<IsmChatMessage>
     with AutomaticKeepAliveClientMixin<IsmChatMessage> {
+  // Rows are not kept alive: every row ever scrolled past stayed mounted and
+  // rebuilt on each update, so memory and rebuild cost grew with scroll
+  // depth. Rows keep their state across new messages through the list's
+  // findChildIndexCallback; a playing voice note keeps its own row alive.
   @override
-  bool get wantKeepAlive => mounted;
+  bool get wantKeepAlive => false;
 
   final coverstaionController = IsmChatUtility.conversationController;
 

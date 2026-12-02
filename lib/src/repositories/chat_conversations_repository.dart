@@ -50,7 +50,7 @@ class IsmChatConversationsRepository {
       String? url;
       if (searchTag.isNotEmpty) {
         url =
-            '${IsmChatAPI.nonBlockUser}?sort=$sort&skip=$skip&limit=$limit&searchTag=$searchTag';
+            '${IsmChatAPI.nonBlockUser}?sort=$sort&skip=$skip&limit=$limit&searchTag=${_q(searchTag)}';
       } else {
         url = '${IsmChatAPI.nonBlockUser}?sort=$sort&skip=$skip&limit=$limit';
       }
@@ -82,7 +82,7 @@ class IsmChatConversationsRepository {
       String? url;
       if (searchTag.isNotEmpty) {
         url =
-            '${IsmChatAPI.getChatConversations}?searchTag=$searchTag&skip=$skip&limit=$limit';
+            '${IsmChatAPI.getChatConversations}?searchTag=${_q(searchTag)}&skip=$skip&limit=$limit';
       } else {
         url =
             '${IsmChatAPI.getChatConversations}?includeMembers=true&includeConversationStatusMessagesInUnreadMessagesCount=$includeConversationStatusMessagesInUnreadMessagesCount&skip=$skip&limit=$limit';
@@ -117,7 +117,7 @@ class IsmChatConversationsRepository {
           (a, b) => (a.lastMessageDetails?.sentAt ?? 0)
               .compareTo(b.lastMessageDetails?.sentAt ?? 0),
         );
-      return listData;
+      return IsmChatConversationPinCoordinator.pinnedFirst(listData);
     } catch (e, st) {
       IsmChatLog.error('GetChatConversations error $e', st);
       return null;
@@ -406,6 +406,29 @@ class IsmChatConversationsRepository {
     }
   }
 
+  /// Pins or unpins a conversation for the signed-in user only
+  /// (`PATCH /chat/conversation/pin`). The user comes from `userToken`.
+  Future<IsmChatResponseModel?> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async {
+    try {
+      return await _apiWrapper.patch(
+        IsmChatAPI.conversationPin,
+        payload: {
+          'conversationId': conversationId,
+          'pinned': isPinned,
+        },
+        headers: IsmChatUtility.tokenCommonHeader(),
+        showLoader: isLoading,
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Update conversation pin error $e', st);
+      return null;
+    }
+  }
+
   Future<IsmChatResponseModel?> sendForwardMessage(
       {required List<String> userIds,
       required bool showInConversation,
@@ -475,7 +498,7 @@ class IsmChatConversationsRepository {
       String? url;
       if (searchTag?.isNotEmpty ?? false) {
         url =
-            '${IsmChatAPI.getPublicAndOpenConversation}?conversationType=$conversationType&includeMembers=true&searchTag=$searchTag&sort=$sort&skip=$skip&limit=$limit';
+            '${IsmChatAPI.getPublicAndOpenConversation}?conversationType=$conversationType&includeMembers=true&searchTag=${_q(searchTag)}&sort=$sort&skip=$skip&limit=$limit';
       } else {
         url =
             '${IsmChatAPI.getPublicAndOpenConversation}?conversationType=$conversationType&includeMembers=true&sort=$sort&skip=$skip&limit=$limit';
@@ -571,7 +594,7 @@ class IsmChatConversationsRepository {
       String? url;
       if (searchText != null && searchText.isNotEmpty) {
         url =
-            '${IsmChatAPI.getObserver}?conversationId=$conversationId&searchTag=$searchText&sort=-1&limit=$limit&skip=$skip';
+            '${IsmChatAPI.getObserver}?conversationId=$conversationId&searchTag=${_q(searchText)}&sort=-1&limit=$limit&skip=$skip';
       } else {
         url =
             '${IsmChatAPI.getObserver}?conversationId=$conversationId&limit=$limit&skip=$skip';
@@ -604,7 +627,7 @@ class IsmChatConversationsRepository {
   }) async {
     try {
       final res = await _apiWrapper.get(
-        '${IsmChatAPI.contactGet}?q=$searchTag&skip=$skip&limit=$limit&isRegisteredUser=$isRegisteredUser',
+        '${IsmChatAPI.contactGet}?q=${_q(searchTag)}&skip=$skip&limit=$limit&isRegisteredUser=$isRegisteredUser',
         headers:
             IsmChatUtility.accessTokenCommonHeader(isDefaultContentType: true),
         showLoader: isLoading,
@@ -642,3 +665,7 @@ class IsmChatConversationsRepository {
     }
   }
 }
+
+/// A user-typed query value for a URL: `&`, `#`, `+` and `%` in search
+/// text used to corrupt the query string. Null keeps the previous `null`.
+String _q(Object? value) => value == null ? 'null' : Uri.encodeComponent('$value');

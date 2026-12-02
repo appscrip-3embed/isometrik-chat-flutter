@@ -68,7 +68,6 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
         await _retryPendingMessage(
           x,
           senderUserName: senderUserName,
-          conversationId: conversationId,
         );
       } catch (e, st) {
         // One bad row (missing file, bad bytes) must not block the rest.
@@ -82,7 +81,6 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
   Future<void> _retryPendingMessage(
     IsmChatMessageModel x, {
     required String senderUserName,
-    required String conversationId,
   }) async {
     final conversation = _controller.getConversation(x.conversationId ?? '') ??
         await IsmChatConfig.dbWrapper?.getConversation(x.conversationId ?? '');
@@ -161,7 +159,9 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
       final controller = IsmChatUtility.chatPageController;
       if (!controller.isBroadcast) {
         controller.didReactedLast = false;
-        await controller.getMessagesFromDB(conversationId);
+        // Always reload the message's conversation — the flush param is
+        // often '' (app init / all-chats flush) and would no-op the UI.
+        await controller.getMessagesFromDB(x.conversationId ?? '');
       }
     } else if (isMessageSent) {
       await _controller.getChatConversations();
@@ -299,31 +299,17 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
 
   /// Bytes for a pending attachment, from whatever the row kept.
   ///
-  /// Rows store either the bytes themselves, a file path (mobile), or
-  /// `Uint8List.toString()` (web files, video thumbnails).
+  /// Delegates to [IsmChatPendingMediaStore.bytesFromSource] so live send and
+  /// offline retry share one path/bytes resolver (durable app copies, web
+  /// byte strings, or in-row stored bytes).
   Future<Uint8List> _pendingAttachmentBytes(
     String? source, {
     Uint8List? stored,
-  }) async {
-    if (stored != null && stored.isNotEmpty) {
-      return stored;
-    }
-    final value = source?.trim() ?? '';
-    if (value.isEmpty || value == 'null') {
-      return Uint8List(0);
-    }
-    if (value.startsWith('[')) {
-      return value.strigToUnit8List;
-    }
-    if (kIsWeb) {
-      return Uint8List(0);
-    }
-    final file = File(value);
-    if (!await file.exists()) {
-      return Uint8List(0);
-    }
-    return file.readAsBytes();
-  }
+  }) =>
+      IsmChatPendingMediaStore.bytesFromSource(
+        source: source,
+        stored: stored,
+      );
 
   /// Wire `customType`, same rules as the chat page's live send.
   ///

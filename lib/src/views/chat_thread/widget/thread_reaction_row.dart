@@ -78,10 +78,13 @@ class _IsmChatThreadReactionRowState extends State<IsmChatThreadReactionRow> {
     required TextStyle countStyle,
   }) {
     final reactionName = widget.message.reactions?[index].emojiKey;
-    final reactionValue =
-        IsmChatEmoji.values.firstWhere((e) => e.value == reactionName);
-    final reaction = widget._controller.reactions
-        .firstWhere((e) => e.name == reactionValue.emojiKeyword);
+    final reactionValue = IsmChatEmoji.tryFromValue(reactionName);
+    final reaction = reactionValue == null
+        ? null
+        : widget._controller.reactions
+            .where((e) => e.name == reactionValue.emojiKeyword)
+            .firstOrNull;
+    if (reaction == null) return const SizedBox.shrink();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

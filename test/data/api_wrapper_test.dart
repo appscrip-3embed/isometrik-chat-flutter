@@ -151,6 +151,35 @@ void main() {
     }
   });
 
+  group('network error', () {
+    for (final verb in verbs) {
+      // Repositories and the offline queue treat a throw as "never reached
+      // the server" (keep pending), so the error must still propagate.
+      test('$verb rethrows the transport error', () async {
+        final api = FakeChatApi()
+          ..throwOn(verb, '/endpoint', http.ClientException('offline'));
+        await expectLater(
+          call(api.wrapper(), verb),
+          throwsA(isA<http.ClientException>()),
+        );
+      });
+
+      // The loader is not dismissible; leaving it up locked the whole UI.
+      testWidgets('$verb closes the loader on a network error', (tester) async {
+        await pumpChatHost(tester);
+        final api = FakeChatApi()
+          ..throwOn(verb, '/endpoint', http.ClientException('offline'));
+        await tester.runAsync(() async {
+          try {
+            await call(api.wrapper(), verb, showLoader: true);
+          } on http.ClientException catch (_) {}
+        });
+        await tester.pumpAndSettle();
+        expect(IsmChatUtility.isLoading, isFalse);
+      });
+    }
+  });
+
   test('default wrapper creates (and closes) its own client per request',
       () async {
     // `http.Client()` resolves to the zone client inside `runWithClient`,

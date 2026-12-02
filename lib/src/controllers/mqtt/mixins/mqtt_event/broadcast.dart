@@ -2,7 +2,6 @@
 // Unreachable under VM tests: UI, platform plugins, or MQTT broker I/O.
 import 'dart:async';
 
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/utilities.dart';
 
@@ -22,38 +21,6 @@ mixin IsmChatMqttEventBroadcastMixin {
       if (utils.isSenderMe(actionModel.senderId)) return;
       await Future.delayed(const Duration(milliseconds: 100));
 
-      var conversation = await IsmChatConfig.dbWrapper
-          ?.getConversation(actionModel.conversationId ?? '');
-
-      if (conversation == null ||
-          conversation.lastMessageDetails?.messageId == actionModel.messageId) {
-        return;
-      }
-
-      // To handle and show last message & unread count in conversation list
-      conversation = conversation.copyWith(
-        unreadMessagesCount: IsmChatResponsive.isWeb(
-                    IsmChatConfig.kNavigatorKey.currentContext ??
-                        IsmChatConfig.context) &&
-                (IsmChatUtility.chatPageControllerRegistered &&
-                    IsmChatUtility
-                            .chatPageController.conversation?.conversationId ==
-                        actionModel.conversationId)
-            ? 0
-            : (conversation.unreadMessagesCount ?? 0) + 1,
-        lastMessageDetails: conversation.lastMessageDetails?.copyWith(
-          sentByMe: false,
-          showInConversation: true,
-          sentAt: actionModel.sentAt,
-          senderName: actionModel.senderName,
-          messageType: actionModel.messageType?.value ?? 0,
-          messageId: actionModel.messageId ?? '',
-          conversationId: actionModel.conversationId ?? '',
-          body: actionModel.body,
-          customType: actionModel.customType,
-          action: '',
-        ),
-      );
       final message = IsmChatMessageModel(
         body: actionModel.body ?? '',
         sentAt: actionModel.sentAt,
@@ -74,15 +41,51 @@ mixin IsmChatMqttEventBroadcastMixin {
           lastSeen: 0,
         ),
       );
-
-      conversation.messages?.addEntries({message.key: message}.entries);
-      await IsmChatConfig.dbWrapper
-          ?.saveConversation(conversation: conversation);
+      // Read-modify-write in the per-conversation queue so a concurrent
+      // message insert or receipt is not overwritten.
+      final saved = await IsmChatConfig.dbWrapper?.updateConversation(
+        conversationId: actionModel.conversationId ?? '',
+        update: (conversation) {
+          if (conversation == null ||
+              conversation.lastMessageDetails?.messageId ==
+                  actionModel.messageId) {
+            return null;
+          }
+          // To handle and show last message & unread count in conversation list
+          return conversation.copyWith(
+            unreadMessagesCount: IsmChatResponsive.isWeb(
+                        IsmChatConfig.kNavigatorKey.currentContext ??
+                            IsmChatConfig.context) &&
+                    (IsmChatUtility.chatPageControllerRegistered &&
+                        IsmChatUtility.chatPageController.conversation
+                                ?.conversationId ==
+                            actionModel.conversationId)
+                ? 0
+                : (conversation.unreadMessagesCount ?? 0) + 1,
+            lastMessageDetails: conversation.lastMessageDetails?.copyWith(
+              sentByMe: false,
+              showInConversation: true,
+              sentAt: actionModel.sentAt,
+              senderName: actionModel.senderName,
+              messageType: actionModel.messageType?.value ?? 0,
+              messageId: actionModel.messageId ?? '',
+              conversationId: actionModel.conversationId ?? '',
+              body: actionModel.body,
+              customType: actionModel.customType,
+              action: '',
+            ),
+            messages: Map<String, IsmChatMessageModel>.from(
+              conversation.messages ?? const {},
+            )..[message.key] = message,
+          );
+        },
+      );
+      if (saved == null) return;
+      final mqtt = this as IsmChatMqttController;
       if (IsmChatUtility.conversationControllerRegistered) {
         unawaited(
             IsmChatUtility.conversationController.getConversationsFromDB());
-        final controller = Get.find<IsmChatMqttController>();
-        await controller.pingMessageDelivered(
+        await mqtt.pingMessageDelivered(
           conversationId: actionModel.conversationId ?? '',
           messageId: actionModel.messageId ?? '',
         );
@@ -98,8 +101,8 @@ mixin IsmChatMqttEventBroadcastMixin {
       }
       unawaited(chatController.getMessagesFromDB(message.conversationId ?? ''));
       await Future.delayed(const Duration(milliseconds: 50));
-      final controller = Get.find<IsmChatMqttController>();
-      await controller.readSingleMessage(
+      if (mqtt.isMqttDisposed) return;
+      await mqtt.readSingleMessage(
         conversationId: message.conversationId ?? '',
         messageId: message.messageId ?? '',
       );

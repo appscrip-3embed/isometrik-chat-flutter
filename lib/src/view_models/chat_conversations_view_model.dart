@@ -51,6 +51,11 @@ class IsmChatConversationsViewModel {
     String? searchTag,
     bool includeConversationStatusMessagesInUnreadMessagesCount = false,
   }) async {
+    // A pin changed after this request started is newer than its response.
+    final pinRevision = IsmChatConversationPinCoordinator.revision;
+    bool isPinStateFresh() =>
+        pinRevision == IsmChatConversationPinCoordinator.revision;
+
     var conversations = await _repository.getChatConversations(
       skip: skip,
       limit: chatLimit,
@@ -63,33 +68,20 @@ class IsmChatConversationsViewModel {
       return [];
     }
     if (searchTag == null) {
-      final dbConversations =
-          await IsmChatConfig.dbWrapper?.getAllConversations() ?? [];
-
-      for (var conversation in conversations) {
-        IsmChatConversationModel? dbConversation;
-        if (dbConversations.isNotEmpty) {
-          dbConversation = dbConversations.firstWhere(
-            (e) => e.conversationId == conversation.conversationId,
-            orElse: () => IsmChatConversationModel(messages: {}),
-          );
-        }
-        conversation = conversation.copyWith(
-          messages: dbConversation?.messages,
-          opponentDetails: conversation.opponentDetails,
-          lastMessageDetails: conversation.lastMessageDetails,
-          config: conversation.config,
-          metaData: conversation.metaData,
-          customType: conversation.customType,
-          conversationImageUrl: conversation.conversationImageUrl,
-          conversationTitle: conversation.conversationTitle,
-          conversationType: conversation.conversationType,
-          members: conversation.members,
-          membersCount: conversation.membersCount,
+      // createAndUpdateConversation merges into the stored row (keeping its
+      // messages) inside the write queue. The full-database snapshot that was
+      // decoded here first only fed messages that merge then discarded.
+      for (final conversation in conversations) {
+        await IsmChatConfig.dbWrapper?.createAndUpdateConversation(
+          conversation,
+          syncPinState: isPinStateFresh(),
         );
-
-        await IsmChatConfig.dbWrapper
-            ?.createAndUpdateConversation(conversation);
+      }
+      if (skip == 0 && isPinStateFresh()) {
+        await IsmChatConversationPinCoordinator.clearStalePins(
+          conversations,
+          limit: chatLimit,
+        );
       }
     }
     return conversations;
@@ -191,8 +183,8 @@ class IsmChatConversationsViewModel {
       conversationId: conversationId,
     );
     if (!response!.hasError) {
-      await IsmChatConfig.dbWrapper!
-          .clearAllMessage(conversationId: conversationId);
+      await IsmChatConfig.dbWrapper
+          ?.clearAllMessage(conversationId: conversationId);
       await IsmChatUtility.conversationController.getChatConversations();
     }
   }
@@ -251,6 +243,17 @@ class IsmChatConversationsViewModel {
       await _repository.updateConversationNotifications(
         conversationId: conversationId,
         pushNotification: pushNotification,
+        isLoading: isLoading,
+      );
+
+  Future<IsmChatResponseModel?> updateConversationPin({
+    required String conversationId,
+    required bool isPinned,
+    bool isLoading = false,
+  }) async =>
+      await _repository.updateConversationPin(
+        conversationId: conversationId,
+        isPinned: isPinned,
         isLoading: isLoading,
       );
 

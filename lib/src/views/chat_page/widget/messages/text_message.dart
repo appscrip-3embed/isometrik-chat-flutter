@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
@@ -42,19 +41,19 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
       ValueListenableBuilder<bool>(
         valueListenable: _isExpandedNotifier,
         builder: (context, isExpanded, _) {
-          // Measure overflow using the same max-width rule the
-          // message bubble uses, without LayoutBuilder.
-          // LayoutBuilder + IntrinsicWidth can trigger expensive
-          // layout/semantics cycles in fast-scrolling chat lists.
-          final maxByScreen = IsmChatResponsive.isWeb(context)
-              ? context.width * .25
-              : context.width * .6;
+          // Measure overflow with the same content max as image/document/
+          // contact ([IsmChatMediaGridLayout.chatMediaBubbleMaxWidth]), without
+          // LayoutBuilder — LayoutBuilder + IntrinsicWidth can trigger
+          // expensive layout/semantics cycles in fast-scrolling chat lists.
           final themeConstraints = IsmChatConfig
               .chatTheme.chatPageTheme?.messageConstraints?.messageConstraints;
           final maxWidth = themeConstraints?.maxWidth != null &&
                   themeConstraints!.maxWidth.isFinite
               ? themeConstraints.maxWidth
-              : maxByScreen;
+              : IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+                  MediaQuery.sizeOf(context).width,
+                  isWeb: IsmChatResponsive.isWeb(context),
+                );
 
           final isOverflowing = _isTextOverflowing(maxWidth, message);
 
@@ -100,26 +99,54 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
         },
       );
 
+  EdgeInsets _textPadding(BuildContext context) {
+    if (widget.useIntrinsicBubbleWidth) {
+      return IsmChatDimens.edgeInsets6_2;
+    }
+    return ismChatInlineTimeReserve(context) != null
+        ? IsmChatDimens.edgeInsets4_2
+        : IsmChatDimens.edgeInsets4;
+  }
+
+  /// Text / emoji keep their usual inset; the link preview sits outside that
+  /// horizontal padding so it can fill
+  /// [IsmChatMediaGridLayout.chatMediaBubbleMaxWidth] like document / image /
+  /// contact / location (parent grows via
+  /// [IsmChatMessageModel.isWideMediaBubble] / [hasValidWebLink]).
   Widget _buildMessageBody(BuildContext context, IsmChatMessageModel message) {
+    final padding = _textPadding(context);
     if (message.metaData?.isOnelyEmoji == true) {
-      return BouncingEmoji(message: message);
+      return Padding(padding: padding, child: BouncingEmoji(message: message));
     }
 
     final linkUrl = message.hasValidWebLink ? message.firstValidWebLink : null;
+    final text = _buildDefaultTextContent(message);
+    if (linkUrl == null) {
+      return Padding(padding: padding, child: text);
+    }
 
-    return Column(
-      crossAxisAlignment:
-          message.sentByMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildDefaultTextContent(message),
-        if (linkUrl != null)
+    final linkPreviewWidth = IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+      MediaQuery.sizeOf(context).width,
+      isWeb: IsmChatResponsive.isWeb(context),
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: padding.top, bottom: padding.bottom),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(left: padding.left, right: padding.right),
+            child: text,
+          ),
           LinkPreviewView(
             url: linkUrl,
             message: message,
+            width: linkPreviewWidth,
             embedded: true,
           ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -128,27 +155,39 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
     final message = widget.message;
     final data = IsmChatProperties.chatPageProperties.isShowMessageBlur
         ?.call(context, message);
+    final hasLinkPreview =
+        message.metaData?.isOnelyEmoji != true && message.hasValidWebLink;
+    // Fixed media width for link-preview bubbles; otherwise shrink-wrap text.
+    final mediaWidth = hasLinkPreview
+        ? IsmChatMediaGridLayout.chatMediaBubbleMaxWidth(
+            MediaQuery.sizeOf(context).width,
+            isWeb: IsmChatResponsive.isWeb(context),
+          )
+        : null;
+
+    final body = _buildMessageBody(context, message);
+    final sizedBody = mediaWidth != null
+        ? ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: mediaWidth),
+            child: SizedBox(width: double.infinity, child: body),
+          )
+        : Container(
+            width: widget.useIntrinsicBubbleWidth ? null : double.infinity,
+            alignment: message.sentByMe
+                ? Alignment.centerRight
+                : Alignment.centerLeft,
+            child: body,
+          );
+
     final bubble = BlurFilter.widget(
       isBlured: data?.shouldBlured ?? false,
       sigmaX: data?.sigmaX ?? 3,
       sigmaY: data?.sigmaY ?? 3,
-      child: Container(
-        width: widget.useIntrinsicBubbleWidth ? null : double.infinity,
-        alignment:
-            message.sentByMe ? Alignment.centerRight : Alignment.centerLeft,
-        // Reply-nested text (not intrinsic): the bubble already reserves the
-        // time strip, or the text keeps the time inline.
-        padding: widget.useIntrinsicBubbleWidth
-            ? IsmChatDimens.edgeInsets6_2
-            : ismChatInlineTimeReserve(context) != null
-                ? IsmChatDimens.edgeInsets4_2
-                : IsmChatDimens.edgeInsets4,
-        child: _buildMessageBody(context, message),
-      ),
+      child: sizedBody,
     );
     return Material(
       color: Colors.transparent,
-      child: widget.useIntrinsicBubbleWidth
+      child: widget.useIntrinsicBubbleWidth && mediaWidth == null
           ? IntrinsicWidth(child: bubble)
           : bubble,
     );
@@ -197,10 +236,24 @@ class _BouncingEmojiState extends State<BouncingEmoji>
       _controller = AnimationController(
         duration: const Duration(milliseconds: 800),
         vsync: this,
-      )..repeat(reverse: true);
+      );
       _animation = Tween(begin: 1.0, end: 1.1).animate(
         CurvedAnimation(parent: _controller!, curve: Curves.easeInOut),
       );
+      _bounce();
+    }
+  }
+
+  /// A few bounces, then rest. It used to repeat forever, scheduling a frame
+  /// on every vsync for as long as the row stayed mounted (kept-alive rows
+  /// included), so a chat with emoji messages never let the app idle.
+  Future<void> _bounce() async {
+    for (var i = 0; i < 3; i++) {
+      final controller = _controller;
+      if (!mounted || controller == null) return;
+      await controller.forward();
+      if (!mounted) return;
+      await controller.reverse();
     }
   }
 

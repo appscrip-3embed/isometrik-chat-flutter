@@ -28,31 +28,52 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
 
   final List<Marker> _markers = <Marker>[];
 
-  Future<void> loadData() async => getUserCurrentLocation().then((value) async {
-        _markers.add(
-          Marker(
-              markerId: const MarkerId('2'),
-              position: LatLng(value.latitude, value.longitude),
-              infoWindow: const InfoWindow(title: 'Current Location')),
-        );
+  Future<void> loadData() async {
+    // Permission denied or location services off used to throw out of
+    // initState (unhandled), and setState could run after the page closed.
+    final Position value;
+    try {
+      final position = await getUserCurrentLocation();
+      if (position == null) return;
+      value = position;
+    } catch (e, st) {
+      IsmChatLog.error('Current location unavailable: $e', st);
+      return;
+    }
+    if (!mounted) return;
+    _markers.add(
+      Marker(
+          markerId: const MarkerId('2'),
+          position: LatLng(value.latitude, value.longitude),
+          infoWindow: const InfoWindow(title: 'Current Location')),
+    );
 
-        var cameraPosition = CameraPosition(
-            zoom: 14, target: LatLng(value.latitude, value.longitude));
+    var cameraPosition = CameraPosition(
+        zoom: 14, target: LatLng(value.latitude, value.longitude));
 
-        final controller = await mapController.future;
-        await controller
-            .animateCamera(CameraUpdate.newCameraPosition(cameraPosition));
-        await ismChatPageController.getLocation(
-            latitude: value.latitude.toString(),
-            longitude: value.longitude.toString());
-        setState(() {});
-      });
+    final controller = await mapController.future;
+    if (!mounted) return;
+    await controller
+        .animateCamera(CameraUpdate.newCameraPosition(cameraPosition));
+    await ismChatPageController.getLocation(
+        latitude: value.latitude.toString(),
+        longitude: value.longitude.toString());
+    if (!mounted) return;
+    setState(() {});
+  }
 
-  Future<Position> getUserCurrentLocation() async {
-    await Geolocator.requestPermission()
-        .then((value) {})
-        .onError((error, stackTrace) {});
-    return await Geolocator.getCurrentPosition();
+  /// Current position, or null when location is off or not permitted.
+  Future<Position?> getUserCurrentLocation() async {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return null;
+    }
+    return Geolocator.getCurrentPosition();
   }
 
   @override

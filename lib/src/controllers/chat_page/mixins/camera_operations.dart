@@ -41,15 +41,22 @@ mixin IsmChatPageCameraOperationsMixin on GetxController {
       _controller.isFrontCameraSelected = !_controller.isFrontCameraSelected;
     }
 
+    // Pick by lens direction: `_cameras[1]` threw a RangeError on devices
+    // with a single camera, and the list order is not guaranteed.
+    final cameras = _controller._cameras;
+    if (cameras.isEmpty) return false;
+    CameraDescription pick(CameraLensDirection direction) =>
+        cameras.where((c) => c.lensDirection == direction).firstOrNull ??
+        cameras.first;
     if (_controller.isFrontCameraSelected) {
       _controller._frontCameraController = CameraController(
-        _controller._cameras[1],
+        pick(CameraLensDirection.front),
         ResolutionPreset.high,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
     } else {
       _controller._backCameraController = CameraController(
-        _controller._cameras[0],
+        pick(CameraLensDirection.back),
         ResolutionPreset.high,
         imageFormatGroup: ImageFormatGroup.jpeg,
       );
@@ -122,7 +129,14 @@ mixin IsmChatPageCameraOperationsMixin on GetxController {
 
   /// Takes a photo using the camera.
   void takePhoto() async {
-    final file = await _controller.cameraController.takePicture();
+    final XFile file;
+    try {
+      file = await _controller.cameraController.takePicture();
+    } catch (e, st) {
+      // Camera not ready / already capturing / disposed.
+      IsmChatLog.error('takePicture failed: $e', st);
+      return;
+    }
     XFile? mainFile;
     if (IsmChatResponsive.isMobile(
         IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context)) {
@@ -134,7 +148,11 @@ mixin IsmChatPageCameraOperationsMixin on GetxController {
       final imageBytes = await file.readAsBytes();
       final file2 = File(file.path);
       final originalImage = img.decodeImage(imageBytes);
-      final fixedImage = img.flipHorizontal(originalImage!);
+      if (originalImage == null) {
+        await _controller.updateImage(XFile(file.path));
+        return;
+      }
+      final fixedImage = img.flipHorizontal(originalImage);
       final fixedFile = await file2.writeAsBytes(
         img.encodeJpg(fixedImage),
         flush: true,

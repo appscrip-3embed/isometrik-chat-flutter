@@ -25,8 +25,7 @@ mixin IsmChatMqttEventCallsMixin {
         self is IsmChatMqttEventVariablesMixin) {
       final utils = self as IsmChatMqttEventUtilitiesMixin;
       final vars = self as IsmChatMqttEventVariablesMixin;
-      if (vars.messageId == actionModel.sentAt.toString()) return;
-      vars.messageId = actionModel.sentAt.toString();
+      if (!vars.markActionHandled(actionModel)) return;
 
       final actionName = actionModel.action.toString();
       final meetingId = actionModel.meetingId ??

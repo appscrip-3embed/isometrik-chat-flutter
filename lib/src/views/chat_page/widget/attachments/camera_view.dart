@@ -27,17 +27,34 @@ class _CameraScreenViewState extends State<IsmChatCameraView> {
             controller.toggleFlash(FlashMode.torch);
           }
 
-          await controller.cameraController.startVideoRecording();
+          // Throws when mic permission is denied or the camera is busy.
+          try {
+            await controller.cameraController.startVideoRecording();
+          } catch (e, st) {
+            IsmChatLog.error('startVideoRecording failed: $e', st);
+            return;
+          }
           controller
             ..startTimer()
             ..isRecording = true;
         },
         onLongPressEnd: (_) async {
-          var file = await controller.cameraController.stopVideoRecording();
+          if (!controller.isRecording) return;
+          XFile file;
+          try {
+            file = await controller.cameraController.stopVideoRecording();
+          } catch (e, st) {
+            IsmChatLog.error('stopVideoRecording failed: $e', st);
+            controller
+              ..isRecording = false
+              ..forRecordTimer?.cancel();
+            return;
+          }
           controller.areCamerasInitialized = false;
           try {
             await controller.cameraController.dispose();
           } catch (_) {}
+          if (!mounted) return;
           setState(() {
             controller.isRecording = false;
             controller.forRecordTimer?.cancel();

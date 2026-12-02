@@ -46,32 +46,63 @@ class IsmChatUtility {
   static void openKeyboard() =>
       FocusManager.instance.primaryFocus?.requestFocus();
 
-  /// Latest space the soft keyboard took below the composer
-  /// ([MediaQueryData.viewInsets] bottom plus any bottom padding still applied
-  /// with the keyboard up; that padding is 0 on iOS). Used so composer panels
-  /// ([IsmChatComposerPanelSlot]) match keyboard height after it is dismissed.
-  static double _lastKeyboardViewInset = 0;
+  /// Settled soft-keyboard height per orientation: the space it took below
+  /// the composer ([MediaQueryData.viewInsets] bottom plus any bottom padding
+  /// still applied with the keyboard up; that padding is 0 on iOS). Composer
+  /// panels ([IsmChatComposerPanelSlot]) use it to match the keyboard.
+  static final Map<Orientation, double> _keyboardHeights = {};
+
+  /// Smaller insets are accessory / shortcut bars, not a full keyboard.
+  static const double _minKeyboardHeight = 150;
+
+  static bool _keyboardHeightsRestored = false;
 
   /// Records the keyboard area when the keyboard is on screen.
-  /// Call before hiding the keyboard when opening the emoji / attachment panel.
+  ///
+  /// Kept for host apps. The SDK no longer calls it: during the keyboard
+  /// animation it records a partial height. See [recordSettledKeyboardInset].
   static void rememberKeyboardViewInset(BuildContext? context) {
     if (context == null || !context.mounted) return;
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    if (inset > 0) {
-      _lastKeyboardViewInset = inset + MediaQuery.paddingOf(context).bottom;
+    if (inset >= _minKeyboardHeight) {
+      _keyboardHeights[MediaQuery.orientationOf(context)] =
+          inset + MediaQuery.paddingOf(context).bottom;
     }
   }
 
   /// Records the keyboard height once it has finished animating (called by
-  /// [IsmChatComposerPanelSlot]), so composer panels match the real keyboard.
-  static void recordSettledKeyboardInset(double inset) {
-    if (inset > 0) {
-      _lastKeyboardViewInset = inset;
+  /// [IsmChatComposerPanelSlot]) and saves it for the next launch, so composer
+  /// panels match the real keyboard.
+  static void recordSettledKeyboardInset(
+    double inset, {
+    Orientation orientation = Orientation.portrait,
+  }) {
+    if (inset < _minKeyboardHeight) return;
+    final known = _keyboardHeights[orientation];
+    if (known != null && (known - inset).abs() < 0.5) return;
+    _keyboardHeights[orientation] = inset;
+    final db = IsmChatConfig.dbWrapper;
+    if (db != null) {
+      unawaited(db.saveKeyboardHeight(orientation.name, inset));
+    }
+  }
+
+  /// Loads the keyboard heights saved by earlier launches, once. A height
+  /// measured while this loads is newer and wins.
+  static Future<void> restoreKeyboardHeights() async {
+    final db = IsmChatConfig.dbWrapper;
+    if (_keyboardHeightsRestored || db == null) return;
+    _keyboardHeightsRestored = true;
+    for (final orientation in Orientation.values) {
+      final saved = await db.getKeyboardHeight(orientation.name);
+      if (saved != null && saved >= _minKeyboardHeight) {
+        _keyboardHeights.putIfAbsent(orientation, () => saved);
+      }
     }
   }
 
   /// Full height of the keyboard-area panel (emoji / attachments), including
-  /// the home-indicator padding: the remembered keyboard height, or the
+  /// the home-indicator padding: the measured keyboard height, or the
   /// emoji fallback when no keyboard has been seen yet.
   static double composerPanelHeight(BuildContext context) =>
       composerEmojiPanelBodyHeight(context) +
@@ -80,20 +111,21 @@ class IsmChatUtility {
   /// Resets cached keyboard metrics (tests only).
   @visibleForTesting
   static void resetComposerKeyboardMetricsForTest() {
-    _lastKeyboardViewInset = 0;
+    _keyboardHeights.clear();
+    _keyboardHeightsRestored = false;
   }
 
   /// Emoji panel body height inside [IsmChatComposerEmojiBoard] (home indicator
   /// padding is applied separately and is not included here).
   static double composerEmojiPanelBodyHeight(BuildContext context) {
-    rememberKeyboardViewInset(context);
-    final fallback = IsmChatDimens.twoHundredFifty;
-    if (_lastKeyboardViewInset <= 0) {
-      return fallback;
+    final keyboard = _keyboardHeights[MediaQuery.orientationOf(context)];
+    if (keyboard == null) {
+      return min(
+        IsmChatDimens.twoHundredFifty,
+        MediaQuery.sizeOf(context).height / 2,
+      );
     }
-    final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
-    final matched = _lastKeyboardViewInset - bottomSafe;
-    return matched > fallback ? matched : fallback;
+    return max(keyboard - MediaQuery.viewPaddingOf(context).bottom, 0);
   }
 
   /// Method for Do Work After Frame Call Back
@@ -137,11 +169,19 @@ class IsmChatUtility {
   /// Show loader
   static void showLoader() async {
     closeLoader();
+    // No navigator yet (headless start, push handler): skip the loader rather
+    // than throwing from this fire-and-forget call.
+    if (IsmChatContextWidget.tryDialogContext(null) == null) return;
     isLoading = true;
-    await IsmChatContextWidget.showDialogContext(
-      content: const IsmChatLoadingDialog(),
-      barrierDismissible: false,
-    );
+    try {
+      await IsmChatContextWidget.showDialogContext(
+        content: const IsmChatLoadingDialog(),
+        barrierDismissible: false,
+      );
+    } catch (e, st) {
+      isLoading = false;
+      IsmChatLog.error('showLoader failed: $e', st);
+    }
   }
 
   static void closeLoader() {
@@ -260,24 +300,41 @@ class IsmChatUtility {
   }
 
   static String decryptMessage(String body, String conversationId) {
-    try {
-      if (conversationId.isNotEmpty) {
-        final parts = body.split(':');
-        if (parts.length != 2) return body;
-        final iv = encrypt.IV.fromBase64(parts[0]);
-        final encryptedText = parts[1];
-        final keyBytes = sha256.convert(utf8.encode(conversationId)).bytes;
-        final key = encrypt.Key(Uint8List.fromList(keyBytes));
-        final encrypter = encrypt.Encrypter(
-          encrypt.AES(key, mode: AESMode.gcm),
-        );
-        return encrypter.decrypt64(encryptedText, iv: iv);
-      }
-      return body;
-    } catch (_) {
-      return body;
+    if (conversationId.isEmpty) return body;
+    final parts = body.split(':');
+    if (parts.length != 2) return body;
+    // Runs for every message on every database decode and in reply quotes on
+    // every build: SHA-256 + AES-GCM in pure Dart, or a thrown exception for
+    // plain text with one colon ("at 10:30"). Remember recent results.
+    final cacheKey = '$conversationId\u0000$body';
+    final cached = _decryptedBodies.remove(cacheKey);
+    if (cached != null) {
+      _decryptedBodies[cacheKey] = cached; // most recently used
+      return cached;
     }
+    String result;
+    try {
+      final iv = encrypt.IV.fromBase64(parts[0]);
+      final encryptedText = parts[1];
+      final keyBytes = sha256.convert(utf8.encode(conversationId)).bytes;
+      final key = encrypt.Key(Uint8List.fromList(keyBytes));
+      final encrypter = encrypt.Encrypter(
+        encrypt.AES(key, mode: AESMode.gcm),
+      );
+      result = encrypter.decrypt64(encryptedText, iv: iv);
+    } catch (_) {
+      result = body;
+    }
+    _decryptedBodies[cacheKey] = result;
+    if (_decryptedBodies.length > _decryptedBodiesMax) {
+      _decryptedBodies.remove(_decryptedBodies.keys.first);
+    }
+    return result;
   }
+
+  /// Recent [decryptMessage] results, least recently used first.
+  static final Map<String, String> _decryptedBodies = <String, String>{};
+  static const int _decryptedBodiesMax = 1000;
 
   /// Alert copy for a document.
   ///
@@ -802,26 +859,41 @@ class IsmChatUtility {
   }) async {
     final completer = Completer<Uint8List>();
     final httpClient = http.Client();
+    // The client was never closed, and an S3 403/404 XML body came back as
+    // the "file" bytes.
+    void fail(Object error, [StackTrace? stackTrace]) {
+      httpClient.close();
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+    }
+
     final request = http.Request(method, Uri.parse(url));
     final response = httpClient.send(request);
-    var bytesList = <int>[];
+    final bytes = BytesBuilder(copy: false);
     var receivedLength = 0;
     response.asStream().listen((http.StreamedResponse request) {
+      if (request.statusCode < 200 || request.statusCode >= 300) {
+        fail(http.ClientException(
+          'Download failed with HTTP ${request.statusCode}',
+          Uri.tryParse(url),
+        ));
+        return;
+      }
       request.stream.listen(
         (List<int> chunk) {
           receivedLength += chunk.length;
           final contentLength = request.contentLength ?? receivedLength;
           progress?.call(receivedLength, contentLength);
 
-          bytesList.addAll(chunk);
+          bytes.add(chunk);
         },
         onDone: () {
-          final bytes = Uint8List.fromList(bytesList);
-          completer.complete(bytes);
+          httpClient.close();
+          if (!completer.isCompleted) completer.complete(bytes.takeBytes());
         },
-        onError: completer.completeError,
+        onError: fail,
+        cancelOnError: true,
       );
-    }, onError: completer.completeError);
+    }, onError: fail);
     return completer.future;
   }
 

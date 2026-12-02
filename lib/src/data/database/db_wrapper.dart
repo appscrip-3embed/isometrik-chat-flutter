@@ -1,6 +1,7 @@
 // coverage:ignore-file
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -94,6 +95,11 @@ class IsmChatDBWrapper {
   /// that stale copy back and drop the newer message. Callers that change
   /// messages should use [updateConversation] instead of get-then-save.
   final Map<String, Future<void>> _conversationWriteQueues = {};
+
+  /// Bumped by [clearChatLocalDb]. A queued [updateConversation] that started
+  /// before the clear drops its write, so the previous account's rows cannot
+  /// reappear after logout.
+  int _sessionEpoch = 0;
 
   Future<void> _createBox() async {
     var data = await Future.wait<dynamic>([
@@ -201,17 +207,18 @@ class IsmChatDBWrapper {
     if (IsmChatConfig.shouldSetupMqtt &&
         Get.isRegistered<IsmChatMqttController>()) {
       final mqttController = Get.find<IsmChatMqttController>();
-      if (mqttController.connectionState == IsmChatConnectionState.connected) {
-        mqttController.mqttHelper
-            .unsubscribeTopics(mqttController.subscribedTopics);
-        IsmChatLog.success('MQTT Topics Unsubscribed Successfully');
-        mqttController.mqttHelper.disconnect();
-      }
+      // Unconditionally: the connected flag is debounced, and a client that
+      // is mid auto-reconnect would otherwise keep running. Both calls are
+      // safe when the client is already down.
+      mqttController.mqttHelper
+          .unsubscribeTopics(mqttController.subscribedTopics);
+      mqttController.mqttHelper.disconnect();
     }
     await clearChatLocalDb();
   }
 
   Future<void> clearChatLocalDb() async {
+    _sessionEpoch++;
     await userDetailsBox.clear();
     await chatConversationBox.clear();
     await pendingMessageBox.clear();
@@ -312,13 +319,38 @@ class IsmChatDBWrapper {
     }
   }
 
+  /// Soft-keyboard height saved for [orientation] (`portrait` / `landscape`).
+  ///
+  /// In the user box for the same reason as drafts (see [getDraft]).
+  Future<double?> getKeyboardHeight(String orientation) async {
+    try {
+      final raw = await userDetailsBox
+          .get('${IsmChatStrings.keyboardHeightKeyPrefix}$orientation');
+      return raw == null ? null : double.tryParse(raw);
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat getKeyboardHeight error :- $e', st);
+      return null;
+    }
+  }
+
+  /// Saves the soft-keyboard [height] for [orientation].
+  Future<void> saveKeyboardHeight(String orientation, double height) async {
+    try {
+      await userDetailsBox.put(
+        '${IsmChatStrings.keyboardHeightKeyPrefix}$orientation',
+        height.toString(),
+      );
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat saveKeyboardHeight error :- $e', st);
+    }
+  }
+
   ///  clear all messages for perticular user
   Future<void> clearAllMessage({required String conversationId}) async {
-    var conversation = await getConversation(conversationId);
-    if (conversation != null) {
-      conversation = conversation.withClearedMessageHistory();
-      await saveConversation(conversation: conversation);
-    }
+    await updateConversation(
+      conversationId: conversationId,
+      update: (conversation) => conversation?.withClearedMessageHistory(),
+    );
     if (IsmChatUtility.chatPageControllerRegistered) {
       await IsmChatUtility.chatPageController.getMessagesFromDB(conversationId);
     }
@@ -332,17 +364,130 @@ class IsmChatDBWrapper {
       return [];
     }
 
-    return conversations
-        .map((e) => IsmChatConversationModel.fromJson(e ?? ''))
-        .toList();
+    // One unreadable row must not empty the whole chat list. Bad rows are
+    // skipped (and logged), never deleted.
+    final decoded = await _decodeJsonStrings(conversations);
+    final result = <IsmChatConversationModel>[];
+    for (var i = 0; i < conversations.length; i++) {
+      final conversation = _conversationFromDecoded(
+        conversations[i],
+        decoded[i],
+        i < keys.length ? keys[i] : '',
+      );
+      if (conversation != null) result.add(conversation);
+    }
+    return result;
   }
 
+  /// Total stored JSON size above which it is parsed off the UI isolate.
+  ///
+  /// Each conversation is one JSON document holding every cached message, so
+  /// a busy chat or the whole list can be several MB.
+  static const int _backgroundDecodeThreshold = 256 * 1024;
+
+  /// `jsonDecode` of each string; null for empty or invalid JSON.
+  ///
+  /// Static so it can run in a background isolate (via `compute`). Only the
+  /// JSON parse moves there; models are built on the main isolate because
+  /// `fromMap` reads [IsmChatConfig] globals.
+  static List<Object?> _jsonDecodeAll(List<String?> raws) => [
+        for (final raw in raws)
+          if (raw == null || raw.isEmpty) null else _jsonDecodeOrNull(raw),
+      ];
+
+  static Object? _jsonDecodeOrNull(String raw) {
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<Object?>> _decodeJsonStrings(List<String?> raws) async {
+    var total = 0;
+    for (final raw in raws) {
+      total += raw?.length ?? 0;
+    }
+    if (kIsWeb || total < _backgroundDecodeThreshold) {
+      return _jsonDecodeAll(raws);
+    }
+    try {
+      return await compute(
+        _jsonDecodeAll,
+        raws,
+        debugLabel: 'IsmChat DB decode',
+      );
+    } catch (_) {
+      return _jsonDecodeAll(raws);
+    }
+  }
+
+  /// Builds one conversation from its decoded JSON; null for an empty or
+  /// corrupt row.
+  IsmChatConversationModel? _conversationFromDecoded(
+    String? raw,
+    Object? decoded,
+    String key,
+  ) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('not a JSON object');
+      }
+      return IsmChatConversationModel.fromMap(decoded);
+    } catch (e, st) {
+      IsmChatLog.error(
+        'IsmChat DB: skipped unreadable conversation $key: $e',
+        st,
+      );
+      return null;
+    }
+  }
+
+  /// Pending (unsent) messages of every conversation, keyed by each row's
+  /// `sentAt` key as before.
+  ///
+  /// When two conversations hold a row under the same key, the later one is
+  /// keyed `conversationId:sentAt` so neither is lost. Use
+  /// [getAllPendingMessagesByConversation] when grouping matters.
   Future<IsmChatMessages> getAllPendingMessages() async {
+    final all = <String, IsmChatMessageModel>{};
+    for (final messages
+        in (await getAllPendingMessagesByConversation()).values) {
+      for (final entry in messages.entries) {
+        final key = all.containsKey(entry.key)
+            ? '${entry.value.conversationId ?? ''}:${entry.key}'
+            : entry.key;
+        all[key] = entry.value;
+      }
+    }
+    return all;
+  }
+
+  /// Pending (unsent) messages grouped by conversation id.
+  ///
+  /// The previous single-map form returned only the first conversation, so
+  /// the offline queue of every other chat never flushed on reconnect.
+  Future<Map<String, IsmChatMessages>>
+      getAllPendingMessagesByConversation() async {
     final keys = await pendingMessageBox.getAllKeys();
-    final pendingMessages = await pendingMessageBox.getAll(keys);
-    if (pendingMessages.isEmpty) return {};
-    if (pendingMessages.first == null) return {};
-    return pendingMessages.first?.messageMap ?? {};
+    if (keys.isEmpty) return {};
+    final values = await pendingMessageBox.getAll(keys);
+    final result = <String, IsmChatMessages>{};
+    for (var i = 0; i < keys.length && i < values.length; i++) {
+      final raw = values[i];
+      if (raw == null || raw.isEmpty) continue;
+      try {
+        final messages = raw.messageMap;
+        if (messages.isNotEmpty) result[keys[i]] = messages;
+      } catch (e, st) {
+        IsmChatLog.error(
+          'IsmChat DB: skipped unreadable pending ${keys[i]}: $e',
+          st,
+        );
+      }
+    }
+    return result;
   }
 
   /// Whether [conversationId] is stored in the main box.
@@ -372,20 +517,17 @@ class IsmChatDBWrapper {
     }
 
     if (dbBox == IsmChatDbBox.main) {
-      if (map == null) {
-        return null;
-      }
-      return IsmChatConversationModel.fromJson(map);
+      if (map == null || map.isEmpty) return null;
+      final decoded = await _decodeJsonStrings([map]);
+      return _conversationFromDecoded(map, decoded.first, conversationId);
     }
     if (messageMap == null || messageMap.isEmpty) {
       return null;
     }
     conversations = IsmChatConversationModel(
       conversationId: conversationId,
-      messages: {
-        for (var entry in messageMap.entries)
-          entry.key: IsmChatMessageModel.fromJson(entry.value)
-      },
+      // Same decoding as the rest of the SDK, one bad row skipped.
+      messages: messageMap.messageMap,
     );
     return conversations;
   }
@@ -444,6 +586,7 @@ class IsmChatDBWrapper {
     final id = conversationId.trim();
     if (id.isEmpty) return null;
 
+    final epoch = _sessionEpoch;
     final queueKey = '${dbBox.name}:$id';
     final previous = _conversationWriteQueues[queueKey] ?? Future<void>.value();
     final gate = Completer<void>();
@@ -452,9 +595,10 @@ class IsmChatDBWrapper {
     // A failed earlier writer must not block every later message.
     await previous.catchError((Object _) {});
     try {
+      if (epoch != _sessionEpoch) return null;
       final current = await getConversation(id, dbBox: dbBox);
       final next = await update(current);
-      if (next == null) return null;
+      if (next == null || epoch != _sessionEpoch) return null;
       final saved = await saveConversation(conversation: next, dbBox: dbBox);
       if (!saved) return null;
       _noteOpenChatMessagesSaved(id);
@@ -504,11 +648,20 @@ class IsmChatDBWrapper {
     String conversationId,
   ) async {
     if (conversationId.trim().isEmpty) return;
-    final existing = await getConversation(conversationId);
-    if (existing == null) return;
+    await updateConversation(
+      conversationId: conversationId,
+      update: (existing) => existing == null
+          ? null
+          : _purgeBlockUnblockRows(existing, conversationId),
+    );
+  }
 
+  IsmChatConversationModel? _purgeBlockUnblockRows(
+    IsmChatConversationModel existing,
+    String conversationId,
+  ) {
     final existingMessages = existing.messages;
-    if (existingMessages == null || existingMessages.isEmpty) return;
+    if (existingMessages == null || existingMessages.isEmpty) return null;
 
     // 1) Remove block/unblock banner rows.
     final cleaned = Map<String, IsmChatMessageModel>.from(existingMessages);
@@ -605,12 +758,10 @@ class IsmChatDBWrapper {
       }
     }
 
-    await saveConversation(
-      conversation: existing.copyWith(
-        messages: cleaned,
-        lastMessageDetails: lastDetails ?? existing.lastMessageDetails,
-        lastMessageSentAt: lastSentAt ?? existing.lastMessageSentAt,
-      ),
+    return existing.copyWith(
+      messages: cleaned,
+      lastMessageDetails: lastDetails ?? existing.lastMessageDetails,
+      lastMessageSentAt: lastSentAt ?? existing.lastMessageSentAt,
     );
   }
 
@@ -701,39 +852,43 @@ class IsmChatDBWrapper {
     final conversationId = message.conversationId ?? '';
     if (conversationId.isEmpty) return;
 
-    var conversation = await getConversation(conversationId, dbBox: dbBox);
-    if (conversation == null) return;
-
-    final mergedMessages = mergeCallMessageIntoMap(
-      Map<String, IsmChatMessageModel>.from(conversation.messages ?? {}),
-      message,
-    );
-    // Keep conversation preview in sync (e.g. meetingEndedDueToNoUserPublishing
-    // must not stay on "In call" / meetingCreated). Match even when last.meetingId
-    // was never stored on LastMessageDetails.
-    var last = conversation.lastMessageDetails;
-    final incomingMeetingId = message.meetingId?.trim() ?? '';
-    final lastMeetingId = last?.meetingId?.trim() ?? '';
-    final lastIsSameCall = last != null &&
-        incomingMeetingId.isNotEmpty &&
-        (lastMeetingId == incomingMeetingId ||
-            (lastMeetingId.isEmpty && _isCallCustomType(last.customType)));
-    if (last != null && lastIsSameCall && (message.action ?? '').isNotEmpty) {
-      last = last.copyWith(
-        action: message.action,
-        meetingId: incomingMeetingId,
-        callDurations: (message.callDurations?.isNotEmpty ?? false)
-            ? message.callDurations
-            : last.callDurations,
-        metaData: message.metaData ?? last.metaData,
-      );
-    }
-    await saveConversation(
-      conversation: conversation.copyWith(
-        messages: mergedMessages,
-        lastMessageDetails: last,
-      ),
+    await updateConversation(
+      conversationId: conversationId,
       dbBox: dbBox,
+      update: (conversation) {
+        if (conversation == null) return null;
+        final mergedMessages = mergeCallMessageIntoMap(
+          Map<String, IsmChatMessageModel>.from(conversation.messages ?? {}),
+          message,
+        );
+        // Keep conversation preview in sync (e.g.
+        // meetingEndedDueToNoUserPublishing must not stay on "In call" /
+        // meetingCreated). Match even when last.meetingId was never stored on
+        // LastMessageDetails.
+        var last = conversation.lastMessageDetails;
+        final incomingMeetingId = message.meetingId?.trim() ?? '';
+        final lastMeetingId = last?.meetingId?.trim() ?? '';
+        final lastIsSameCall = last != null &&
+            incomingMeetingId.isNotEmpty &&
+            (lastMeetingId == incomingMeetingId ||
+                (lastMeetingId.isEmpty && _isCallCustomType(last.customType)));
+        if (last != null &&
+            lastIsSameCall &&
+            (message.action ?? '').isNotEmpty) {
+          last = last.copyWith(
+            action: message.action,
+            meetingId: incomingMeetingId,
+            callDurations: (message.callDurations?.isNotEmpty ?? false)
+                ? message.callDurations
+                : last.callDurations,
+            metaData: message.metaData ?? last.metaData,
+          );
+        }
+        return conversation.copyWith(
+          messages: mergedMessages,
+          lastMessageDetails: last,
+        );
+      },
     );
   }
 
@@ -771,62 +926,60 @@ class IsmChatDBWrapper {
   }
 
   /// Create Db with user
+  ///
+  /// Set [syncPinState] only for rows from `GET /chat/conversations`: other
+  /// callers do not know the current pin, so an existing row keeps its own.
   Future<void> createAndUpdateConversation(
-    IsmChatConversationModel conversationModel,
-  ) async {
+    IsmChatConversationModel conversationModel, {
+    bool syncPinState = false,
+  }) async {
     try {
-      var resposne = await getAllConversations();
-
-      if (resposne.isEmpty) {
-        await chatConversationBox.put(
-          conversationModel.conversationId ?? '',
-          conversationModel.toJson(),
-        );
-      } else {
-        var conversation =
-            await getConversation(conversationModel.conversationId ?? '');
-        if (conversation == null) {
-          await saveConversation(conversation: conversationModel);
-          return;
-        }
-        final incomingLast = conversationModel.lastMessageDetails;
-        final localLast = conversation.lastMessageDetails;
-        var mergedLast = incomingLast;
-        if (incomingLast != null &&
-            localLast != null &&
-            incomingLast.sentAt == localLast.sentAt &&
-            incomingLast.senderName.trim().isEmpty &&
-            localLast.senderName.trim().isNotEmpty &&
-            IsmChatMessageModel.isGroupSystemActorCustomType(
-              incomingLast.customType,
-            )) {
-          mergedLast = incomingLast.copyWith(
-            senderName: localLast.senderName,
-            senderId: localLast.senderId.isNotEmpty
-                ? localLast.senderId
-                : incomingLast.senderId,
-            initiatorId: localLast.initiatorId ?? incomingLast.initiatorId,
-            sentByMe: localLast.sentByMe,
+      // Through the write queue: list sync runs during reconnect bursts, and
+      // a plain read-then-save here overwrote messages MQTT inserted between
+      // the two. Also no full-DB decode per row (was getAllConversations()).
+      await updateConversation(
+        conversationId: conversationModel.conversationId ?? '',
+        update: (conversation) {
+          if (conversation == null) return conversationModel;
+          final incomingLast = conversationModel.lastMessageDetails;
+          final localLast = conversation.lastMessageDetails;
+          var mergedLast = incomingLast;
+          if (incomingLast != null &&
+              localLast != null &&
+              incomingLast.sentAt == localLast.sentAt &&
+              incomingLast.senderName.trim().isEmpty &&
+              localLast.senderName.trim().isNotEmpty &&
+              IsmChatMessageModel.isGroupSystemActorCustomType(
+                incomingLast.customType,
+              )) {
+            mergedLast = incomingLast.copyWith(
+              senderName: localLast.senderName,
+              senderId: localLast.senderId.isNotEmpty
+                  ? localLast.senderId
+                  : incomingLast.senderId,
+              initiatorId: localLast.initiatorId ?? incomingLast.initiatorId,
+              sentByMe: localLast.sentByMe,
+            );
+          }
+          return conversation.copyWith(
+            conversationImageUrl: conversationModel.conversationImageUrl,
+            conversationTitle: conversationModel.conversationTitle,
+            isGroup: conversationModel.isGroup,
+            membersCount: conversationModel.membersCount,
+            lastMessageDetails: mergedLast,
+            messagingDisabled: conversationModel.messagingDisabled,
+            unreadMessagesCount: conversationModel.unreadMessagesCount,
+            opponentDetails: conversationModel.opponentDetails,
+            lastMessageSentAt: conversationModel.lastMessageSentAt,
+            config: conversationModel.config,
+            metaData: conversationModel.metaData,
+            customType: conversationModel.customType,
+            members: conversationModel.members,
+            isPinned: syncPinState ? conversationModel.isPinned : null,
+            pinnedAt: syncPinState ? conversationModel.pinnedAt : null,
           );
-        }
-        conversation = conversation.copyWith(
-          conversationImageUrl: conversationModel.conversationImageUrl,
-          conversationTitle: conversationModel.conversationTitle,
-          isGroup: conversationModel.isGroup,
-          membersCount: conversationModel.membersCount,
-          lastMessageDetails: mergedLast,
-          messagingDisabled: conversationModel.messagingDisabled,
-          unreadMessagesCount: conversationModel.unreadMessagesCount,
-          opponentDetails: conversationModel.opponentDetails,
-          lastMessageSentAt: conversationModel.lastMessageSentAt,
-          config: conversationModel.config,
-          metaData: conversationModel.metaData,
-          customType: conversationModel.customType,
-          members: conversationModel.members,
-        );
-
-        await saveConversation(conversation: conversation);
-      }
+        },
+      );
     } catch (e, st) {
       IsmChatLog.error('$e \n$st');
     }
@@ -837,38 +990,24 @@ class IsmChatDBWrapper {
     IsmChatMessages messages, [
     IsmChatDbBox dbBox = IsmChatDbBox.pending,
   ]) async {
-    if (dbBox == IsmChatDbBox.pending) {
-      var pendingMessge = await getConversation(
-        conversationId,
-        dbBox: dbBox,
-      );
-
-      if (pendingMessge != null) {
-        var pendingMessages = pendingMessge.messages ?? {};
-        for (var x in messages.entries) {
-          pendingMessages
-              .removeWhere((key, value) => value.sentAt == x.value.sentAt);
-        }
-        var conversation = IsmChatConversationModel(
-            conversationId: conversationId, messages: pendingMessages);
-        await saveConversation(conversation: conversation, dbBox: dbBox);
-      }
-    } else {
-      var forwardMessge = await getConversation(
-        conversationId,
-        dbBox: dbBox,
-      );
-      if (forwardMessge != null) {
-        var forwardMessages = forwardMessge.messages ?? {};
-        for (var x in messages.entries) {
-          forwardMessages
-              .removeWhere((key, value) => value.sentAt == x.value.sentAt);
-        }
-        var conversation = IsmChatConversationModel(
-            conversationId: conversationId, messages: forwardMessages);
-        await saveConversation(conversation: conversation, dbBox: dbBox);
-      }
-    }
+    if (messages.isEmpty) return;
+    final keys = messages.keys.toSet();
+    final sentAts = {for (final message in messages.values) message.sentAt};
+    await updateConversation(
+      conversationId: conversationId,
+      dbBox: dbBox,
+      update: (current) {
+        if (current == null) return null;
+        final remaining = Map<String, IsmChatMessageModel>.from(
+          current.messages ?? const {},
+        )..removeWhere(
+            (key, value) => keys.contains(key) || sentAts.contains(value.sentAt),
+          );
+        // copyWith keeps title, members and preview; the main box used to be
+        // overwritten with a bare model holding only messages.
+        return current.copyWith(messages: remaining);
+      },
+    );
   }
 
   Future<void> removeConversation(String conversationId,

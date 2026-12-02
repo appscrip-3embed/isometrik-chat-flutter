@@ -62,6 +62,7 @@ class IsmChatAPI {
   static String conversationDetails = '$chatConversation/details';
   static String conversationSetting = '$chatConversation/settings';
   static String conversationNotifications = '$chatConversation/notifications';
+  static String conversationPin = '$chatConversation/pin';
   static String getPublicAndOpenConversation =
       '${chatConversation}s/publicoropen';
   static String observer = '$chatConversation/observer';

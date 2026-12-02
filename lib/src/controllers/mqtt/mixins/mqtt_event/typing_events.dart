@@ -9,6 +9,9 @@ import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/va
 /// Typing events mixin for IsmChatMqttEventMixin.
 ///
 /// This mixin contains methods for handling typing indicator events.
+/// Minimum gap between conversation-details refreshes triggered by typing.
+const Duration _typingDetailsRefreshInterval = Duration(seconds: 30);
+
 mixin IsmChatMqttEventTypingEventsMixin {
   /// Handles a typing event.
   ///
@@ -25,10 +28,18 @@ mixin IsmChatMqttEventTypingEventsMixin {
       // Call conversation details API when typing event is received to refresh online status
       if (IsmChatUtility.chatPageControllerRegistered) {
         final controller = IsmChatUtility.chatPageController;
-        if (controller.conversation?.conversationId ==
-            actionModel.conversationId) {
-          // Trigger conversation details update to refresh opponent's online status
-          unawaited(controller.getConverstaionDetails());
+        final conversationId = actionModel.conversationId ?? '';
+        if (controller.conversation?.conversationId == conversationId) {
+          // Refresh the opponent's online status, at most once per interval:
+          // typing events arrive every couple of seconds while someone types.
+          final vars = self as IsmChatMqttEventVariablesMixin;
+          final now = DateTime.now();
+          final last = vars.typingDetailsRefreshedAt[conversationId];
+          if (last == null ||
+              now.difference(last) >= _typingDetailsRefreshInterval) {
+            vars.typingDetailsRefreshedAt[conversationId] = now;
+            unawaited(controller.getConverstaionDetails());
+          }
         }
       }
 
