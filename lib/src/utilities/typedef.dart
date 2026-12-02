@@ -246,6 +246,9 @@ typedef ConnectionStateCallback = void Function(
   IsmChatConnectionState,
 );
 
+/// Receives SDK error and analytics events. See `IsmChatConfig.onEvent`.
+typedef IsmChatEventCallback = void Function(IsmChatSdkEvent event);
+
 typedef SendMessageCallback = bool Function(
   BuildContext,
   IsmChatConversationModel?,

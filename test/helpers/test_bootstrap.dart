@@ -72,6 +72,8 @@ void configureChatSdk({
   IsmChatConfig.paidWalletModel = null;
   IsmChatConfig.paidWalletMessageApiResponse = null;
   IsmChatConfig.chatInvalidate = null;
+  IsmChatConfig.onEvent = null;
+  IsmChatConfig.httpClient = null;
   IsmChatConfig.notificationBody = null;
   IsmChatConfig.onConversationCreated = null;
   IsmChatConfig.dbWrapper = null;
@@ -291,6 +293,8 @@ Future<void> resetChatSdk() async {
   await Get.deleteAll(force: true);
   Get.reset();
   IsmChatConfig.dbWrapper = null;
+  IsmChatConfig.onEvent = null;
+  IsmChatConfig.httpClient = null;
   IsmChat.i.chatPageTag = null;
   IsmChat.i.chatListPageTag = null;
 }

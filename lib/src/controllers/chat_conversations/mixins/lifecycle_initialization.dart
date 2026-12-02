@@ -74,6 +74,16 @@ mixin IsmChatConversationsLifecycleInitializationMixin on GetxController {
       await step();
     } catch (e, st) {
       IsmChatLog.error('Chat list init step "$label" failed: $e', st);
+      // Errors already emitted by the API wrapper are skipped (deduped).
+      if (!IsmChatSdkEvents.wasReported(e)) {
+        IsmChatSdkEvents.markReported(e);
+        IsmChatSdkEvents.internal(
+          'chat_list_init_step_failed',
+          isError: true,
+          error: e,
+          stackTrace: st,
+        );
+      }
     }
   }
 

@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 class IsmChatBroadcastRepository {
   /// `apiWrapper` is optional and exists for test injection.
@@ -36,6 +37,7 @@ class IsmChatBroadcastRepository {
           .map((e) => BroadcastModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getBroadcast', e, st);
       IsmChatLog.error('updateUserDataError $e', st);
     }
     return null;
@@ -57,6 +59,7 @@ class IsmChatBroadcastRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('deleteBroadcast', e, st);
       IsmChatLog.error('delete broadcast  $e', st);
     }
     return null;
@@ -113,6 +116,7 @@ class IsmChatBroadcastRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('updateBroadcast', e, st);
       IsmChatLog.error('update broadcast  $e', st);
     }
     return null;
@@ -147,6 +151,7 @@ class IsmChatBroadcastRepository {
       final data = jsonDecode(response.data) as Map<String, dynamic>;
       return BroadcastMemberModel.fromMap(data);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getBroadcastMembers', e, st);
       IsmChatLog.error('broadcast members  $e', st);
     }
     return null;
@@ -169,6 +174,7 @@ class IsmChatBroadcastRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('deleteBroadcastMember', e, st);
       IsmChatLog.error('delete broadcast member  $e', st);
     }
     return null;
@@ -204,6 +210,7 @@ class IsmChatBroadcastRepository {
           .map((e) => UserDetails.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getEligibleMembers', e, st);
       IsmChatLog.error('broadcast members  $e', st);
     }
     return null;
@@ -231,6 +238,7 @@ class IsmChatBroadcastRepository {
 
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('addEligibleMembers', e, st);
       IsmChatLog.error('add broadcast members  $e', st);
     }
     return null;

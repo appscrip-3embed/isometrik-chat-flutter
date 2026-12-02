@@ -1,6 +1,7 @@
 // coverage:ignore-file
 // Remaining branches need a live backend or are documented parsing bugs.
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 /// Network access for the per-user media storage quota feature.
 ///
@@ -36,6 +37,7 @@ class IsmChatStorageQuotaRepository {
       }
       return IsmChatStorageUsageModel.fromJson(response.data);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getStorageUsage', e, st);
       IsmChatLog.error('getStorageUsage $e', st);
       return null;
     }
@@ -71,6 +73,12 @@ class IsmChatStorageQuotaRepository {
       }
       return IsmChatQuotaMediaResponseModel.fromJson(response.data);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getStorageMedia',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('getStorageMedia $e', st);
       return null;
     }
@@ -103,6 +111,7 @@ class IsmChatStorageQuotaRepository {
         response: response,
       );
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('deleteMedia', e, st);
       IsmChatLog.error('deleteMedia parse $e', st);
       return (result: null, response: response);
     }
@@ -133,6 +142,12 @@ class IsmChatStorageQuotaRepository {
         response: response,
       );
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'deleteConversationMedia',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('deleteConversationMedia parse $e', st);
       return (result: null, response: response);
     }

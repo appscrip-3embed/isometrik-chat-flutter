@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 class IsmChatMqttRepository {
   /// `apiWrapper` is optional and exists for test injection.
@@ -26,6 +27,13 @@ class IsmChatMqttRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'readSingleMessage',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('Read message $e', st);
     }
   }
@@ -48,6 +56,7 @@ class IsmChatMqttRepository {
       var count = unReadCount['count'].toString();
       return count;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getChatConversationsUnreadCount', e, st);
       IsmChatLog.error('Get Conversations unread error $e', st);
       return null;
     }
@@ -67,6 +76,7 @@ class IsmChatMqttRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getChatConversationsUnreadCountBulk', e, st);
       IsmChatLog.error('Get Conversations unread error $e', st);
     }
   }
@@ -87,6 +97,7 @@ class IsmChatMqttRepository {
       var count = getCount['conversationsCount'].toString();
       return count;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getChatConversationsCount', e, st);
       IsmChatLog.error('Get Conversations count error $e', st);
       return null;
     }
@@ -112,6 +123,12 @@ class IsmChatMqttRepository {
       var count = getCount['messagesCount'].toString();
       return count;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getChatConversationsMessageCount',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Get Conversations count error $e', st);
       return null;
     }
@@ -151,6 +168,7 @@ class IsmChatMqttRepository {
         );
       return IsmChatConversationPinCoordinator.pinnedFirst(listData);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getChatConversationApi', e, st);
       IsmChatLog.error('GetChatConversations error $e', st);
       return null;
     }
@@ -189,6 +207,7 @@ class IsmChatMqttRepository {
           .map((e) => IsmChatMessageModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getUserMessges', e, st);
       IsmChatLog.error('Get user messages $e, $st');
       return null;
     }
@@ -209,6 +228,13 @@ class IsmChatMqttRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'pingMessageDelivered',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('Delivery Message error $e', st);
     }
   }

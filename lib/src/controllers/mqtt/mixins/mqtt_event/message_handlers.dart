@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/utilities.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/variables.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 /// Message handlers mixin for IsmChatMqttEventMixin.
 ///
@@ -361,7 +362,17 @@ mixin IsmChatMqttEventMessageHandlersMixin {
             body: notificationBody,
             data: notificationData);
       }
-    } catch (_) {}
+    } catch (e, st) {
+      IsmChatLog.error('Local notification failed: $e', st);
+      IsmChatSdkEvents.internal(
+        'notification_display_failed',
+        isError: true,
+        error: e,
+        stackTrace: st,
+        conversationId: message.conversationId,
+        messageId: message.messageId,
+      );
+    }
   }
 }
 

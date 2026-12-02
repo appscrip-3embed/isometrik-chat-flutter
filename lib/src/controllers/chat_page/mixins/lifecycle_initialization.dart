@@ -95,7 +95,18 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         final arguments = Get.arguments as Map<String, dynamic>? ?? {};
         _controller.isBroadcast =
             arguments['isBroadcast'] as bool? ?? isBroadcasts;
-      } catch (_) {}
+      } catch (e, st) {
+        // Host route arguments are not a map; the isBroadcasts fallback
+        // applies, so this is a breadcrumb, not an error.
+        IsmChatLog.info('Chat page arguments ignored: $e');
+        IsmChatSdkEvents.internal(
+          'chat_page_arguments_invalid',
+          isError: false,
+          error: e,
+          stackTrace: st,
+          conversationId: _controller.conversation?.conversationId,
+        );
+      }
       // Check conversation customType to determine if it's a broadcast
       if (_controller.conversation?.customType == IsmChatStrings.broadcast) {
         _controller.isBroadcast = true;
@@ -142,7 +153,16 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         _controller._frontCameraController.dispose();
         _controller._backCameraController.dispose();
         _controller.cameraController.dispose();
-      } catch (_) {}
+      } catch (e, st) {
+        // Disposal race with the camera plugin; nothing to recover.
+        IsmChatLog.info('Camera dispose failed: $e');
+        IsmChatSdkEvents.internal(
+          'camera_dispose_failed',
+          isError: false,
+          error: e,
+          stackTrace: st,
+        );
+      }
     }
     _controller.conversationDetailsApTimer?.cancel();
     _controller._messageStatusTimer?.cancel();
