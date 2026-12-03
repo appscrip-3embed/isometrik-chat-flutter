@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/utilities/media_aspect_ratio_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
@@ -17,9 +18,6 @@ class IsmChatVideoMessage extends StatefulWidget {
 }
 
 class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
-  /// Tracks expand/collapse state for long captions (show more / show less).
-  late final ValueNotifier<bool> _isExpandedNotifier;
-
   /// Video shape (width / height); null until known (frame is square).
   double? _aspectRatio;
 
@@ -29,7 +27,6 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
   @override
   void initState() {
     super.initState();
-    _isExpandedNotifier = ValueNotifier(false);
     _syncAspectRatio();
   }
 
@@ -72,12 +69,6 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
       if (!mounted || _aspectRatio != null) return;
       setState(() => _aspectRatio = value);
     }));
-  }
-
-  @override
-  void dispose() {
-    _isExpandedNotifier.dispose();
-    super.dispose();
   }
 
   @override
@@ -156,9 +147,14 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
           caption: ismChatShowsMediaCaption(message)
               ? Padding(
                   padding: IsmChatDimens.edgeInsetsTop5,
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: _isExpandedNotifier,
-                    builder: (context, isExpanded, _) => Column(
+                  // Long-caption expansion lives in [IsmChatExpandedTextStore]
+                  // so it survives the row being rebuilt while scrolling.
+                  child: Builder(builder: (context) {
+                    final expansionKey =
+                        IsmChatExpandedTextStore.keyFor(message);
+                    final isExpanded =
+                        IsmChatExpandedTextStore.isExpanded(expansionKey);
+                    return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         IsmChatMentionRichText(
@@ -183,9 +179,12 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                                 minimumSize: const Size(0, 0),
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              onPressed: () {
-                                _isExpandedNotifier.value = !isExpanded;
-                              },
+                              onPressed: () => setState(() {
+                                IsmChatExpandedTextStore.setExpanded(
+                                  expansionKey,
+                                  expanded: !isExpanded,
+                                );
+                              }),
                               child: Text(
                                 isExpanded ? 'Show less' : 'Show more',
                                 style: message.readTextStyle,
@@ -193,8 +192,8 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                             ),
                           ),
                       ],
-                    ),
-                  ),
+                    );
+                  }),
                 )
               : null,
         ),

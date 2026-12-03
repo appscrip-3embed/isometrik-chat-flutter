@@ -212,6 +212,8 @@ class _MessageCardState extends State<MessageCard>
                       )
                   : Hero(
                       tag: widget.message,
+                      flightShuttleBuilder:
+                          IsmChatFocusMenu.heroFlightShuttleBuilder,
                       child: IsmChatProperties.chatPageProperties.messageBuilder
                               ?.call(
                                   context,

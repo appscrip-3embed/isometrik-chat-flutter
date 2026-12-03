@@ -1874,6 +1874,11 @@ extension MentionMessage on IsmChatMessageModel {
     if (!IsmChatThreadCoordinator.shouldShowReplyFocusMenu(this)) {
       menu.remove(IsmChatFocusMenuType.reply);
     }
+    // Multi-select state and its action bar live on the channel page only;
+    // selecting from the thread panel would silently arm channel selection.
+    if (IsmChatThreadCoordinator.isMessageInOpenThreadPanel(this)) {
+      menu.remove(IsmChatFocusMenuType.selectMessage);
+    }
 
     if (!canShowEditInFocusMenu) {
       menu.remove(IsmChatFocusMenuType.edit);

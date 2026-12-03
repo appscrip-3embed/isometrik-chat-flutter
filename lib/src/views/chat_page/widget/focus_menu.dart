@@ -93,6 +93,25 @@ class IsmChatFocusMenu extends StatelessWidget {
   final bool canReact;
   final IsmChatPageController pageController;
 
+  /// Shuttle for the bubble [Hero] between the chat list and this menu.
+  ///
+  /// The flight is painted in the navigator overlay, outside any [Material],
+  /// so a bubble that does not wrap itself in one (file bubbles, custom
+  /// `messageBuilder` bubbles) would draw its [Text] with Flutter's fallback
+  /// style: a yellow double underline. Set on both Heros so push and pop are
+  /// covered.
+  static Widget heroFlightShuttleBuilder(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection flightDirection,
+    BuildContext fromHeroContext,
+    BuildContext toHeroContext,
+  ) =>
+      Material(
+        type: MaterialType.transparency,
+        child: (toHeroContext.widget as Hero).child,
+      );
+
   int? _messageReversedIndexForGridPreview() {
     final allMessages = pageController.messages
         .where((msg) => msg.customType != IsmChatCustomMessageType.date)
@@ -306,6 +325,7 @@ class IsmChatFocusMenu extends StatelessWidget {
                               physics: const NeverScrollableScrollPhysics(),
                               child: Hero(
                                 tag: message,
+                                flightShuttleBuilder: heroFlightShuttleBuilder,
                                 child: IsmChatProperties
                                         .chatPageProperties.messageBuilder
                                         ?.call(context, message,

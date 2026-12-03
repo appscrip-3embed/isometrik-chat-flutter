@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatTextMessage extends StatefulWidget {
@@ -20,18 +21,12 @@ class IsmChatTextMessage extends StatefulWidget {
 }
 
 class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
-  late final ValueNotifier<bool> _isExpandedNotifier;
-
-  @override
-  void initState() {
-    super.initState();
-    _isExpandedNotifier = ValueNotifier(false);
-  }
-
-  @override
-  void dispose() {
-    _isExpandedNotifier.dispose();
-    super.dispose();
+  /// Expansion is kept in [IsmChatExpandedTextStore] (not on this `State`) so
+  /// it survives the row being rebuilt while scrolling.
+  void _toggleExpanded(String key, bool isExpanded) {
+    setState(() {
+      IsmChatExpandedTextStore.setExpanded(key, expanded: !isExpanded);
+    });
   }
 
   /// Default SDK text UI (RichText, mentions, show more/less).
@@ -58,9 +53,11 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
     IsmChatMessageModel message, {
     required bool forceExpanded,
   }) =>
-      ValueListenableBuilder<bool>(
-        valueListenable: _isExpandedNotifier,
-        builder: (context, isExpandedByUser, _) {
+      Builder(
+        builder: (context) {
+          final expansionKey = IsmChatExpandedTextStore.keyFor(message);
+          final isExpandedByUser =
+              IsmChatExpandedTextStore.isExpanded(expansionKey);
           final isExpanded = isExpandedByUser || forceExpanded;
           // Measure overflow with the same content max as image/document/
           // contact ([IsmChatMediaGridLayout.chatMediaBubbleMaxWidth]), without
@@ -107,9 +104,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
                       overlayColor: WidgetStateProperty.all(Colors.transparent),
                       splashFactory: NoSplash.splashFactory,
                     ),
-                    onPressed: () {
-                      _isExpandedNotifier.value = !isExpanded;
-                    },
+                    onPressed: () => _toggleExpanded(expansionKey, isExpanded),
                     child: Text(
                       isExpanded ? 'Show less' : 'Show more',
                       style: message.readTextStyle,

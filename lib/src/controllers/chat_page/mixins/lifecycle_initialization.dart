@@ -43,6 +43,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     bool isBroadcasts = false,
   }) async {
     final generation = ++_controller.chatOpenGeneration;
+    // "Show more" expansions last for one visit to a chat.
+    IsmChatExpandedTextStore.clear();
     // Save the previous chat's draft before the shared composer is cleared.
     _controller._detachComposerDraft();
     // Stacked chat routes share this controller. Writing Rx (loading, messages)
@@ -139,6 +141,7 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
   /// Disposes of all resources used by the controller.
   void _dispose() {
     _controller._disposeComposerDraft();
+    IsmChatExpandedTextStore.clear();
     if (_controller.areCamerasInitialized) {
       try {
         _controller._frontCameraController.dispose();
