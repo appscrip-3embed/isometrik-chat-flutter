@@ -558,7 +558,8 @@ mixin IsmChatPageVariablesMixin on GetxController {
 
   bool didReactedLast = false;
 
-  final Dio dio = Dio();
+  /// Media Dio with the SDK's `media_download_failed` error hook.
+  final Dio dio = IsmChatMediaHttp.createDio();
 
   final ismChatDebounce = IsmChatDebounce();
 

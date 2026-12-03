@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 class IsmChatCommonRepository {
   /// `apiWrapper` is optional and exists for test injection.
@@ -31,6 +32,7 @@ class IsmChatCommonRepository {
 
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('updatePresignedUrl', e, st);
       IsmChatLog.error('Send Message $e', st);
       return null;
     }
@@ -54,7 +56,8 @@ class IsmChatCommonRepository {
       }
       var data = jsonDecode(response.data);
       return PresignedUrlModel.fromMap(data as Map<String, dynamic>);
-    } catch (e) {
+    } catch (e, st) {
+      IsmChatSdkEvents.repoError('getPresignedUrl', e, st);
       return null;
     }
   }
@@ -123,6 +126,12 @@ class IsmChatCommonRepository {
       var messageId = data['messageId'] as String? ?? '';
       return (messageId: messageId, respone: response);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'sendMessage',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Send Message $e', st);
       return null;
     }
@@ -189,6 +198,12 @@ class IsmChatCommonRepository {
       var messageId = data['data']['messageId'] as String? ?? '';
       return (messageId, response);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'sendPaidWalletMessage',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('sendPaidWalletMessage $e', st);
       return null;
     }
@@ -235,6 +250,12 @@ class IsmChatCommonRepository {
           .toList();
       return MessagePresignedUrlsResult(response: response, urls: urls);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'requestMessagePresignedUrls',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('requestMessagePresignedUrls $e', st);
       return MessagePresignedUrlsResult(
         response: IsmChatResponseModel.message(
@@ -327,6 +348,7 @@ class IsmChatCommonRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('createConversation', e, st);
       IsmChatLog.error('Create converstaion $e', st);
       return null;
     }
@@ -362,6 +384,12 @@ class IsmChatCommonRepository {
           .map((e) => IsmChatMessageModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getChatMessages',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('GetChatMessages $e, $st');
       return null;
     }

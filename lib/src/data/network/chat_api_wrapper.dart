@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 class IsmChatApiWrapper {
   /// Creates the wrapper.
@@ -25,12 +27,14 @@ class IsmChatApiWrapper {
   /// (`errorCode: 1000`) is returned.
   final Duration timeout;
 
-  /// Runs [request] with the injected client, or with a short-lived client
+  /// Runs [request] with the injected client (constructor, then
+  /// [IsmChatConfig.httpClient], read per call), or with a short-lived client
   /// that is closed afterwards (same as the top-level `http.*` helpers).
+  /// Injected clients are never closed here.
   Future<http.Response> _withClient(
     Future<http.Response> Function(http.Client client) request,
   ) async {
-    final injected = _client;
+    final injected = _client ?? IsmChatConfig.httpClient;
     if (injected != null) return request(injected);
     final client = http.Client();
     try {
@@ -58,40 +62,14 @@ class IsmChatApiWrapper {
     bool showLoader = false,
     bool showDailog = true,
     required Map<String, String> headers,
-  }) async {
-    IsmChatLog('Request - GET $api \n$headers');
-
-    // if (!(await IsmChatUtility.isNetworkAvailable)) {
-    //   return await _handleNoInternet(showDailog);
-    // }
-    var uri = Uri.parse(api);
-    if (showLoader) {
-      IsmChatUtility.showLoader();
-    }
-    try {
-      final response = await _withClient(
-        (client) => client.get(uri, headers: headers),
-      ).timeout(timeout);
-
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-
-      return _processResponse(response: response, apiUrl: uri.toString());
-    } on TimeoutException catch (_) {
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-      return const IsmChatResponseModel(
-        data: '{"message":"Request timed out"}',
-        hasError: true,
-        errorCode: 1000,
+  }) =>
+      _send(
+        'GET',
+        api,
+        headers: headers,
+        showLoader: showLoader,
+        request: (client, uri) => client.get(uri, headers: headers),
       );
-    } catch (_) {
-      _closeLoaderOnFailure(showLoader: showLoader);
-      rethrow;
-    }
-  }
 
   Future<IsmChatResponseModel> post(
     String api, {
@@ -99,39 +77,16 @@ class IsmChatApiWrapper {
     required Map<String, String> headers,
     bool showLoader = false,
     bool showDailog = true,
-  }) async {
-    IsmChatLog('Request - POST $api \n$payload \n$headers');
-    // if (!(await IsmChatUtility.isNetworkAvailable)) {
-    //   return await _handleNoInternet(showDailog);
-    // }
-    var uri = Uri.parse(api);
-    if (showLoader) {
-      IsmChatUtility.showLoader();
-    }
-    try {
-      final response = await _withClient(
-        (client) =>
+  }) =>
+      _send(
+        'POST',
+        api,
+        headers: headers,
+        showLoader: showLoader,
+        logPayload: payload,
+        request: (client, uri) =>
             client.post(uri, body: jsonEncode(payload), headers: headers),
-      ).timeout(timeout);
-
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-      return _processResponse(response: response, apiUrl: uri.toString());
-    } on TimeoutException catch (_) {
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-      return const IsmChatResponseModel(
-        data: '{"message":"Request timed out"}',
-        hasError: true,
-        errorCode: 1000,
       );
-    } catch (_) {
-      _closeLoaderOnFailure(showLoader: showLoader);
-      rethrow;
-    }
-  }
 
   Future<IsmChatResponseModel> put(
     String api, {
@@ -140,43 +95,20 @@ class IsmChatApiWrapper {
     bool showLoader = false,
     bool forAwsUpload = false,
     bool showDailog = true,
-  }) async {
-    IsmChatLog('Request - PUT $api \n$payload \n$headers');
-    // if (!(await IsmChatUtility.isNetworkAvailable)) {
-    //   return await _handleNoInternet(showDailog);
-    // }
-    var uri = Uri.parse(api);
-    if (showLoader) {
-      IsmChatUtility.showLoader();
-    }
-    try {
-      final response = await _withClient(
-        (client) => client.put(
+  }) =>
+      _send(
+        'PUT',
+        api,
+        headers: headers,
+        showLoader: showLoader,
+        logPayload: payload,
+        isPresignedUpload: forAwsUpload,
+        request: (client, uri) => client.put(
           uri,
           body: forAwsUpload ? payload : jsonEncode(payload),
           headers: headers,
         ),
-      ).timeout(timeout);
-
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-
-      return _processResponse(response: response, apiUrl: uri.toString());
-    } on TimeoutException catch (_) {
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-      return const IsmChatResponseModel(
-        data: '{"message":"Request timed out"}',
-        hasError: true,
-        errorCode: 1000,
       );
-    } catch (_) {
-      _closeLoaderOnFailure(showLoader: showLoader);
-      rethrow;
-    }
-  }
 
   Future<IsmChatResponseModel> patch(
     String api, {
@@ -184,43 +116,16 @@ class IsmChatApiWrapper {
     required Map<String, String> headers,
     bool showLoader = false,
     bool showDailog = true,
-  }) async {
-    IsmChatLog('Request - PATCH $api \n$payload \n$headers');
-    // if (!(await IsmChatUtility.isNetworkAvailable)) {
-    //   return await _handleNoInternet(showDailog);
-    // }
-    var uri = Uri.parse(api);
-    if (showLoader) {
-      IsmChatUtility.showLoader();
-    }
-    try {
-      final response = await _withClient(
-        (client) => client.patch(
-          uri,
-          body: jsonEncode(payload),
-          headers: headers,
-        ),
-      ).timeout(timeout);
-
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-
-      return _processResponse(response: response, apiUrl: uri.toString());
-    } on TimeoutException catch (_) {
-      if (showLoader) {
-        IsmChatUtility.closeLoader();
-      }
-      return const IsmChatResponseModel(
-        data: '{"message":"Request timed out"}',
-        hasError: true,
-        errorCode: 1000,
+  }) =>
+      _send(
+        'PATCH',
+        api,
+        headers: headers,
+        showLoader: showLoader,
+        logPayload: payload,
+        request: (client, uri) =>
+            client.patch(uri, body: jsonEncode(payload), headers: headers),
       );
-    } catch (_) {
-      _closeLoaderOnFailure(showLoader: showLoader);
-      rethrow;
-    }
-  }
 
   Future<IsmChatResponseModel> delete(
     String api, {
@@ -228,40 +133,97 @@ class IsmChatApiWrapper {
     required Map<String, String> headers,
     bool showLoader = false,
     bool showDailog = true,
+  }) =>
+      _send(
+        'DELETE',
+        api,
+        headers: headers,
+        showLoader: showLoader,
+        logPayload: payload,
+        request: (client, uri) =>
+            client.delete(uri, body: jsonEncode(payload), headers: headers),
+      );
+
+  /// Single path for every verb: debug log (secrets masked), loader, timing,
+  /// timeout, and one `api_result` event per call through
+  /// [IsmChatConfig.onEvent].
+  ///
+  /// Events carry the URL path only. Presigned uploads are reported as
+  /// `source: media` with endpoint `presigned_upload`, because the object
+  /// key can contain file or user names.
+  Future<IsmChatResponseModel> _send(
+    String method,
+    String api, {
+    required Map<String, String> headers,
+    required bool showLoader,
+    required Future<http.Response> Function(http.Client client, Uri uri)
+        request,
+    Object? logPayload,
+    bool isPresignedUpload = false,
   }) async {
-    IsmChatLog('Request - DELETE $api \n$payload \n$headers');
-    // if (!(await IsmChatUtility.isNetworkAvailable)) {
-    //   return await _handleNoInternet(showDailog);
-    // }
-    var uri = Uri.parse(api);
+    if (kDebugMode) {
+      final payloadLog = method == 'GET'
+          ? ''
+          : '\n${IsmChatLogMasker.payload(logPayload)}';
+      IsmChatLog(
+        'Request - $method $api $payloadLog\n'
+        '${IsmChatLogMasker.headers(headers)}',
+      );
+    }
+    final uri = Uri.parse(api);
+    final endpoint = isPresignedUpload ? 'presigned_upload' : uri.path;
     if (showLoader) {
       IsmChatUtility.showLoader();
     }
+    final stopwatch = Stopwatch()..start();
     try {
-      final response = await _withClient(
-        (client) => client.delete(
-          uri,
-          body: jsonEncode(payload),
-          headers: headers,
-        ),
-      ).timeout(timeout);
+      final response =
+          await _withClient((client) => request(client, uri)).timeout(timeout);
 
       if (showLoader) {
         IsmChatUtility.closeLoader();
       }
-
-      return _processResponse(response: response, apiUrl: uri.toString());
-    } on TimeoutException catch (_) {
+      final result =
+          _processResponse(response: response, apiUrl: uri.toString());
+      IsmChatSdkEvents.apiResponse(
+        method: method,
+        endpoint: endpoint,
+        statusCode: response.statusCode,
+        durationMs: stopwatch.elapsedMilliseconds,
+        isMediaUpload: isPresignedUpload,
+      );
+      return result;
+    } on TimeoutException catch (e, st) {
       if (showLoader) {
         IsmChatUtility.closeLoader();
       }
+      // Reported through onEvent only; chatInvalidate stays non-2xx only so
+      // host apps that log out / show dialogs on it behave as before.
+      IsmChatSdkEvents.apiFailure(
+        method: method,
+        endpoint: endpoint,
+        durationMs: stopwatch.elapsedMilliseconds,
+        error: e,
+        stackTrace: st,
+        isMediaUpload: isPresignedUpload,
+      );
       return const IsmChatResponseModel(
         data: '{"message":"Request timed out"}',
         hasError: true,
         errorCode: 1000,
       );
-    } catch (_) {
+    } catch (e, st) {
       _closeLoaderOnFailure(showLoader: showLoader);
+      // SocketException / ClientException / TLS → `socket`, else `exception`.
+      // Marked as reported so the repository catch does not emit it again.
+      IsmChatSdkEvents.apiFailure(
+        method: method,
+        endpoint: endpoint,
+        durationMs: stopwatch.elapsedMilliseconds,
+        error: e,
+        stackTrace: st,
+        isMediaUpload: isPresignedUpload,
+      );
       rethrow;
     }
   }
@@ -283,9 +245,12 @@ class IsmChatApiWrapper {
     required http.Response response,
     required String apiUrl,
   }) {
-    IsmChatLog.info(
-      'Response - ${response.request?.method} ${response.statusCode} ${response.request?.url}\n${response.body}',
-    );
+    if (kDebugMode) {
+      IsmChatLog.info(
+        'Response - ${response.request?.method} ${response.statusCode} '
+        '${response.request?.url}\n${IsmChatLogMasker.body(response.body)}',
+      );
+    }
     switch (response.statusCode) {
       case 204:
         return IsmChatResponseModel(

@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 /// Repository for chat page (message) operations.
 ///
@@ -133,6 +134,12 @@ class IsmChatPageRepository {
           .map((e) => IsmChatMessageModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getChatMessages',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('GetChatMessages $e, $st');
       return null;
     }
@@ -180,6 +187,7 @@ class IsmChatPageRepository {
           .map((e) => IsmChatMessageModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getBroadcastMessages', e, st);
       IsmChatLog.error('GetBroadcastChatMessages $e, $st');
       return null;
     }
@@ -207,6 +215,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'changeGroupTitle',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Change group title error  $e', st);
       return null;
     }
@@ -234,6 +248,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'changeGroupProfile',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Change group profile  $e', st);
       return null;
     }
@@ -254,6 +274,13 @@ class IsmChatPageRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'readMessage',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('Read Message $e', st);
     }
   }
@@ -276,6 +303,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'addMembers',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Remove members $e', st);
       return null;
     }
@@ -296,6 +329,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'removeMembers',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Remove members $e', st);
       return null;
     }
@@ -332,6 +371,12 @@ class IsmChatPageRepository {
           .toList();
       return user;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getEligibleMembers',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Get eligible members $e', st);
       return null;
     }
@@ -352,6 +397,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'leaveConversation',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Leave conversation $e', st);
       return null;
     }
@@ -373,6 +424,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'makeAdmin',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Make admin $e', st);
       return null;
     }
@@ -393,6 +450,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'removeAdmin',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Remove member as admin $e', st);
       return null;
     }
@@ -412,6 +475,12 @@ class IsmChatPageRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'notifyTyping',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Typing Message $e', st);
     }
   }
@@ -448,6 +517,12 @@ class IsmChatPageRepository {
               data['conversationDetails'] as Map<String, dynamic>),
           statusCode: response.errorCode);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getConverstaionDetails',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Chat user Details $e', st);
       return const ModelWrapper(data: null, statusCode: 1000);
     }
@@ -466,6 +541,7 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('blockUser', e, st);
       IsmChatLog.error('Block user $e', st);
       return null;
     }
@@ -493,6 +569,13 @@ class IsmChatPageRepository {
           .map((e) => UserDetails.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getMessageDeliverTime',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('Deliver message $e', st);
       return null;
     }
@@ -520,6 +603,13 @@ class IsmChatPageRepository {
           .map((e) => UserDetails.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getMessageReadTime',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('Read message $e', st);
       return null;
     }
@@ -540,6 +630,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'deleteMessageForMe',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Delete message $e', st);
       return null;
     }
@@ -561,6 +657,12 @@ class IsmChatPageRepository {
 
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'deleteMessageForEveryone',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Delete everyone message $e', st);
       return null;
     }
@@ -580,6 +682,12 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'clearAllMessages',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Clear chat $e', st);
       return null;
     }
@@ -603,6 +711,12 @@ class IsmChatPageRepository {
         return;
       }
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'readAllMessages',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('Read all message $e', st);
     }
   }
@@ -620,6 +734,7 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('addReacton', e, st);
       IsmChatLog.error('Add reaction  $e', st);
       return null;
     }
@@ -645,6 +760,7 @@ class IsmChatPageRepository {
           .map((e) => UserDetails.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getReacton', e, st);
       IsmChatLog.error('get user reaction  $e', st);
       return null;
     }
@@ -663,6 +779,7 @@ class IsmChatPageRepository {
       }
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('deleteReacton', e, st);
       IsmChatLog.error('delete reaction  $e', st);
       return null;
     }
@@ -694,6 +811,7 @@ class IsmChatPageRepository {
         ..sort((a, b) => a.distance!.compareTo(b.distance!));
       return predictionList;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('getLocation', e, st);
       IsmChatLog.error('Location $e', st);
       return null;
     }
@@ -766,6 +884,7 @@ class IsmChatPageRepository {
 
       return response;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('sendBroadcastMessage', e, st);
       IsmChatLog.error('Send broadcast Message $e', st);
       return null;
     }
@@ -815,6 +934,7 @@ class IsmChatPageRepository {
 
       return data['groupcastId'] as String;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError('createBroadcastConversation', e, st);
       IsmChatLog.error('Send broadcast Message $e', st);
       return null;
     }
@@ -846,6 +966,13 @@ class IsmChatPageRepository {
 
       return !response.hasError;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'editMessageText',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('editMessageText $e', st);
       return false;
     }
@@ -873,6 +1000,13 @@ class IsmChatPageRepository {
 
       return !response.hasError;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'updateMessage',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
       IsmChatLog.error('updateMessage  $e', st);
       return false;
     }
@@ -896,6 +1030,12 @@ class IsmChatPageRepository {
           .map((e) => MessageStatusModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getMessageForStatus',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('getMessageForStatus $e', st);
       return null;
     }

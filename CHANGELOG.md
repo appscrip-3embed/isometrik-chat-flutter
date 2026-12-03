@@ -2,6 +2,26 @@
 
 ### Added
 
+- **Error and analytics events (`onEvent`).** New optional
+  `IsmChat.i.initialize(onEvent: ...)` / `IsmChatConfig.onEvent` receives an
+  `IsmChatSdkEvent` for:
+  - every REST call (`api_result` with path-only endpoint, method, status,
+    duration and error type `timeout` / `socket` / `http_4xx` / `http_5xx` /
+    `exception`)
+  - repository failures (`repo_error` with the operation name, deduplicated
+    against `api_result`)
+  - MQTT disconnect, reconnect, subscribe and connect/auth failures
+  - media upload and download failures
+  - a few previously silent internal catches
+
+  Events never carry headers, bodies, message text, media URLs or raw user
+  ids, and exceptions are passed as a sanitized `IsmChatSdkException`.
+  `chatInvalidate` behaviour is unchanged (non-2xx only).
+  See `docs/ANALYTICS_EVENTS.md`.
+- **Injectable HTTP client.** `IsmChat.i.initialize(httpClient: ...)` /
+  `IsmChatConfig.httpClient` is used for all chat REST calls and is never
+  closed by the SDK.
+
 - **Slack-style message threads (opt-in).** `IsmChatConfig.threadsEnabled`
   (`IsmChat.i.initialize(threadsEnabled: true)` or
   `IsmChat.i.setThreadsEnabled(...)` at runtime) switches the chat to a
@@ -35,6 +55,9 @@
 
 ### Changed
 
+- Debug request and response logs now mask `licenseKey`, `appSecret`,
+  `userToken`, `userSecret`, `Authorization` and similar keys, and log upload
+  bytes as `<N bytes>`.
 - `IsmChatPageController.sendMessage` accepts an optional `localEcho`; media,
   audio, document, location and contact pipelines now add their local row via
   `addLocalOutgoingRow` and update it via `mutateLocalRow` / `localOutgoingRow`,

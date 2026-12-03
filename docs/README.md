@@ -94,6 +94,11 @@ This directory contains comprehensive documentation for the Isometrik Chat Flutt
   - Thread panel, "N replies" footer, "also send to channel"
   - `IsmChat.i` thread read / send APIs for custom UIs
 
+- **[ANALYTICS_EVENTS.md](./ANALYTICS_EVENTS.md)** - Error and analytics events (`onEvent`)
+  - Event shape and catalog (API, repository, MQTT, media, internal)
+  - Privacy guarantees (no secrets, bodies, message text or media URLs)
+  - Sentry integration example, injectable `httpClient`
+
 ### Feature & Issue Tracking
 
 - **[FEATURES.md](./FEATURES.md)** - Feature list and status

@@ -66,6 +66,17 @@ class ChatListController extends GetxController {
     }
   }
 
+  /// Prints every SDK event. Errors are marked ❌ and include the sanitized
+  /// exception; successes (mostly `api_result`) are marked ✅.
+  void _printChatEvent(IsmChatSdkEvent event) {
+    if (!kDebugMode) return;
+    final mark = event.isError ? '❌' : '✅';
+    debugPrint('[ChatEvent] $mark ${event.toMap()}');
+    if (event.isError && event.exception != null) {
+      debugPrint('[ChatEvent]    exception: ${event.exception}');
+    }
+  }
+
   void initialize() async {
     IsmChatLog.error(AppConfig.userDetail?.toJson());
     await IsmChat.i.initialize(
@@ -127,6 +138,9 @@ class ChatListController extends GetxController {
           ).show(kNavigatorKey.currentContext!);
         }
       },
+      // SDK error/analytics events. A real app would forward these to
+      // Sentry (see docs/ANALYTICS_EVENTS.md); the example just prints them.
+      onEvent: _printChatEvent,
     );
 
     // Keep SDK UI language in sync with example config after SDK init.

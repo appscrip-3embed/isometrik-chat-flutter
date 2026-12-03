@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 /// Data access for Slack-style threads (`chat-messages` v1.1.0+).
 ///
@@ -70,6 +71,12 @@ class IsmChatThreadRepository {
           .map((e) => IsmChatMessageModel.fromMap(e as Map<String, dynamic>))
           .toList();
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getThreadMessages',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('GetThreadMessages $e', st);
       return null;
     }
@@ -107,6 +114,12 @@ class IsmChatThreadRepository {
       if (count is String) return int.tryParse(count);
       return null;
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getThreadReplyCount',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('GetThreadReplyCount $e', st);
       return null;
     }
@@ -189,6 +202,12 @@ class IsmChatThreadRepository {
       final messageId = (data as Map<String, dynamic>)['messageId'] as String?;
       return (messageId: messageId ?? '', response: response);
     } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'sendThreadReply',
+        e,
+        st,
+        conversationId: conversationId,
+      );
       IsmChatLog.error('SendThreadReply $e', st);
       return null;
     }

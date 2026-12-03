@@ -18,6 +18,7 @@ export 'extensions/extensions.dart';
 export 'sensitive_content_masker.dart';
 export 'show_context.dart';
 export 'same_name_attachment_upload.dart';
+export 'sdk_event.dart';
 export 'storage_quota_guard.dart';
 export 'thread_coordinator.dart';
 export 'draft_tracker.dart';

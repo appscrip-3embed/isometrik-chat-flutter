@@ -2,6 +2,7 @@
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 class IsmChatConfig {
@@ -139,6 +140,23 @@ class IsmChatConfig {
   static IsmPaidWalletConfig? paidWalletModel;
   static ResponseCallback? paidWalletMessageApiResponse;
   static ResponseCallback? chatInvalidate;
+
+  /// Error and analytics events (API results, repository failures, MQTT
+  /// connection problems, media failures), e.g. for Sentry.
+  ///
+  /// Events never contain headers, request or response bodies, message text,
+  /// media URLs or raw user ids, and exceptions are passed as a sanitized
+  /// [IsmChatSdkException]. Successful API calls are emitted with
+  /// `isError: false`; use those as breadcrumbs only.
+  ///
+  /// Called synchronously on the SDK's code path, so keep it cheap. Errors
+  /// thrown by the callback are caught. See `docs/ANALYTICS_EVENTS.md`.
+  static IsmChatEventCallback? onEvent;
+
+  /// Optional HTTP client for all chat REST calls (e.g. one with
+  /// certificate pinning or an instrumented client). The SDK never closes
+  /// it. When `null`, a short-lived client is created per request.
+  static http.Client? httpClient;
   static bool? isMonthFirst;
   static ConversationVoidCallback? onConversationCreated;
   static bool? messageEncrypted;
