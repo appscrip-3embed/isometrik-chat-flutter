@@ -8,6 +8,9 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 /// broadcast, forward, public/open lists, etc. For the main chat conversation
 /// list, use [IsmChatSearchConversation] instead.
 ///
+/// Each null constructor value falls back to
+/// [IsmChatThemeData.searchBarTheme], then to the SDK default.
+///
 /// Pair scrollable lists with [dismissKeyboardOnPickerScroll] in a
 /// [NotificationListener] so the keyboard hides when the user scrolls.
 class IsmChatUserListSearchBar extends StatelessWidget {
@@ -57,29 +60,36 @@ class IsmChatUserListSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textFieldTheme = IsmChatThemeResolver.textFieldFromConfig(context);
+    final searchTheme = IsmChatConfig.chatTheme.searchBarTheme;
     final resolvedInputStyle = inputStyle ??
+        searchTheme?.inputStyle ??
         (textFieldTheme.inputTextStyle ?? IsmChatStyles.w400Black18)
             .copyWith(fontSize: IsmChatDimens.forteen);
     final resolvedHintStyle = hintStyle ??
+        searchTheme?.hintStyle ??
         (textFieldTheme.hintTextStyle ?? resolvedInputStyle)
             .copyWith(fontSize: IsmChatDimens.forteen);
     final borderColor = textFieldTheme.borderColor ??
         IsmChatConfig.chatTheme.borderColor ??
         IsmChatColors.greyColor.applyIsmOpacity(.5);
-    final iconColor = resolvedHintStyle.color ?? resolvedInputStyle.color;
-    final resolvedHeight = height ?? 52;
-    final resolvedSearchIconSize = searchIconSize ?? IsmChatDimens.twenty;
+    final iconColor = searchTheme?.iconColor ??
+        resolvedHintStyle.color ??
+        resolvedInputStyle.color;
+    final resolvedHeight = height ?? searchTheme?.height ?? 52;
+    final resolvedSearchIconSize =
+        searchIconSize ?? searchTheme?.searchIconSize ?? IsmChatDimens.twenty;
     final iconSlot = resolvedSearchIconSize * 2 > resolvedHeight
         ? resolvedHeight
         : resolvedSearchIconSize * 2;
     final resolvedBorder = border ??
+        searchTheme?.border ??
         OutlineInputBorder(
           borderRadius: BorderRadius.circular(IsmChatDimens.fifteen),
           borderSide: BorderSide(color: borderColor),
         );
 
     return Padding(
-      padding: padding ?? IsmChatDimens.edgeInsets10_4,
+      padding: padding ?? searchTheme?.padding ?? IsmChatDimens.edgeInsets10_4,
       child: SizedBox(
         height: resolvedHeight,
         child: ValueListenableBuilder<TextEditingValue>(
@@ -93,7 +103,9 @@ class IsmChatUserListSearchBar extends StatelessWidget {
             maxLines: null,
             textAlignVertical: TextAlignVertical.center,
             textInputAction: TextInputAction.search,
-            cursorColor: cursorColor ?? textFieldTheme.cursorColor,
+            cursorColor: cursorColor ??
+                searchTheme?.cursorColor ??
+                textFieldTheme.cursorColor,
             style: resolvedInputStyle,
             onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
             onSubmitted: (_) => IsmChatUtility.hideKeyboard(),
@@ -103,7 +115,9 @@ class IsmChatUserListSearchBar extends StatelessWidget {
               hintStyle: resolvedHintStyle,
               isDense: true,
               filled: true,
-              fillColor: backgroundColor ?? textFieldTheme.backgroundColor,
+              fillColor: backgroundColor ??
+                  searchTheme?.backgroundColor ??
+                  textFieldTheme.backgroundColor,
               contentPadding: IsmChatDimens.edgeInsets10_0,
               prefixIcon: Icon(
                 Icons.search_rounded,
@@ -136,7 +150,8 @@ class IsmChatUserListSearchBar extends StatelessWidget {
                       onPressed: _handleClear,
                       icon: Icon(
                         Icons.close_outlined,
-                        color: resolvedInputStyle.color,
+                        color:
+                            searchTheme?.iconColor ?? resolvedInputStyle.color,
                         size: IsmChatDimens.twenty,
                       ),
                     )

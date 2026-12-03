@@ -2,6 +2,18 @@
 
 ### Added
 
+- **`IsmChatThemeData.searchBarTheme` (`IsmChatSearchBarTheme`).** One theme
+  for every SDK search field: conversation list (`IsmChatSearchConversation`),
+  user / member pickers (create conversation, broadcast, forward, add
+  participants, public / open lists, broadcast members), global search and
+  GIF / sticker search. Sets `border`, `backgroundColor`, `height`, `padding`,
+  `hintStyle`, `inputStyle`, `searchIconSize`, `iconColor` and `cursorColor`,
+  e.g. `border: InputBorder.none` removes the outline on the picker screens
+  that hosts could not reach before. Null fields keep today's look; values
+  passed to a widget's constructor still win. `IsmChatInputField` gained an
+  optional `border` (all states) so the global search field (Conversations /
+  Messages / People) follows the theme border too.
+
 - **Slack-style message threads (opt-in).** `IsmChatConfig.threadsEnabled`
   (`IsmChat.i.initialize(threadsEnabled: true)` or
   `IsmChat.i.setThreadsEnabled(...)` at runtime) switches the chat to a

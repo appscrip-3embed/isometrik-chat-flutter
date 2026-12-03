@@ -41,13 +41,15 @@ class IsmChatCreateBroadCastView extends StatelessWidget {
             children: [
               IsmChatUserListSearchBar(
                 controller: controller.userSearchNameController,
-                height: IsmChatDimens.fortyEight,
-                padding: EdgeInsets.fromLTRB(
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                ),
+                height: IsmChatConfig.chatTheme.searchBarTheme?.height ??
+                    IsmChatDimens.fortyEight,
+                padding: IsmChatConfig.chatTheme.searchBarTheme?.padding ??
+                    EdgeInsets.fromLTRB(
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                    ),
                 onChanged: (value) =>
                     _onBroadcastSearchChanged(controller, value),
                 onClear: () => _onBroadcastSearchClear(controller),

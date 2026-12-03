@@ -19,6 +19,7 @@ export 'chat_message_theme.dart';
 export 'chat_page_header.dart';
 export 'chat_page_theme.dart';
 export 'profile_theme.dart';
+export 'search_bar_theme.dart';
 export 'storage_theme.dart';
 export 'thread_theme.dart';
 export 'chat_reaction_theme.dart';

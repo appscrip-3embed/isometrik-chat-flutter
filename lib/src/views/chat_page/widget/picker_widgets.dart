@@ -29,34 +29,39 @@ class IsmChatPickerStyle {
   TextStyle get emptyStyle => theme.listTileTitleTextStyle;
 
   /// Search field styled for the picker background (chat-list defaults of
-  /// [IsmChatUserListSearchBar] stay as they are).
+  /// [IsmChatUserListSearchBar] stay as they are). A host
+  /// [IsmChatThemeData.searchBarTheme] overrides each piece it sets.
   Widget searchBar({
     required TextEditingController controller,
     required ValueChanged<String> onChanged,
     VoidCallback? onClear,
     String? hintText,
-  }) =>
-      IsmChatUserListSearchBar(
-        controller: controller,
-        hintText: hintText,
-        height: 44,
-        padding: const EdgeInsets.fromLTRB(
-          IsmChatDesignTokens.gutter,
-          10,
-          IsmChatDesignTokens.gutter,
-          10,
-        ),
-        backgroundColor: theme.searchFillColor,
-        inputStyle: theme.inputTextStyle,
-        hintStyle: theme.searchHintTextStyle,
-        cursorColor: tokens.accent,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        onChanged: onChanged,
-        onClear: onClear,
-      );
+  }) {
+    final searchTheme = IsmChatConfig.chatTheme.searchBarTheme;
+    return IsmChatUserListSearchBar(
+      controller: controller,
+      hintText: hintText,
+      height: searchTheme?.height ?? 44,
+      padding: searchTheme?.padding ??
+          const EdgeInsets.fromLTRB(
+            IsmChatDesignTokens.gutter,
+            10,
+            IsmChatDesignTokens.gutter,
+            10,
+          ),
+      backgroundColor: searchTheme?.backgroundColor ?? theme.searchFillColor,
+      inputStyle: searchTheme?.inputStyle ?? theme.inputTextStyle,
+      hintStyle: searchTheme?.hintStyle ?? theme.searchHintTextStyle,
+      cursorColor: searchTheme?.cursorColor ?? tokens.accent,
+      border: searchTheme?.border ??
+          OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+      onChanged: onChanged,
+      onClear: onClear,
+    );
+  }
 
   /// Big letter bubble shown while dragging the A–Z bar.
   Widget indexHint(BuildContext context, String hint) => Container(
