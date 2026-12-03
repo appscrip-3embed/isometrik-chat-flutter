@@ -81,12 +81,18 @@ class IsmChatFocusMenu extends StatelessWidget {
     this.blur,
     this.blurBackgroundColor,
     this.anchorRect,
+    this.preview,
   }) : canReact = IsmChatProperties.chatPageProperties.features
             .contains(IsmChatFeature.reaction);
 
   /// Where the message bubble sat in the chat list, in the navigator's
   /// coordinates. Mobile only: the preview opens in place when it fits.
   final Rect? anchorRect;
+
+  /// Mobile only: drawn in place of the message bubble, for surfaces that do
+  /// not render messages as bubbles (e.g. thread rows). Not interactive —
+  /// taps on it dismiss the menu like taps on the backdrop.
+  final Widget? preview;
 
   final double? blur;
   final Color? blurBackgroundColor;
@@ -325,20 +331,22 @@ class IsmChatFocusMenu extends StatelessWidget {
                             child: SingleChildScrollView(
                               primary: false,
                               physics: const NeverScrollableScrollPhysics(),
-                              child: Hero(
-                                tag: message,
-                                flightShuttleBuilder: heroFlightShuttleBuilder,
-                                child: IsmChatProperties
-                                        .chatPageProperties.messageBuilder
-                                        ?.call(context, message,
-                                            message.customType!, false) ??
-                                    MessageBubble(
-                                      message: message,
-                                      showMessageInCenter: false,
-                                      index:
-                                          _messageReversedIndexForGridPreview(),
-                                    ),
-                              ),
+                              child: preview != null
+                                  ? IgnorePointer(child: preview)
+                                  : Hero(
+                                    tag: message,
+                                    flightShuttleBuilder: heroFlightShuttleBuilder,
+                                    child: IsmChatProperties
+                                            .chatPageProperties.messageBuilder
+                                            ?.call(context, message,
+                                                message.customType!, false) ??
+                                        MessageBubble(
+                                          message: message,
+                                          showMessageInCenter: false,
+                                          index:
+                                              _messageReversedIndexForGridPreview(),
+                                        ),
+                                  ),
                             ),
                           ),
                           LayoutId(

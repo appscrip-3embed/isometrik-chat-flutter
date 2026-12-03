@@ -187,7 +187,7 @@ class IsmChatThreadController extends GetxController {
     isEditing = false;
     editingMessage = null;
     replyController.clear();
-    showComposerSendButton = false;
+    _refreshComposerSendButton();
     update();
   }
 
@@ -693,7 +693,7 @@ class IsmChatThreadController extends GetxController {
       _replies.value = page;
       _skip = page.length;
       _hasMore.value = page.length >= pageLimit;
-      _syncRootReplyCount(page.length);
+      _reconcileRootReplyCount(page.length);
       // Replies still waiting to be sent (offline) are not on the server yet.
       await _mergeQueuedReplies();
     } finally {
@@ -795,6 +795,8 @@ class IsmChatThreadController extends GetxController {
     _sendError.value = '';
     hideMentionSuggestions();
     replyController.clear();
+    // clear() doesn't fire onChanged — flip send back to mic explicitly.
+    _refreshComposerSendButton();
     _replyTo.value = null;
     _replies.add(pending);
     requestScrollRepliesToBottom();
@@ -1362,6 +1364,27 @@ class IsmChatThreadController extends GetxController {
     }
   }
 
+  /// Brings the root's `replyCount` in line with the server thread after the
+  /// first page loads ([loaded] = server rows, queued offline replies
+  /// excluded).
+  ///
+  /// The cached count only ever moves up on its own, so it goes stale when
+  /// replies disappear outside this panel — media replies removed from the
+  /// storage screen, or deletes from another device.
+  ///
+  /// - Whole thread fit in one page → [loaded] is the true count (raise or
+  ///   lower).
+  /// - More pages → keep the badge at least [loaded] now, then take the
+  ///   server count endpoint's figure.
+  void _reconcileRootReplyCount(int loaded) {
+    if (!_hasMore.value) {
+      _applyRootReplyCount(loaded);
+      return;
+    }
+    _syncRootReplyCount(loaded);
+    unawaited(refreshReplyCount());
+  }
+
   /// Keeps the root badge at least as high as what the panel shows.
   void _syncRootReplyCount(int loaded) {
     final rootMessage = root;
@@ -1370,11 +1393,19 @@ class IsmChatThreadController extends GetxController {
     _applyRootReplyCount(loaded);
   }
 
+  /// Sets the root's `replyCount`, mirrors it onto the channel row and writes
+  /// it to the cached conversation. The write matters when the count drops:
+  /// a chat reload keeps the higher of memory vs. database
+  /// ([IsmChatThreadCoordinator.mergeThreadRootBadgesInList]), so a stale
+  /// cached count would otherwise win back.
   void _applyRootReplyCount(int count) {
     final rootMessage = root;
     if (rootMessage == null) return;
-    root = rootMessage.copyWith(replyCount: count);
-    _publishRootToTimeline(root!);
+    if (IsmChatThreadCoordinator.replyCountOf(rootMessage) == count) return;
+    final updated = rootMessage.copyWith(replyCount: count);
+    root = updated;
+    _publishRootToTimeline(updated);
+    unawaited(_persistRootToDb(updated));
   }
 
   /// Moves the root's `replyCount` / `lastThreadReplyAt` forward for a reply

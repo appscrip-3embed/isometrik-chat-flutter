@@ -207,12 +207,26 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
   }
 
   /// Long-press handler shared by message rows and inline media thumbnails.
+  ///
+  /// [preview] replaces the message bubble in the focus overlay — e.g. thread
+  /// rows, which have no bubble. With a [preview], [message] is used as-is
+  /// (no media-grid anchor lookup in the channel list).
   Future<void> onMessageLongPress(
     BuildContext context,
     IsmChatMessageModel message, {
     bool showMessageInCenter = false,
+    Widget? preview,
   }) async {
     if (showMessageInCenter) return;
+    // Pressed inside a thread row (e.g. on its image): open the row's own
+    // menu so it previews the whole row, not just the pressed widget.
+    if (preview == null && !IsmChatResponsive.isWeb(context)) {
+      final threadRow = IsmChatThreadRowScope.maybeOf(context);
+      if (threadRow != null) {
+        threadRow.onLongPress();
+        return;
+      }
+    }
     if (IsmChatProperties.chatPageProperties.shouldShowHoverHold
             ?.call(context, _controller.conversation, message) ??
         false) {
@@ -232,6 +246,11 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
       return;
     }
 
+    if (preview != null) {
+      await _controller.showOverlay(context, message, preview: preview);
+      return;
+    }
+
     final allMessages = _controller.messages
         .where((msg) => msg.customType != IsmChatCustomMessageType.date)
         .toList();
@@ -242,10 +261,14 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
   }
 
   /// Shows overlay for message focus menu (mobile).
+  ///
+  /// [preview] is drawn in place of the message bubble (see
+  /// [IsmChatFocusMenu.preview]).
   Future<void> showOverlay(
     BuildContext context,
-    IsmChatMessageModel message,
-  ) async {
+    IsmChatMessageModel message, {
+    Widget? preview,
+  }) async {
     final anchorRect = _focusAnchorRect(context, message);
     await Navigator.push(
       context,
@@ -263,6 +286,7 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
             pageController: _controller,
             animation: animation,
             anchorRect: anchorRect,
+            preview: preview,
           );
         },
         fullscreenDialog: true,

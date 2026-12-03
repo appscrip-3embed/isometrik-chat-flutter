@@ -106,6 +106,14 @@
 
 ### Fixed
 
+- **Thread long-press menu shows the thread row, not a chat bubble.**
+  Long-pressing a message in the thread panel now lifts that row (avatar,
+  name, time, body) onto a rounded card in the panel's background above the
+  menu, instead of drawing it as a channel bubble — also when the press lands
+  on an image, video, file or plain-text block inside the row (previously
+  that opened just the media bubble). New optional `preview`
+  parameter on `IsmChatFocusMenu`, `showOverlay` and `onMessageLongPress`
+  replaces the bubble in the mobile overlay.
 - "Manage storage" in the storage-full popup no longer pops the screen behind
   the dialog (the action popped the route twice).
 - **Keyboard, emoji and attachments share one area** in the chat and thread
