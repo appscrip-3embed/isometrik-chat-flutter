@@ -113,7 +113,11 @@ enum IsmChatCustomMessageType {
   groupCall(103),
   livestream(104),
   story(105),
-  multipleAttachments(106);
+  multipleAttachments(106),
+
+  /// Teams-style plain-text / code block. `body` holds the block verbatim;
+  /// an optional caption lives in `metaData.captionMessage`.
+  plainText(107);
 
   const IsmChatCustomMessageType(this.number);
 
@@ -200,6 +204,8 @@ enum IsmChatCustomMessageType {
       'Story': IsmChatCustomMessageType.story,
       'AttachmentMessage:Multiple':
           IsmChatCustomMessageType.multipleAttachments,
+      'Plain Text': IsmChatCustomMessageType.plainText,
+      'plainText': IsmChatCustomMessageType.plainText,
     };
     var type = value.split('.').last;
     return map[type] ?? IsmChatCustomMessageType.text;
@@ -443,6 +449,8 @@ enum IsmChatCustomMessageType {
         return 'Story';
       case IsmChatCustomMessageType.multipleAttachments:
         return 'AttachmentMessage:Multiple';
+      case IsmChatCustomMessageType.plainText:
+        return 'Plain Text';
     }
   }
 }

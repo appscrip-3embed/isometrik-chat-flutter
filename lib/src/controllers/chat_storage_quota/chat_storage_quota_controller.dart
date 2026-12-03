@@ -268,6 +268,26 @@ class IsmChatStorageQuotaController extends GetxController {
     _selectionMode.value = _selectedMediaIds.isNotEmpty;
   }
 
+  /// Whether every currently visible row is selected (`false` when the list
+  /// is empty). Drives the select-all / deselect-all toggle.
+  bool get areAllVisibleSelected {
+    final visible = visibleMedia;
+    return visible.isNotEmpty &&
+        visible.every((e) => _selectedMediaIds.contains(e.mediaId));
+  }
+
+  /// Deselects every currently visible row but stays in selection mode, so
+  /// the user can pick again (rows hidden by the type filter keep their
+  /// selection). Use [clearSelection] to leave selection mode.
+  void deselectAllVisible() {
+    _selectedMediaIds.removeAll(visibleMedia.map((e) => e.mediaId));
+  }
+
+  /// Selects all visible rows, or deselects them when all are already
+  /// selected.
+  void toggleSelectAllVisible() =>
+      areAllVisibleSelected ? deselectAllVisible() : selectAllVisible();
+
   /// Clears the selection and leaves selection mode.
   void clearSelection() {
     _selectedMediaIds.clear();

@@ -19,6 +19,9 @@ mixin IsmChatPageCameraOperationsMixin on GetxController {
         await IsmChatContextWidget.showDialogContext(
           content: IsmChatAlertDialogBox(
             title: IsmChatStrings.cameraPermissionBlock,
+            body: IsmChatStrings.cameraPermissionBlockBody,
+            tone: IsmChatDialogTone.warning,
+            icon: Icons.no_photography_outlined,
             cancelLabel: IsmChatStrings.okay,
           ),
         );
@@ -73,6 +76,9 @@ mixin IsmChatPageCameraOperationsMixin on GetxController {
           unawaited(IsmChatContextWidget.showDialogContext(
             content: IsmChatAlertDialogBox(
               title: IsmChatStrings.micePermissionBlock,
+              body: IsmChatStrings.micePermissionBlockBody,
+              tone: IsmChatDialogTone.warning,
+              icon: Icons.mic_off_outlined,
               cancelLabel: IsmChatStrings.okay,
             ),
           ));

@@ -18,30 +18,6 @@ mixin IsmChatShowDialogMixin on GetxController {
     return IsmChatUtility.chatPageController;
   }
 
-  BuildContext get _dialogHostContext =>
-      IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;
-
-  /// Single entry for chat-page alert dialogs — uses [IsmChatThemeResolver.dialogFromConfig].
-  Future<void> _showThemedAlertDialog({
-    required String title,
-    List<String>? actionLabels,
-    List<VoidCallback>? callbackActions,
-    String? cancelLabel,
-    VoidCallback? onCancel,
-    Widget? content,
-    bool barrierDismissible = true,
-  }) =>
-      IsmChatContextWidget.showThemedAlertDialog(
-        context: _dialogHostContext,
-        title: title,
-        actionLabels: actionLabels,
-        callbackActions: callbackActions,
-        cancelLabel: cancelLabel ?? IsmChatStrings.cancel,
-        onCancel: onCancel,
-        content: content,
-        barrierDismissible: barrierDismissible,
-      );
-
   /// Text field styled from [IsmChatDialogTheme] (group title, etc.).
   Widget _themedDialogInput(TextEditingController controller) => Builder(
         builder: (context) {
@@ -66,37 +42,9 @@ mixin IsmChatShowDialogMixin on GetxController {
         },
       );
 
-  Future<void> _presentChatConfirmation(
-      IsmChatConfirmationRequest request) async {
-    final presenter =
-        IsmChatProperties.chatPageProperties.chatConfirmationPresenter;
-    if (presenter != null) {
-      final handled = await presenter(_dialogHostContext, request);
-      if (handled) {
-        return;
-      }
-    }
-    await _showThemedAlertDialog(
-      title: request.title,
-      content: request.content ??
-          (request.body == null
-              ? null
-              : Builder(
-                  builder: (context) => IsmChatAlertDialogBox.themedBodyText(
-                    context,
-                    request.body!,
-                  ),
-                )),
-      actionLabels: request.actions.isEmpty
-          ? null
-          : request.actions.map((a) => a.label).toList(),
-      callbackActions: request.actions.isEmpty
-          ? null
-          : request.actions.map((a) => a.onPressed).toList(),
-      cancelLabel: request.cancelLabel ?? IsmChatStrings.cancel,
-      onCancel: request.onCancel,
-    );
-  }
+  /// Same path as list/info confirmations: host presenter, then SDK dialog.
+  Future<void> _presentChatConfirmation(IsmChatConfirmationRequest request) =>
+      IsmChatConfirmationHelper.present(request);
 
   void _runBlockAction({required bool unblock}) {
     final opponentId = _controller.conversation?.opponentDetails?.userId ?? '';
@@ -123,10 +71,12 @@ mixin IsmChatShowDialogMixin on GetxController {
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.clearChatMessages,
           title: IsmChatStrings.clearAllMessages,
+          body: IsmChatStrings.clearChatBody,
           conversation: conversation,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.clearChat,
+              isDestructive: true,
               label: IsmChatStrings.clearChat,
               onPressed: () => _controller.clearAllMessages(
                 conversation?.conversationId ?? '',
@@ -144,10 +94,12 @@ mixin IsmChatShowDialogMixin on GetxController {
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.deleteGroup,
           title: IsmChatStrings.deleteThiGroup,
+          body: IsmChatStrings.deleteGroupBody,
           conversation: conversation,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteGroup,
+              isDestructive: true,
               label: IsmChatStrings.deleteGroup,
               onPressed: () => _controller.conversationController.deleteChat(
                 conversation?.conversationId ?? '',
@@ -177,7 +129,7 @@ mixin IsmChatShowDialogMixin on GetxController {
         actions: [
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.changeGroupTitle,
-            label: IsmChatStrings.okay,
+            label: IsmChatStrings.save,
             onPressed: () => _controller.changeGroupTitle(
               conversationTitle: _controller.groupTitleController.text,
               conversationId: _controller.conversation?.conversationId ?? '',
@@ -223,6 +175,9 @@ mixin IsmChatShowDialogMixin on GetxController {
         title: userBlockOrNot
             ? IsmChatStrings.doWantUnBlckUser
             : IsmChatStrings.doWantBlckUser,
+        body: userBlockOrNot
+            ? IsmChatStrings.unblockUserBody
+            : IsmChatStrings.blockUserBody,
         conversation: _controller.conversation,
         actions: [
           IsmChatConfirmationAction(
@@ -231,6 +186,7 @@ mixin IsmChatShowDialogMixin on GetxController {
                 : IsmChatConfirmationActionId.block,
             label:
                 userBlockOrNot ? IsmChatStrings.unblock : IsmChatStrings.block,
+            isDestructive: !userBlockOrNot,
             onPressed: () => _runBlockAction(unblock: userBlockOrNot),
           ),
         ],
@@ -246,7 +202,8 @@ mixin IsmChatShowDialogMixin on GetxController {
       await _presentChatConfirmation(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.blockedByYouPromptUnblock,
-          title: IsmChatStrings.youBlockUser,
+          title: IsmChatStrings.youBlockedContactTitle,
+          body: IsmChatStrings.youBlockedContactBody,
           conversation: _controller.conversation,
           actions: [
             IsmChatConfirmationAction(
@@ -262,6 +219,7 @@ mixin IsmChatShowDialogMixin on GetxController {
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.cannotBlockOpponent,
           title: IsmChatStrings.cannotBlock,
+          body: IsmChatStrings.cannotMessageBody,
           cancelLabel: IsmChatStrings.okay,
           actions: [],
         ),
@@ -282,17 +240,20 @@ mixin IsmChatShowDialogMixin on GetxController {
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.deleteMessageOwn,
           title: IsmChatStrings.deleteMessage,
+          body: IsmChatStrings.deleteMessageOwnBody,
           conversation: _controller.conversation,
           message: message,
           messages: groupedMediaMessages,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForEveryone,
+              isDestructive: true,
               label: IsmChatStrings.deleteForEvery,
               onPressed: () => _controller.deleteMessageForEveryone(messageMap),
             ),
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
+              isDestructive: true,
               label: IsmChatStrings.deleteForMe,
               onPressed: () => _controller.deleteMessageForMe(messageMap),
             ),
@@ -311,13 +272,17 @@ mixin IsmChatShowDialogMixin on GetxController {
       await _presentChatConfirmation(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.deleteMessageOther,
-          title: '${IsmChatStrings.deleteFromUser} $senderDisplayName',
+          title: senderDisplayName.isEmpty
+              ? IsmChatStrings.deleteMessage
+              : IsmChatStrings.deleteMessageFromUser(senderDisplayName),
+          body: IsmChatStrings.deleteMessageOtherBody,
           conversation: _controller.conversation,
           message: message,
           messages: groupedMediaMessages,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
+              isDestructive: true,
               label: IsmChatStrings.deleteForMe,
               onPressed: () => _controller.deleteMessageForMe(messageMap),
             ),
@@ -357,7 +322,7 @@ mixin IsmChatShowDialogMixin on GetxController {
   ) async {
     final messageCount = messages.length;
     final titleText = messageCount > 1
-        ? '${IsmChatStrings.delete} $messageCount ${IsmChatStrings.messages.toLowerCase()} ?'
+        ? IsmChatStrings.deleteNMessages(messageCount)
         : IsmChatStrings.deleteMessage;
     final canDeleteForEveryone = allSelectedFromMe &&
         messages.values.any((m) => m.isEligibleForDeleteForEveryone);
@@ -379,11 +344,13 @@ mixin IsmChatShowDialogMixin on GetxController {
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForEveryone,
+              isDestructive: true,
               label: IsmChatStrings.deleteForEvery,
               onPressed: () => _controller.deleteMessageForEveryone(messages),
             ),
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
+              isDestructive: true,
               label: IsmChatStrings.deleteForMe,
               onPressed: () => _controller.deleteMessageForMe(messages),
             ),
@@ -394,15 +361,15 @@ mixin IsmChatShowDialogMixin on GetxController {
       await _presentChatConfirmation(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.deleteMultipleOther,
-          title: !allSelectedFromMe
-              ? '${IsmChatStrings.deleteMessages}'
-              : titleText,
+          title: titleText,
+          body: IsmChatStrings.deleteMessageOtherBody,
           conversation: _controller.conversation,
           messageCount: messageCount,
           onCancel: onDeleteSelectionCancel,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
+              isDestructive: true,
               label: IsmChatStrings.deleteForMe,
               onPressed: () => _controller.deleteMessageForMe(messages),
             ),
@@ -465,13 +432,14 @@ mixin IsmChatShowDialogMixin on GetxController {
       await _presentChatConfirmation(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.exitGroupOnlyAdmin,
-          title: IsmChatStrings.areYouSure,
+          title: IsmChatStrings.onlyAdminTitle,
           body: IsmChatStrings.youAreOnlyAdmin,
           conversation: conversation,
           cancelLabel: IsmChatStrings.assignAdmin,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.exitGroup,
+              isDestructive: true,
               label: IsmChatStrings.exit,
               onPressed: () => showDialogExitButton(true),
             ),
@@ -482,12 +450,13 @@ mixin IsmChatShowDialogMixin on GetxController {
       await _presentChatConfirmation(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.exitGroup,
-          title: 'Exit ${conversation?.chatName ?? ''}?',
+          title: IsmChatStrings.exitGroupTitle(conversation?.chatName ?? ''),
           body: IsmChatStrings.exitGroupBody,
           conversation: conversation,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.exitGroup,
+              isDestructive: true,
               label: IsmChatStrings.leaveGroup,
               onPressed: () async => await _controller.leaveGroup(
                 adminCount: adminCount,
@@ -497,6 +466,7 @@ mixin IsmChatShowDialogMixin on GetxController {
             ),
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.leaveGroupAndDeleteForMe,
+              isDestructive: true,
               label: IsmChatStrings.leaveAndDeleteForMe,
               onPressed: () async => await _controller.leaveGroup(
                 adminCount: adminCount,

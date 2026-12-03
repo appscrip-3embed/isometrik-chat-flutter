@@ -389,6 +389,11 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
     } else if (replayMessage?.customType == IsmChatCustomMessageType.contact) {
       return IsmChatStrings.contact;
     } else if (replayMessage?.customType ==
+        IsmChatCustomMessageType.plainText) {
+      // Quote shows the caption, else "Plain Text" — never the raw block.
+      final caption = replayMessage?.plainTextCaption ?? '';
+      return caption.isNotEmpty ? caption : IsmChatStrings.plainText;
+    } else if (replayMessage?.customType ==
         IsmChatCustomMessageType.oneToOneCall) {
       return (replayMessage?.callDurations?.length != 1 ||
               replayMessage?.action == IsmChatActionEvents.meetingCreated.name)
@@ -664,6 +669,8 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
           contacts: message.contacts,
         ),
       );
+    } else if (bubble == IsmChatCustomMessageType.plainText) {
+      await IsmChatPlainTextView.open(message.body);
     }
   }
 

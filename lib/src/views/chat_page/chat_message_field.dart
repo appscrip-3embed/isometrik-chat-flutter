@@ -490,6 +490,9 @@ class _MicOrSendButton extends StatelessWidget {
                     unawaited(Get.dialog(
                       IsmChatAlertDialogBox(
                         title: IsmChatStrings.micePermission,
+                        body: IsmChatStrings.micePermissionBody,
+                        tone: IsmChatDialogTone.warning,
+                        icon: Icons.mic_none_rounded,
                         cancelLabel: IsmChatStrings.okay,
                       ),
                     ));
@@ -499,6 +502,9 @@ class _MicOrSendButton extends StatelessWidget {
                     await Get.dialog(
                       IsmChatAlertDialogBox(
                         title: IsmChatStrings.micePermissionBlock,
+                        body: IsmChatStrings.micePermissionBlockBody,
+                        tone: IsmChatDialogTone.warning,
+                        icon: Icons.mic_off_outlined,
                         cancelLabel: IsmChatStrings.okay,
                       ),
                     );

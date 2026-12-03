@@ -1009,13 +1009,14 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       await IsmChatConfirmationHelper.present(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.exitGroupOnlyAdmin,
-          title: IsmChatStrings.areYouSure,
+          title: IsmChatStrings.onlyAdminTitle,
           body: IsmChatStrings.youAreOnlyAdmin,
           conversation: conversation,
           cancelLabel: IsmChatStrings.assignAdmin,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.exitGroup,
+              isDestructive: true,
               label: IsmChatStrings.exit,
               onPressed: () => showExitGroupDialog(conversation, true),
             ),
@@ -1028,12 +1029,13 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     await IsmChatConfirmationHelper.present(
       IsmChatConfirmationRequest(
         type: IsmChatConfirmationType.exitGroup,
-        title: 'Exit ${conversation.chatName}?',
+        title: IsmChatStrings.exitGroupTitle(conversation.chatName),
         body: IsmChatStrings.exitGroupBody,
         conversation: conversation,
         actions: [
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.exitGroup,
+            isDestructive: true,
             label: IsmChatStrings.leaveGroup,
             onPressed: () async => leaveGroup(
               conversation: conversation,
@@ -1044,6 +1046,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
           ),
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.leaveGroupAndDeleteForMe,
+            isDestructive: true,
             label: IsmChatStrings.leaveAndDeleteForMe,
             onPressed: () async => leaveGroup(
               conversation: conversation,

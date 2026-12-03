@@ -236,6 +236,8 @@ class IsmChatMentionRichText extends StatelessWidget {
             await IsmChatContextWidget.showDialogContext(
               content: IsmChatAlertDialogBox(
                 title: IsmChatStrings.thisPhoneNumberNotonChat,
+                tone: IsmChatDialogTone.info,
+                icon: Icons.phone_outlined,
                 actionLabels: [
                   '${IsmChatStrings.dial} ${e.text}',
                   IsmChatStrings.addToContact,

@@ -34,6 +34,7 @@ class IsmChatPageHeaderProperties {
     this.shape,
     this.onProfileTap,
     this.actionBuilder,
+    this.showMoreMenu = true,
     // Popup menu icons — app-side overrides (reuse from host branding)
     this.moreMenuIcon,
     this.searchMessageIcon,
@@ -66,6 +67,13 @@ class IsmChatPageHeaderProperties {
     IsmChatConversationModel?,
   )? height;
   final ShapeBorder? shape;
+
+  /// Shows the overflow (3-dot) menu in the chat page header.
+  ///
+  /// Shown by default (also when [IsmChatPageProperties.header] is null).
+  /// Set `false` to hide it — search, wallpaper, block, clear chat,
+  /// delete group and [popupItems] then have no header entry point.
+  final bool showMoreMenu;
 
   // ---------------------------------------------------------------------------
   // Popup menu icons (chat page header overflow menu)

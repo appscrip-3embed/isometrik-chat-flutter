@@ -32,9 +32,72 @@
     and retried on reconnect as thread replies (`showInConversation` is now
     preserved when re-sending any queued message, instead of being forced to
     `true`), and still-queued replies are merged back into the panel on reopen.
+- **Select all / deselect all on the Manage Storage screen.** The app bar now
+  has a "Select all" action (no long-press needed), and in selection mode the
+  action toggles to "Deselect all" once every visible row is selected
+  (selection mode stays open so the user can pick again). New:
+  `IsmChatStorageQuotaController.areAllVisibleSelected`,
+  `deselectAllVisible`, `toggleSelectAllVisible`;
+  `IsmChatStorageManagementProperties.deselectAllTooltip` and
+  `deselectAllIcon`.
 
 ### Changed
 
+- **Chat header 3-dot menu can be hidden.** New
+  `IsmChatPageHeaderProperties.showMoreMenu` (default `true`, so existing
+  integrations are unchanged). Set `false` to hide the overflow menu (search,
+  wallpaper, block, clear chat, delete group, `popupItems`).
+- **Wallpaper row in contact / group info.** When
+  `IsmChatFeature.chageWallpaper` is enabled, a **Wallpaper** row appears below
+  **Mute notifications** and opens the wallpaper picker. Icon override:
+  `IsmChatConversationInfoAssets.wallpaperIcon`.
+- **Group info participant sheet.** Tapping another participant in group info
+  now opens the same profile sheet as tapping an @mention
+  (`IsmChatUserProfileSheet`: Message, host actions, Info). Group admins also
+  get **Make group admin** / **Dismiss as admin** and **Remove from group**
+  there, in place of the old `IsmChatGroupAdminDialog` (still exported).
+  New: `showUserProfileSheet(..., fromGroupInfo:)`,
+  `IsmChatUserProfileSheet.groupMember`,
+  `IsmChatPageController.confirmToggleGroupAdmin` and
+  `confirmRemoveGroupMember`.
+- **Redesigned SDK popups.** `IsmChatAlertDialogBox` (used by every delete,
+  clear, block, exit-group, remove-member, error and permission popup) is now a
+  rounded card (same background as the long-press message menu) with a
+  centred title and body, and stacked
+  full-width buttons in the host primary colour: the primary action is filled,
+  extra actions are tonal and Cancel is a quiet text button. A short
+  scale-in animation and haptics were added. Existing constructor arguments keep
+  working. New optional arguments: `tone` (`IsmChatDialogTone`), `icon` and `body`.
+  - `IsmChatDialogTheme` gained optional `accentColor`, `destructiveColor`,
+    `warningColor`, `cancelTextStyle`, `buttonRadius` and `showIcon` (icon
+    badge, off by default); unset
+    values follow `IsmChatThemeData.primaryColor` (set `destructiveColor` to
+    opt into red for delete / block / leave popups).
+    Default popup radius is now 20.
+  - `IsmChatConfirmationRequest` gained optional `tone` / `icon`
+    (defaults derived from `type`), and `IsmChatConfirmationAction` gained
+    `isDestructive`, so `chatConfirmationPresenter` UIs can style actions.
+- **WhatsApp-style long-press overlay (mobile).** The reaction picker is now a
+  frosted pill with up to seven quick reactions and a "+" that expands to all
+  of them (your current reaction is highlighted, emojis pop in staggered). The
+  context menu is a wider frosted card with leading outlined icons, larger
+  labels, Delete in red text instead of a red-filled row, and Select under a
+  divider. The backdrop is a lighter blur/dim, and the overlay fades + scales
+  in. Message bubble, actions and web overlay are unchanged.
+  - `IsmChatFocusedMessageTheme` gained optional `menuBackgroundColor`,
+    `menuLabelColor`, `menuIconColor`, `destructiveColor`, `dividerColor`,
+    `menuBorderRadius`, `reactionBarBackgroundColor`, `reactionSelectedColor`,
+    `barrierColor` and `barrierBlur`. Existing `width`, `hight`, `fontSize` and
+    `iconSize` now also apply on mobile. Header popup colors still apply when
+    these are unset.
+- **Friendlier popup copy (EN / FR / PT).** Titles are short questions, bodies
+  explain the consequence, and buttons name the action ("Remove", "Make admin",
+  not "Okay"). Hardcoded English ("Exit …?", "Storage full", "File too large",
+  encoder errors, admin toasts) moved to l10n keys. `okay` now reads "OK".
+- **Make / dismiss group admin now ask for confirmation.** New
+  `IsmChatConfirmationType.makeAdmin`, `.revokeAdmin` and `.removeMember`
+  (plus matching `IsmChatConfirmationActionId`s). **Host apps that `switch` over
+  these enums without a `default` branch must handle the new values.**
 - `IsmChatPageController.sendMessage` accepts an optional `localEcho`; media,
   audio, document, location and contact pipelines now add their local row via
   `addLocalOutgoingRow` and update it via `mutateLocalRow` / `localOutgoingRow`,
@@ -43,6 +106,8 @@
 
 ### Fixed
 
+- "Manage storage" in the storage-full popup no longer pops the screen behind
+  the dialog (the action popped the route twice).
 - **Keyboard, emoji and attachments share one area** in the chat and thread
   composers, so swapping them no longer moves the composer. On iOS the
   keyboard replaces a panel in place instead of sliding up; Android keeps its

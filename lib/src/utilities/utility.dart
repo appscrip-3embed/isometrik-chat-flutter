@@ -221,6 +221,9 @@ class IsmChatUtility {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
         title: IsmChatStrings.micePermissionBlock,
+        body: IsmChatStrings.micePermissionBlockBody,
+        tone: IsmChatDialogTone.warning,
+        icon: Icons.mic_off_outlined,
         cancelLabel: IsmChatStrings.okay,
       ),
     );
@@ -235,15 +238,14 @@ class IsmChatUtility {
     if (IsmChatContextWidget.tryDialogContext() == null) {
       return;
     }
-    final headline = title ?? message;
-    final body = title != null ? message : null;
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
-        title: headline,
-        content: body == null ? null : Text(body),
+        title: title ?? IsmChatStrings.errorTitle,
+        body: message,
+        tone: IsmChatDialogTone.warning,
         cancelLabel: IsmChatStrings.okay,
         onCancel: onCancel,
-        actionLabels: onRetry == null ? null : [IsmChatStrings.threadRetry],
+        actionLabels: onRetry == null ? null : [IsmChatStrings.tryAgain],
         callbackActions: onRetry == null ? null : [onRetry],
       ),
     );
@@ -743,8 +745,9 @@ class IsmChatUtility {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
         title: title,
-        content: Text(message),
-        contentTextStyle: IsmChatStyles.w400Grey14,
+        body: message,
+        tone: IsmChatDialogTone.info,
+        icon: Icons.lock_outline_rounded,
         cancelLabel: IsmChatStrings.cancel,
         actionLabels: [IsmChatStrings.openSettings],
         callbackActions: [

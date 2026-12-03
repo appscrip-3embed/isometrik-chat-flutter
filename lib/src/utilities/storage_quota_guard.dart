@@ -119,6 +119,8 @@ class IsmChatStorageQuotaGuard {
       await IsmChatContextWidget.showDialogContext(
         content: IsmChatAlertDialogBox(
           title: IsmChatStrings.youCanNotSend,
+          tone: IsmChatDialogTone.warning,
+          icon: Icons.insert_drive_file_outlined,
           cancelLabel: IsmChatStrings.okay,
         ),
       );
@@ -176,28 +178,25 @@ class IsmChatStorageQuotaGuard {
     // Server said over-limit — pull a fresh snapshot so the UI reflects it.
     await ensureUsage(forceRefresh: true);
     await showQuotaExceededDialog(
-      message: response.apiErrorMessage(fallback: _defaultMessage),
+      message: response.apiErrorMessage(fallback: IsmChatStrings.storageFullBody),
     );
     return true;
   }
-
-  static const String _defaultMessage =
-      'Your media storage is full. Delete some files to upload new media. '
-      'Text messages are not affected.';
 
   /// Shows a "storage full" dialog with a "Manage storage" action that opens
   /// the storage screen, and an OK to dismiss.
   static Future<void> showQuotaExceededDialog({String? message}) async {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
-        title: 'Storage full',
-        content: Text(message ?? _defaultMessage),
-        actionLabels: const ['Manage storage'],
+        title: IsmChatStrings.storageFullTitle,
+        body: message ?? IsmChatStrings.storageFullBody,
+        tone: IsmChatDialogTone.warning,
+        icon: Icons.cloud_off_outlined,
+        actionLabels: [IsmChatStrings.manageStorage],
         callbackActions: [
-          () {
-            IsmChatRoute.goBack<void>();
-            IsmChat.i.openStorageManagement();
-          },
+          // The dialog pops itself before running this; popping again here
+          // closed the screen underneath.
+          () => IsmChat.i.openStorageManagement(),
         ],
         cancelLabel: IsmChatStrings.okay,
       ),
@@ -206,16 +205,14 @@ class IsmChatStorageQuotaGuard {
 
   /// Shows a dialog when an attachment exceeds [maxFileSizeBytes].
   static Future<void> showMaxFileSizeExceededDialog({int? maxBytes}) async {
-    final limitText = maxBytes != null
-        ? IsmChatUtility.formatBytesDecimal(maxBytes)
-        : 'the allowed limit';
+    final limitText =
+        maxBytes != null ? IsmChatUtility.formatBytesDecimal(maxBytes) : null;
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
-        title: 'File too large',
-        content: Text(
-          'This file exceeds the maximum upload size of $limitText. '
-          'Choose a smaller file or send multiple smaller attachments.',
-        ),
+        title: IsmChatStrings.fileTooLargeTitle,
+        body: IsmChatStrings.fileTooLargeBody(limitText),
+        tone: IsmChatDialogTone.warning,
+        icon: Icons.insert_drive_file_outlined,
         cancelLabel: IsmChatStrings.okay,
       ),
     );

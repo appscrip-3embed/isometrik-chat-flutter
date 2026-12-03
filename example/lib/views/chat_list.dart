@@ -143,6 +143,8 @@ class ChatList extends StatelessWidget {
                 // },
 
                 header: IsmChatPageHeaderProperties(
+                    // 3-dot menu is shown by default; hidden in this example.
+                    showMoreMenu: false,
                     // Sticky banner under AppBar — see docs/HOST_CUSTOM_COMPOSER.md
                     // height: (context, conversation) =>
                     //     IsmChatDimens.appBarHeight + 40,

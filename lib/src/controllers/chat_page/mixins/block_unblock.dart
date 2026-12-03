@@ -25,7 +25,8 @@ mixin IsmChatPageBlockUnblockMixin on GetxController {
     if ((_controller.conversation?.isChattingAllowed == false) &&
         (_controller.conversation?.isBlockedByMe == false)) {
       await IsmChatUtility.showErrorDialog(
-        IsmChatStrings.cannotBlockWhenAlreadyBlocked,
+        IsmChatStrings.cannotMessageBody,
+        title: IsmChatStrings.cannotBlockWhenAlreadyBlocked,
       );
       return;
     }

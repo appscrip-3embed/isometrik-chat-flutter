@@ -564,7 +564,13 @@ extension LastMessageBody on LastMessageDetails {
     switch (customType) {
       case IsmChatCustomMessageType.reply:
         //return 'Replied to $body';
+        if (metaData?.replyMessage?.forMessageType ==
+            IsmChatCustomMessageType.plainText) {
+          return _plainTextPreview;
+        }
         return body;
+      case IsmChatCustomMessageType.plainText:
+        return _plainTextPreview;
       case IsmChatCustomMessageType.image:
         if (isStickerLastMessage) {
           return IsmChatStrings.sticker;
@@ -656,10 +662,18 @@ extension LastMessageBody on LastMessageDetails {
     }
   }
 
+  /// Plain Text (code block) list preview: `Plain Text · 17 lines`.
+  /// The block itself ([body]) is never shown in the list.
+  String get _plainTextPreview =>
+      IsmChatStrings.plainTextListPreview(ismChatPlainTextLineCount(body));
+
   /// Returns an icon widget based on the message custom type.
   Widget get icon {
     IconData? iconData;
     switch (customType) {
+      case IsmChatCustomMessageType.plainText:
+        iconData = Icons.code_rounded;
+        break;
       // case IsmChatCustomMessageType.reply:
       //   iconData = Icons.reply_rounded;
       //   break;
@@ -2131,6 +2145,14 @@ extension MentionMessage on IsmChatMessageModel {
     return trimmedBody;
   }
 
+  /// Caption of a Plain Text (code block) message: `metaData.captionMessage`
+  /// only. [body] is the block itself, never a caption.
+  String get plainTextCaption => metaData?.caption?.trim() ?? '';
+
+  /// Number of lines in a Plain Text block ([body]); trailing newlines are
+  /// not counted.
+  int get plainTextLineCount => ismChatPlainTextLineCount(body);
+
   /// Caption shown under a multi-attachment bubble (metadata, else host [body]).
   String get multipleAttachmentCaption {
     final fromMeta = metaData?.caption?.trim() ?? '';
@@ -2328,6 +2350,7 @@ extension MentionMessage on IsmChatMessageModel {
       // Cards that match single-image width.
       customType == IsmChatCustomMessageType.file ||
       customType == IsmChatCustomMessageType.contact ||
+      customType == IsmChatCustomMessageType.plainText ||
       customType == IsmChatCustomMessageType.location ||
       customType == IsmChatCustomMessageType.link ||
       // Text / bulkAction with an embedded URL preview uses [LinkPreviewView].
@@ -2693,6 +2716,7 @@ extension IsmChatMessageMediaExtension on IsmChatMessageModel {
       IsmChatCustomMessageType.multipleAttachments,
       IsmChatCustomMessageType.location,
       IsmChatCustomMessageType.contact,
+      IsmChatCustomMessageType.plainText,
       IsmChatCustomMessageType.link,
     ];
     final type = customType;
@@ -2769,4 +2793,12 @@ extension IsmChatMessageMediaExtension on IsmChatMessageModel {
         return null;
     }
   }
+}
+
+/// Lines in a Plain Text block; CRLF is normalized and trailing blank lines
+/// are not counted. Shared by the bubble and the conversation list preview.
+int ismChatPlainTextLineCount(String body) {
+  final text = body.replaceAll('\r\n', '\n').trimRight();
+  if (text.isEmpty) return 0;
+  return '\n'.allMatches(text).length + 1;
 }

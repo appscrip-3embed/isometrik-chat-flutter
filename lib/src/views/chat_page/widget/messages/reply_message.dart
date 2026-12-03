@@ -316,6 +316,7 @@ class _ReplyMessage extends StatelessWidget {
       IsmChatCustomMessageType.multipleAttachments =>
         Icons.description_outlined,
       IsmChatCustomMessageType.contact => Icons.contact_page_outlined,
+      IsmChatCustomMessageType.plainText => Icons.code_rounded,
       _ => null,
     };
     if (icon == null) return IsmChatDimens.box0;

@@ -102,7 +102,11 @@ class IsmChatThreadMessageTile extends StatelessWidget {
     final theme = IsmChatThemeResolver.threadFromConfig(context);
     final bubbleType = message.threadPanelBubbleType;
     final label = threadPreviewLabel(message, bubbleType);
-    final body = message.body.trim();
+    // A Plain Text body is the code block itself, drawn by the bubble (or
+    // summarized by [label]); only its caption is shown as text.
+    final body = bubbleType == IsmChatCustomMessageType.plainText
+        ? message.plainTextCaption
+        : message.body.trim();
     // Media / location / contact replies reuse the channel's own widgets, so a
     // photo in a thread looks like a photo in the chat (and an in-flight
     // upload shows the same progress state).
@@ -318,14 +322,18 @@ class IsmChatThreadMessageTile extends StatelessWidget {
 
 /// Caption under the bubble in the thread panel.
 ///
-/// File messages already show the name on [IsmChatFileMessage]; only show
-/// text here when the user added a [IsmChatMetaData.caption].
+/// File messages already show the name on [IsmChatFileMessage], and a Plain
+/// Text body is the block in the bubble; for both, only show text here when
+/// the user added a [IsmChatMetaData.caption].
 String _threadBubbleAttachmentCaption(
   IsmChatMessageModel message,
   IsmChatCustomMessageType? bubbleType,
 ) {
   if (bubbleType == IsmChatCustomMessageType.file) {
     return message.metaData?.caption?.trim() ?? '';
+  }
+  if (bubbleType == IsmChatCustomMessageType.plainText) {
+    return message.plainTextCaption;
   }
   return message.attachmentDisplayCaption;
 }

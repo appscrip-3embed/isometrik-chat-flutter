@@ -24,6 +24,7 @@ export 'message_bubble.dart';
 export 'message_card.dart';
 export 'message_time_status.dart';
 export 'observer_join_leave.dart';
+export 'plain_text_message.dart';
 export 'ont_to_one_call_message.dart';
 export 'reply_message.dart';
 export 'restricted_media_message.dart';

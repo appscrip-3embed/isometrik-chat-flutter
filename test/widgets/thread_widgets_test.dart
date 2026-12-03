@@ -347,6 +347,74 @@ void main() {
       await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
     });
 
+    const plainTextBlock = 'curl https://example.com \\\n  -X DELETE';
+
+    testWidgets('Plain Text reply without caption shows only the bubble',
+        (tester) async {
+      await putChatPageForThreadTile(api);
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(IsmChatPlainTextMessage), findsOneWidget);
+      // The block lives in the viewer; it must not repeat under the bubble.
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+      await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
+    });
+
+    testWidgets('Plain Text reply with caption shows the caption once',
+        (tester) async {
+      await putChatPageForThreadTile(api);
+      const caption = 'see this';
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+            metaData: IsmChatMetaData(caption: caption),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(caption, findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+      await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
+    });
+
+    testWidgets('Plain Text reply without chat page shows label, not block',
+        (tester) async {
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+          ),
+        ),
+      );
+      expect(find.text(IsmChatStrings.plainText), findsOneWidget);
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+    });
+
     testWidgets('short text replies do not show Show more', (tester) async {
       await pumpChatHost(
         tester,

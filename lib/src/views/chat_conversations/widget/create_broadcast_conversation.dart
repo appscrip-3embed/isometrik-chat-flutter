@@ -277,8 +277,11 @@ class IsmChatCreateBroadCastView extends StatelessWidget {
                           } else {
                             await IsmChatContextWidget.showDialogContext(
                               content: IsmChatAlertDialogBox(
-                                title: IsmChatStrings.broadcastAlert,
-                                cancelLabel: 'Okay',
+                                title: IsmChatStrings.createGroupAlertTitle,
+                                body: IsmChatStrings.broadcastAlert,
+                                tone: IsmChatDialogTone.info,
+                                icon: Icons.campaign_outlined,
+                                cancelLabel: IsmChatStrings.okay,
                               ),
                             );
                           }

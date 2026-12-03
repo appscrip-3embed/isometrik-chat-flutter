@@ -8,6 +8,7 @@ import 'package:isometrik_chat_flutter/src/res/theme/chat_textfiled_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/contact_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/group_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/media_theme.dart';
+import 'package:isometrik_chat_flutter/src/res/theme/plain_text_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/profile_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/storage_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/thread_theme.dart';
@@ -113,6 +114,23 @@ class IsmChatThemeResolver {
       contactInfo(
         context,
         custom: IsmChatConfig.chatTheme.chatPageTheme?.contactInfoTheme,
+      );
+
+  static IsmChatPlainTextTheme plainText(
+    BuildContext context, {
+    IsmChatPlainTextTheme? custom,
+    Brightness? mode,
+  }) {
+    if (custom != null) return custom;
+    return brightness(context, mode) == Brightness.dark
+        ? IsmChatPlainTextTheme.dark()
+        : IsmChatPlainTextTheme.light();
+  }
+
+  static IsmChatPlainTextTheme plainTextFromConfig(BuildContext context) =>
+      plainText(
+        context,
+        custom: IsmChatConfig.chatTheme.chatPageTheme?.plainTextTheme,
       );
 
   static IsmChatGroupInfoTheme groupInfo(

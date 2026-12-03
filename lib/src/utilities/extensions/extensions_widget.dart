@@ -58,19 +58,19 @@ extension MenuIcon on IsmChatFocusMenuType {
       case IsmChatFocusMenuType.edit:
         return Icons.edit_outlined;
       case IsmChatFocusMenuType.reply:
-        return Icons.reply_rounded;
+        return Icons.reply_outlined;
       case IsmChatFocusMenuType.replyInThread:
         return Icons.forum_outlined;
       case IsmChatFocusMenuType.forward:
-        return Icons.shortcut_rounded;
+        return Icons.shortcut_outlined;
       case IsmChatFocusMenuType.copy:
-        return Icons.copy_rounded;
+        return Icons.copy_outlined;
       case IsmChatFocusMenuType.save:
-        return Icons.save_rounded;
+        return Icons.download_outlined;
       case IsmChatFocusMenuType.delete:
         return Icons.delete_outline_rounded;
       case IsmChatFocusMenuType.selectMessage:
-        return Icons.select_all_rounded;
+        return Icons.check_circle_outline_rounded;
     }
   }
 }

@@ -164,13 +164,18 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
   /// Shows [IsmChatUserProfileSheet] for [userDetails]: avatar, name,
   /// Message + host actions, and Info (Contact Info).
   ///
-  /// Used for @mention taps and group sender avatar / name taps. No-op for
-  /// the logged-in user, or while messages are being selected.
+  /// Used for @mention taps, group sender avatar / name taps and group-info
+  /// participant taps. No-op for the logged-in user, or while messages are
+  /// being selected.
   /// [sourceMessage] is the tapped message; from a thread panel row,
   /// Message closes the panel before switching chats.
+  /// [fromGroupInfo]: opened from a group-info participant row — Message
+  /// closes group info first, and group admins also get Make / Dismiss admin
+  /// and Remove from group.
   Future<void> showUserProfileSheet(
     UserDetails userDetails, {
     IsmChatMessageModel? sourceMessage,
+    bool fromGroupInfo = false,
   }) async {
     if (_controller.isMessageSeleted) return;
     final userId = userDetails.userId.trim().isNotEmpty
@@ -199,13 +204,17 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
       backgroundColor: profileTheme.scaffoldBackgroundColor,
       constraints: const BoxConstraints(maxWidth: 480),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(IsmChatUserProfileSheet.sheetRadius),
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       content: IsmChatUserProfileSheet(
         user: user,
         conversationId: conversationId,
         sourceMessage: sourceMessage,
+        // The 1:1 cache above has no group role / member id; keep the row's.
+        groupMember: fromGroupInfo ? userDetails : null,
       ),
     );
   }
@@ -301,7 +310,9 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     if (!isSupported) {
       await IsmChatContextWidget.showDialogContext(
         content: IsmChatAlertDialogBox(
-          title: '${encoder.name} is not supported on this platform.',
+          title: IsmChatStrings.voiceRecordingUnsupported,
+          tone: IsmChatDialogTone.warning,
+          icon: Icons.mic_off_outlined,
           cancelLabel: IsmChatStrings.okay,
         ),
       );

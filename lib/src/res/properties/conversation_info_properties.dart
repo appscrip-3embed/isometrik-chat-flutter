@@ -30,6 +30,7 @@ class IsmChatConversationInfoAssets {
     this.groupMemberProfileImageUrl,
     this.groupProfileEditIcon,
     this.conversationMediaIcon,
+    this.wallpaperIcon,
     this.clearChatIcon,
     this.deleteChatIcon,
     this.exitGroupIcon,
@@ -67,6 +68,12 @@ class IsmChatConversationInfoAssets {
   /// Reused by group info and 1:1 [IsmChatUserInfo].
   /// If null, SDK uses [IsmChatAssets.gallarySvg].
   final Widget? conversationMediaIcon;
+
+  /// Leading icon for the Wallpaper row (below Mute notifications).
+  ///
+  /// Row shows only when [IsmChatFeature.chageWallpaper] is enabled.
+  /// If null, SDK uses `Icons.wallpaper_outlined`.
+  final Widget? wallpaperIcon;
 
   /// Clear chat action (group + 1:1).
   ///

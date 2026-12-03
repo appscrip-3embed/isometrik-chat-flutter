@@ -81,20 +81,12 @@ class IsmChatGroupAdminDialog extends StatelessWidget {
                     ? IsmChatStrings.revokeAdmin
                     : IsmChatStrings.makeAdmin,
                 onTap: () async {
-                  final memberId = user.conversationMemberIdForApi;
-                  await _closeDialogThen(() async {
-                    if (isAdmin) {
-                      await controller.removeAdmin(
-                        memberId,
-                        user.userName,
-                      );
-                    } else {
-                      await controller.makeAdmin(
-                        memberId,
-                        user.userName,
-                      );
-                    }
-                  });
+                  await _closeDialogThen(
+                    () => controller.confirmToggleGroupAdmin(
+                      user,
+                      isAdmin: isAdmin,
+                    ),
+                  );
                 },
               ),
               IsmChatSettingsTile(
@@ -102,22 +94,12 @@ class IsmChatGroupAdminDialog extends StatelessWidget {
                 title: IsmChatStrings.removeFromGroup,
                 destructive: true,
                 onTap: () async {
-                  await _closeDialogThen(() async {
-                    await IsmChatContextWidget.showDialogContext(
-                      content: IsmChatAlertDialogBox(
-                        title: IsmChatStrings.removeFromGroupConfirm(
-                          name: displayName,
-                          group: groupName ?? '',
-                        ),
-                        actionLabels: [IsmChatStrings.okay],
-                        callbackActions: [
-                          () => controller.removeMember(
-                                user.conversationMemberIdForApi,
-                              ),
-                        ],
-                      ),
-                    );
-                  });
+                  await _closeDialogThen(
+                    () => controller.confirmRemoveGroupMember(
+                      user,
+                      groupName: groupName,
+                    ),
+                  );
                 },
               ),
               const SizedBox(height: 8),

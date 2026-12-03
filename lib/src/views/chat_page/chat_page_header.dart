@@ -222,9 +222,18 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                                     ) ??
                                     const SizedBox.square()
                               ],
-                              _PopupMenuWidget(
-                                controller: controller,
-                              ),
+                              // Host can hide it via
+                              // IsmChatPageHeaderProperties.showMoreMenu.
+                              if (IsmChatProperties.chatPageProperties.header
+                                      ?.showMoreMenu !=
+                                  false)
+                                _PopupMenuWidget(
+                                  controller: controller,
+                                )
+                              else
+                                // Keeps the title / member list off the
+                                // screen edge when the menu is hidden.
+                                IsmChatDimens.boxWidth16,
                             ],
                           ),
                         ),

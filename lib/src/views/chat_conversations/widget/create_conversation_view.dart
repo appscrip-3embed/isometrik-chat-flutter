@@ -202,7 +202,10 @@ class IsmChatCreateConversationView extends StatelessWidget {
                             await IsmChatContextWidget.showDialogContext(
                               content: IsmChatAlertDialogBox(
                                 cancelLabel: IsmChatStrings.okay,
-                                title: IsmChatStrings.createGroupAlert,
+                                title: IsmChatStrings.createGroupAlertTitle,
+                                body: IsmChatStrings.createGroupAlert,
+                                tone: IsmChatDialogTone.info,
+                                icon: Icons.group_add_outlined,
                               ),
                             );
                             return;

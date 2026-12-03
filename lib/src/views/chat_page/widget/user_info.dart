@@ -260,6 +260,9 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
         title: isUserBlock
             ? IsmChatStrings.doWantUnBlckUser
             : IsmChatStrings.doWantBlckUser,
+        body: isUserBlock
+            ? IsmChatStrings.unblockUserBody
+            : IsmChatStrings.blockUserBody,
         conversation: chatController.conversation,
         actions: [
           IsmChatConfirmationAction(
@@ -267,6 +270,7 @@ class _IsmChatUserInfoState extends State<IsmChatUserInfo> {
                 ? IsmChatConfirmationActionId.unblock
                 : IsmChatConfirmationActionId.block,
             label: isUserBlock ? IsmChatStrings.unblock : IsmChatStrings.block,
+            isDestructive: !isUserBlock,
             onPressed: () {
               if (isUserBlock) {
                 chatController.unblockUser(

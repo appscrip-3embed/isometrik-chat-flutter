@@ -7,11 +7,14 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 /// Bottom sheet with a user's avatar, name, quick actions and an Info row.
 ///
 /// Opened from a group chat by tapping an @mention, or a sender's avatar or
-/// name next to a message ([IsmChatPageController.showUserProfileSheet]).
+/// name next to a message, and from a group-info participant row
+/// ([IsmChatPageController.showUserProfileSheet]).
 ///
 /// Actions: **Message** (opens the 1:1 chat), then host actions from
 /// [IsmChatPageProperties.userProfileActionsBuilder] (e.g. Voice / Video).
-/// **Info** opens Contact Info ([IsmChatUserInfo]).
+/// **Info** opens Contact Info ([IsmChatUserInfo]). From group info
+/// ([groupMember] set), group admins also get **Make group admin** /
+/// **Dismiss as admin** and **Remove from group**.
 ///
 /// Styled from [IsmChatThemeResolver.inChatProfileFromConfig], like Contact
 /// Info.
@@ -21,6 +24,7 @@ class IsmChatUserProfileSheet extends StatelessWidget {
     required this.user,
     this.conversationId = '',
     this.sourceMessage,
+    this.groupMember,
   });
 
   final UserDetails user;
@@ -32,7 +36,19 @@ class IsmChatUserProfileSheet extends StatelessWidget {
   /// panel before switching to the 1:1 chat.
   final IsmChatMessageModel? sourceMessage;
 
+  /// Group participant row this sheet was opened from (group info), with its
+  /// group role and member id. Null when opened from the chat.
+  final UserDetails? groupMember;
+
+  bool get _fromGroupInfo => groupMember != null;
+
   static const double _avatarSize = 112;
+
+  /// Top corners of the sheet ([IsmChatPageController.showUserProfileSheet]).
+  static const double sheetRadius = 40;
+
+  /// Quick-action buttons and the options card.
+  static const double _cardRadius = 24;
 
   void _closeThen(BuildContext context, FutureOr<void> Function() action) {
     Navigator.of(context).pop();
@@ -48,13 +64,34 @@ class IsmChatUserProfileSheet extends StatelessWidget {
       // is rebound into.
       IsmChatUtility.hideKeyboard();
       IsmChatRoute.goBack<void>();
+    } else if (_fromGroupInfo &&
+        !IsmChatResponsive.isWeb(
+          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+        )) {
+      // Group info is a route above the chat page on mobile (on web it is a
+      // side panel that [openDirectChatWithUser] closes).
+      IsmChatRoute.goBack<void>();
     }
     await IsmChatUtility.chatPageController.openDirectChatWithUser(user);
   }
 
   Future<void> _openInfo() async {
     if (!IsmChatUtility.chatPageControllerRegistered) return;
-    await IsmChatUtility.chatPageController.showUserDetails(user);
+    await IsmChatUtility.chatPageController.showUserDetails(
+      user,
+      fromMessagePage: !_fromGroupInfo,
+    );
+  }
+
+  /// Make / dismiss admin and remove: only from group info, only for admins.
+  bool _showAdminActions(IsmChatConversationModel? conversation) {
+    final member = groupMember;
+    if (member == null || conversation == null) return false;
+    if (conversation.isGroup != true) return false;
+    final own = conversation.usersOwnDetails;
+    if (!(own?.isAdmin ?? false)) return false;
+    return own?.memberId != member.userId &&
+        IsmChatConfig.communicationConfig.userConfig.userId != member.userId;
   }
 
   @override
@@ -119,6 +156,7 @@ class IsmChatUserProfileSheet extends StatelessWidget {
                   icon: Icons.chat_bubble_outline_rounded,
                   label: IsmChatStrings.message,
                   backgroundColor: profileTheme.cardBackgroundColor,
+                  borderRadius: _cardRadius,
                   onTap: () => _closeThen(context, _openChat),
                 ),
                 for (final action in hostActions)
@@ -126,6 +164,7 @@ class IsmChatUserProfileSheet extends StatelessWidget {
                     iconWidget: action.icon,
                     label: action.label,
                     backgroundColor: profileTheme.cardBackgroundColor,
+                    borderRadius: _cardRadius,
                     onTap: () => _closeThen(context, action.onTap),
                   ),
               ],
@@ -133,6 +172,8 @@ class IsmChatUserProfileSheet extends StatelessWidget {
             const SizedBox(height: 16),
             IsmChatSectionCard(
               color: profileTheme.cardBackgroundColor,
+              borderRadius: _cardRadius,
+              dividerIndent: IsmChatSettingsTile.iconDividerIndent,
               children: [
                 IsmChatSettingsTile(
                   icon: Icons.info_outline_rounded,
@@ -140,6 +181,34 @@ class IsmChatUserProfileSheet extends StatelessWidget {
                   titleStyle: profileTheme.listTileTitleStyle,
                   onTap: () => _closeThen(context, _openInfo),
                 ),
+                if (_showAdminActions(conversation)) ...[
+                  IsmChatSettingsTile(
+                    icon: groupMember!.isAdmin
+                        ? Icons.remove_moderator_outlined
+                        : Icons.admin_panel_settings_outlined,
+                    title: groupMember!.isAdmin
+                        ? IsmChatStrings.revokeAdmin
+                        : IsmChatStrings.makeAdmin,
+                    titleStyle: profileTheme.listTileTitleStyle,
+                    destructive: groupMember!.isAdmin,
+                    onTap: () => _closeThen(
+                      context,
+                      () => IsmChatUtility.chatPageController
+                          .confirmToggleGroupAdmin(groupMember!),
+                    ),
+                  ),
+                  IsmChatSettingsTile(
+                    icon: Icons.person_remove_outlined,
+                    title: IsmChatStrings.removeFromGroup,
+                    titleStyle: profileTheme.listTileTitleStyle,
+                    destructive: true,
+                    onTap: () => _closeThen(
+                      context,
+                      () => IsmChatUtility.chatPageController
+                          .confirmRemoveGroupMember(groupMember!),
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

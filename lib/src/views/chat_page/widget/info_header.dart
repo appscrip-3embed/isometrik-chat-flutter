@@ -103,6 +103,7 @@ class IsmChatInfoAction extends StatelessWidget {
     this.color,
     this.backgroundColor,
     this.labelStyle,
+    this.borderRadius,
   }) : assert(
           icon != null || iconWidget != null,
           'Provide icon or iconWidget',
@@ -124,6 +125,9 @@ class IsmChatInfoAction extends StatelessWidget {
   final Color? backgroundColor;
   final TextStyle? labelStyle;
 
+  /// Null → [IsmChatDesignTokens.cardRadius].
+  final double? borderRadius;
+
   @override
   Widget build(BuildContext context) {
     final tokens = IsmChatDesignTokens.of(context);
@@ -134,7 +138,9 @@ class IsmChatInfoAction extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: backgroundColor ?? tokens.surface,
-        borderRadius: BorderRadius.circular(IsmChatDesignTokens.cardRadius),
+        borderRadius: BorderRadius.circular(
+          borderRadius ?? IsmChatDesignTokens.cardRadius,
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

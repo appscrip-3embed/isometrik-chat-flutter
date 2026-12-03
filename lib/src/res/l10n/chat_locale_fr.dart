@@ -21,7 +21,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'yesterday': 'Hier',
   'at': 'à',
   'on': 'le',
-  'okay': 'D\'accord',
+  'okay': 'OK',
   'change': 'Modifier',
   'blockUser': 'Bloquer l\'utilisateur',
   'unBlockUser': 'Débloquer l\'utilisateur',
@@ -33,7 +33,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'boradcastMessge': 'Messages de diffusion',
   'newBroadCast': 'Nouvelle diffusion',
   'clearChat': 'Effacer la discussion',
-  'clearAllMessages': 'Effacer tous les messages ?',
+  'clearAllMessages': 'Effacer cette discussion ?',
   'chatClearedSuccessfully': 'Discussion effacée avec succès !',
   'wallpaper': 'Fond d\'écran',
   'hintText': 'Écrivez votre message…',
@@ -51,23 +51,19 @@ const Map<String, String> kIsmChatLocaleFr = {
   'changeGroupPhoto': 'Modifier la photo du groupe',
   'deleteAllMessage': 'Supprimer tous les messages ?',
   'deleteThiGroup': 'Supprimer ce groupe ?',
-  'enterNewGroupTitle': 'Saisir un nouveau titre de groupe',
+  'enterNewGroupTitle': 'Modifier le nom du groupe',
   'chooseNewGroupProfile': 'Choisir une nouvelle photo de groupe',
   'cancel': 'Annuler',
-  'doWantBlckUser': 'Voulez-vous bloquer cet utilisateur ?',
-  'doWantUnBlckUser': 'Voulez-vous débloquer cet utilisateur ?',
+  'doWantBlckUser': 'Bloquer ce contact ?',
+  'doWantUnBlckUser': 'Débloquer ce contact ?',
   'youBlockUser': 'Vous avez bloqué cet utilisateur.',
   'youareBlocked': 'Vous êtes bloqué.',
-  'cannotBlock': 'Action non autorisée, l\'utilisateur vous a déjà bloqué',
-  'cannotBlockWhenAlreadyBlocked':
-      'Vous êtes déjà bloqué, vous ne pouvez pas bloquer cet utilisateur.',
+  'cannotBlock': 'Vous ne pouvez pas écrire à ce contact',
+  'cannotBlockWhenAlreadyBlocked': 'Vous ne pouvez pas bloquer ce contact pour le moment',
   'broadcastAlert': 'Sélectionnez au moins deux personnes',
-  'micePermission':
-      'Veuillez autoriser l\'accès au microphone pour envoyer un audio.',
-  'micePermissionBlock':
-      'Le navigateur a désactivé l\'accès au microphone ; veuillez l\'autoriser pour envoyer un audio.',
-  'cameraPermissionBlock':
-      'Le navigateur a désactivé l\'accès à la caméra ; veuillez l\'autoriser pour envoyer photo et vidéo.',
+  'micePermission': 'Accès au micro requis',
+  'micePermissionBlock': "L'accès au micro est désactivé",
+  'cameraPermissionBlock': "L'accès à la caméra est désactivé",
   'contactsPermissionBlockedTitle': 'Autorisation Contacts',
   'contactsPermissionBlockedMessage':
       'L\'accès aux contacts est désactivé. Autorisez Contacts dans les Réglages pour partager un contact.',
@@ -99,8 +95,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'youUnpinnedConversation': 'Vous avez désépinglé cette discussion',
   'deleteChat': 'Supprimer la discussion',
   'deleteGroup': 'Supprimer le groupe',
-  'createGroupAlert':
-      'Sélectionnez au moins un utilisateur et ajoutez un nom de groupe',
+  'createGroupAlert': 'Ajoutez un nom de groupe et au moins un membre pour continuer.',
   'youCreatedGroup': 'Vous avez créé le groupe',
   'admin': 'Admin',
   'add': 'Ajouter',
@@ -108,7 +103,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'participants': 'participants',
   'exitGroup': 'Quitter le groupe',
   'leaveGroup': 'Quitter le groupe',
-  'leaveAndDeleteForMe': 'Quitter et supprimer pour moi',
+  'leaveAndDeleteForMe': 'Quitter et supprimer la discussion',
   'youLeftTheGroup': 'Vous avez quitté le groupe',
   'memberLeftTheGroup': '{name} a quitté le groupe',
   'addedMembersToGroup': '{initiator} a ajouté {members} au groupe.',
@@ -126,14 +121,13 @@ const Map<String, String> kIsmChatLocaleFr = {
   'muteNotifications': 'Couper les notifications',
   'edit': 'Modifier',
   'areYouSure': 'Êtes-vous sûr ?',
-  'assignAdmin': 'Désigner un admin du groupe',
+  'assignAdmin': 'Choisir un nouvel admin',
   'exit': 'Quitter quand même',
   'tapInfo': 'Appuyer pour plus d\'infos',
   'removeReaction': 'Appuyer pour retirer la réaction',
-  'alreadyAddedReaction': 'Vous avez déjà ajouté une réaction',
+  'alreadyAddedReaction': 'Vous avez déjà réagi avec cet emoji',
   'remove': 'Retirer',
-  'youAreOnlyAdmin':
-      'Vous êtes le seul admin du groupe. Désignez un admin ou une personne sera choisie au hasard.',
+  'youAreOnlyAdmin': 'Choisissez un nouvel admin avant de partir, sinon un membre sera désigné automatiquement.',
   'contactInfo': 'Infos contact',
   'info': 'Infos',
   'userInfo': 'Infos de l\'utilisateur',
@@ -159,7 +153,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'noConversationFound': 'Aucune conversation trouvée',
   'noResultsFound': 'Aucun résultat trouvé',
   'forwarded': 'Transféré',
-  'logoutMessage': 'Voulez-vous vraiment vous déconnecter ?',
+  'logoutMessage': 'Vous devrez vous reconnecter pour voir vos discussions.',
   'removeGroupMessage': 'Vous avez été retiré du groupe… !',
   'leftGroupMessage':
       'Vous avez quitté ce groupe. Vous pouvez voir les anciens messages mais ne plus en envoyer.',
@@ -188,7 +182,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'addToContact': 'Ajouter aux contacts',
   'noContact': 'Aucun contact trouvé… !',
   'downloadingMedia': 'Téléchargement du média…',
-  'thisPhoneNumberNotonChat': 'Ce numéro n\'est pas sur le chat',
+  'thisPhoneNumberNotonChat': "Ce numéro n'est pas encore sur le chat",
   'location': 'Localisation',
   'image': 'Image',
   'audio': 'Audio',
@@ -197,6 +191,10 @@ const Map<String, String> kIsmChatLocaleFr = {
   'contact': 'Contact',
   'addCaption': 'Ajouter une légende…',
   'sentContact': 'Vous a envoyé un contact',
+  'plainText': 'Texte brut',
+  'plainTextLineSingular': 'ligne',
+  'plainTextLinePlural': 'lignes',
+  'plainTextCopied': 'Texte copié',
   'sentLocation': 'Vous a envoyé une localisation',
   'sentImage': 'Vous a envoyé une image',
   'imagesAndVideos': 'Images et vidéos',
@@ -212,7 +210,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'sentAudio': 'Vous a envoyé un audio',
   'messageInfo': 'Infos du message',
   'inviteToChat': 'Inviter à',
-  'youCanNotSend': 'Vous ne pouvez pas envoyer de média de plus de 20 Mo.',
+  'youCanNotSend': 'Les fichiers de plus de 20 Mo ne peuvent pas être envoyés',
   'maxPickerAttachmentsReached':
       'Vous pouvez sélectionner jusqu’à 5 pièces jointes à la fois.',
   'aboutMe': 'À propos',
@@ -223,8 +221,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'messageYourself': 'Message à vous-même',
   'messageYourselfAction': 'Message à vous-même',
   'selfChatYouSuffix': '(Vous)',
-  'exitGroupBody':
-      'Choisissez de conserver ce chat dans votre liste ou de le supprimer de cet appareil. Les autres membres sont toujours informés lorsque vous quittez.',
+  'exitGroupBody': 'Les autres membres seront informés. Vous pouvez garder cette discussion ou la supprimer de cet appareil.',
   'focusMenuInfo': 'Infos',
   'focusMenuCopy': 'Copier',
   'focusMenuSelectMessage': 'Sélectionner le message',
@@ -295,7 +292,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'makeAdmin': 'Nommer administrateur',
   'revokeAdmin': 'Retirer les droits d\'administrateur',
   'removeFromGroup': 'Retirer du groupe',
-  'removeFromGroupConfirm': 'Retirer « {name} » de {group} ?',
+  'removeFromGroupConfirm': 'Retirer {name} de {group} ?',
   'sendLocation': 'Envoyer la position',
   'sendCurrentLocation': 'Envoyer votre position actuelle',
   'nearbyPlaces': 'Lieux à proximité',
@@ -308,4 +305,67 @@ const Map<String, String> kIsmChatLocaleFr = {
   'groupLabel': 'Groupe',
   'contactsToSend': 'Envoyer des contacts',
   'forwardTo': 'Transférer à',
+
+  // ---- Popups / confirmations ----
+  'gotIt': "J'ai compris",
+  'tryAgain': 'Réessayer',
+  'errorTitle': 'Un problème est survenu',
+  'clearChatBody':
+      'Tous les messages de cette discussion seront effacés pour vous. Action irréversible.',
+  'deleteChatTitle': 'Supprimer cette discussion ?',
+  'deleteChatBody':
+      'Cette discussion et ses médias seront retirés de votre liste. Action irréversible.',
+  'deleteGroupBody':
+      'Ce groupe et ses médias seront retirés de vos discussions.',
+  'deleteMessageOwnBody': 'Choisissez pour qui ce message est supprimé.',
+  'deleteMessageFromUser': 'Supprimer le message de {name} ?',
+  'deleteMessageOtherBody':
+      'Il sera supprimé pour vous uniquement. Les autres pourront toujours le voir.',
+  'deleteNMessages': 'Supprimer {count} messages ?',
+  'blockUserBody':
+      'Ce contact ne pourra plus vous écrire. Vous pouvez le débloquer à tout moment.',
+  'unblockUserBody': 'Ce contact pourra de nouveau vous écrire.',
+  'youBlockedContactTitle': 'Vous avez bloqué ce contact',
+  'youBlockedContactBody': 'Débloquez-le pour envoyer un message.',
+  'cannotMessageBody':
+      "Ce contact n'est pas disponible pour discuter pour le moment.",
+  'onlyAdminTitle': 'Vous êtes le seul admin',
+  'exitGroupTitle': 'Quitter {group} ?',
+  'removeFromGroupBody':
+      'Ce membre ne pourra plus voir ni envoyer de nouveaux messages dans ce groupe.',
+  'makeAdminConfirm': 'Nommer {name} admin ?',
+  'makeAdminBody':
+      'Les admins peuvent ajouter ou retirer des membres et modifier les infos du groupe.',
+  'makeAdminAction': 'Nommer admin',
+  'revokeAdminConfirm': 'Retirer le rôle admin de {name} ?',
+  'revokeAdminBody':
+      'Ce membre restera dans le groupe en tant que membre standard.',
+  'revokeAdminAction': 'Retirer',
+  'adminRoleUpdateFailed':
+      'Impossible de modifier le rôle admin. Veuillez réessayer.',
+  'makeAdminFailed':
+      'Impossible de nommer {name} admin. Veuillez réessayer.',
+  'revokeAdminFailed':
+      'Impossible de retirer le rôle admin de {name}. Veuillez réessayer.',
+  'makeAdminSuccess': '{name} est maintenant admin',
+  'revokeAdminSuccess': "{name} n'est plus admin",
+  'micePermissionBody':
+      "Autorisez l'accès au micro lorsque votre navigateur le demande pour envoyer des messages vocaux.",
+  'micePermissionBlockBody':
+      "Activez l'accès au micro dans les réglages du navigateur pour envoyer des messages vocaux.",
+  'cameraPermissionBlockBody':
+      "Activez l'accès à la caméra dans les réglages du navigateur pour envoyer des photos et vidéos.",
+  'storageFullTitle': 'Stockage plein',
+  'storageFullBody':
+      'Votre stockage média est plein. Supprimez des fichiers pour envoyer de nouveaux médias. Les messages texte ne sont pas concernés.',
+  'manageStorage': 'Gérer le stockage',
+  'fileTooLargeTitle': 'Fichier trop volumineux',
+  'fileTooLargeBody':
+      'Ce fichier dépasse la limite de {limit}. Choisissez un fichier plus petit ou envoyez-le en plusieurs parties.',
+  'fileTooLargeBodyNoLimit':
+      "Ce fichier dépasse la limite d'envoi. Choisissez un fichier plus petit ou envoyez-le en plusieurs parties.",
+  'voiceRecordingUnsupported':
+      "L'enregistrement vocal n'est pas pris en charge sur cet appareil",
+  'logoutTitle': 'Se déconnecter ?',
+  'createGroupAlertTitle': 'Presque terminé',
 };
