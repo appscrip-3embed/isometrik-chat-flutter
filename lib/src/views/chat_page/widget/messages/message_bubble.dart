@@ -43,6 +43,18 @@ class MessageBubble extends StatelessWidget {
     return IsmChatMediaGridGrouping.isGridHost(group, _message) ? group : null;
   }
 
+  /// Bubble shape from the self / opponent theme (SDK default otherwise).
+  BorderRadius get _bubbleBorderRadius => _message.sentByMe
+      ? IsmChatConfig.chatTheme.chatPageTheme?.selfMessageTheme?.borderRadius ??
+          BorderRadius.circular(IsmChatDimens.twelve).copyWith(
+            bottomRight: Radius.circular(IsmChatDimens.four),
+          )
+      : IsmChatConfig.chatTheme.chatPageTheme?.opponentMessageTheme
+              ?.borderRadius ??
+          BorderRadius.circular(IsmChatDimens.twelve).copyWith(
+            topLeft: Radius.circular(IsmChatDimens.four),
+          );
+
   bool get _showTimeStatusInner =>
       IsmChatProperties.chatPageProperties.messageStatus
           ?.shouldShowTimeStatusInner ??
@@ -187,11 +199,15 @@ class MessageBubble extends StatelessWidget {
       alignment:
           _message.sentByMe ? Alignment.centerRight : Alignment.centerLeft,
       constraints: _messageBubbleConstraints(context),
-      child: BlurFilter.widget(
-        isBlured: data?.shouldBlured ?? false,
-        sigmaX: data?.sigmaX ?? 3,
-        sigmaY: data?.sigmaY ?? 3,
-        child: custom,
+      child: _IsmChatBubbleFlash(
+        message: _message,
+        borderRadius: _bubbleBorderRadius,
+        child: BlurFilter.widget(
+          isBlured: data?.shouldBlured ?? false,
+          sigmaX: data?.sigmaX ?? 3,
+          sigmaY: data?.sigmaY ?? 3,
+          child: custom,
+        ),
       ),
     );
   }
@@ -316,7 +332,11 @@ class MessageBubble extends StatelessWidget {
             ? IsmChatDimens.edgeInsetsB25
             : null,
         constraints: _messageBubbleConstraints(context),
-        child: _buildStickerBubbleBody(context, controller),
+        child: _IsmChatBubbleFlash(
+          message: _message,
+          borderRadius: BorderRadius.circular(IsmChatDimens.twelve),
+          child: _buildStickerBubbleBody(context, controller),
+        ),
       );
     }
 
@@ -324,35 +344,13 @@ class MessageBubble extends StatelessWidget {
     final placement = _timePlacement(groupedMessages);
     final showTime = !showMessageInCenter && _showTimeStatusInner;
 
-    return Container(
-      key: IsmChatResponsive.isWeb(context) ? _globalKey : null,
-      margin: _message.reactions?.isNotEmpty == true && !showMessageInCenter
-          ? IsmChatDimens.edgeInsetsB25
-          : null,
-      padding: showMessageInCenter
-          ? IsmChatDimens.edgeInsets4
-          : _plainTextShellPadding(placement),
-      constraints: _messageBubbleConstraints(context),
-      decoration: showMessageInCenter
-          ? null
-          : BoxDecoration(
-              color: _message.backgroundColor,
-              gradient: _message.gradient,
-              border: _message.borderColor != null
-                  ? Border.all(color: _message.borderColor!)
-                  : null,
-              borderRadius: _message.sentByMe
-                  ? IsmChatConfig.chatTheme.chatPageTheme?.selfMessageTheme
-                          ?.borderRadius ??
-                      BorderRadius.circular(IsmChatDimens.twelve).copyWith(
-                        bottomRight: Radius.circular(IsmChatDimens.four),
-                      )
-                  : IsmChatConfig.chatTheme.chatPageTheme?.opponentMessageTheme
-                          ?.borderRadius ??
-                      BorderRadius.circular(IsmChatDimens.twelve).copyWith(
-                        topLeft: Radius.circular(IsmChatDimens.four),
-                      ),
-            ),
+    // Shell padding sits inside the flash so the tint fills the whole bubble
+    // background; the flash paints under the content, never over the text.
+    final content = Padding(
+      padding: (showMessageInCenter
+              ? IsmChatDimens.edgeInsets4
+              : _plainTextShellPadding(placement)) ??
+          EdgeInsets.zero,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -399,6 +397,32 @@ class MessageBubble extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    return Container(
+      key: IsmChatResponsive.isWeb(context) ? _globalKey : null,
+      margin: _message.reactions?.isNotEmpty == true && !showMessageInCenter
+          ? IsmChatDimens.edgeInsetsB25
+          : null,
+      constraints: _messageBubbleConstraints(context),
+      decoration: showMessageInCenter
+          ? null
+          : BoxDecoration(
+              color: _message.backgroundColor,
+              gradient: _message.gradient,
+              border: _message.borderColor != null
+                  ? Border.all(color: _message.borderColor!)
+                  : null,
+              borderRadius: _bubbleBorderRadius,
+            ),
+      child: showMessageInCenter
+          ? content
+          : _IsmChatBubbleFlash(
+              message: _message,
+              borderRadius: _bubbleBorderRadius,
+              surfaceColor: _message.backgroundColor,
+              child: content,
+            ),
     );
   }
 
@@ -447,6 +471,64 @@ class MessageBubble extends StatelessWidget {
           );
         },
       );
+}
+
+/// Tints the bubble while it is [IsmChatPageController.flashedMessageId]
+/// (WhatsApp-style "jumped here" flash after tapping a reply quote). Painted
+/// over the bubble color but under [child], so text stays crisp and layout
+/// never changes.
+class _IsmChatBubbleFlash extends StatelessWidget {
+  const _IsmChatBubbleFlash({
+    required this.message,
+    required this.borderRadius,
+    required this.child,
+    this.surfaceColor,
+  });
+
+  final IsmChatMessageModel message;
+  final BorderRadius borderRadius;
+  final Widget child;
+
+  /// Color the tint sits on (the bubble fill). Null → the chat page canvas
+  /// (stickers / host link bubbles have no SDK fill).
+  final Color? surfaceColor;
+
+  static const Duration _fade = Duration(milliseconds: 250);
+
+  @override
+  Widget build(BuildContext context) {
+    final id = message.messageId ?? '';
+    if (id.isEmpty || !IsmChatUtility.chatPageControllerRegistered) {
+      return child;
+    }
+    final controller = IsmChatUtility.chatPageController;
+    return Obx(() {
+      final active = controller.flashedMessageId == id;
+      final theme = IsmChatConfig.chatTheme.chatPageTheme;
+      // Neutral shade, not the brand color: sent bubbles are usually filled
+      // with the primary color, so a primary tint would be invisible. Like
+      // WhatsApp, darken light bubbles and lighten dark ones.
+      final surface = surfaceColor ??
+          (IsmChatDesignTokens.of(context).isDark
+              ? IsmChatColors.blackColor
+              : IsmChatColors.whiteColor);
+      final isLightSurface =
+          ThemeData.estimateBrightnessForColor(surface) == Brightness.light;
+      final tint = theme?.messageFlashColor ??
+          (isLightSurface
+              ? IsmChatColors.blackColor.applyIsmOpacity(.18)
+              : IsmChatColors.whiteColor.applyIsmOpacity(.22));
+      return AnimatedContainer(
+        duration: _fade,
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          color: active ? tint : tint.withAlpha(0),
+          borderRadius: borderRadius,
+        ),
+        child: child,
+      );
+    });
+  }
 }
 
 class _OnMessageHoverWeb extends StatelessWidget {

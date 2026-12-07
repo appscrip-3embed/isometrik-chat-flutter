@@ -91,7 +91,9 @@ class _ReplyMessage extends StatelessWidget {
             child: IsmChatTapHandler(
               onTap: () {
                 unawaited(
-                  controller.scrollToMessage(message.parentMessageId ?? ''),
+                  controller.scrollToMessageAndFlash(
+                    message.parentMessageId ?? '',
+                  ),
                 );
               },
               child: ClipRRect(

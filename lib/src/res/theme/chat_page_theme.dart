@@ -53,6 +53,7 @@ class IsmChatPageTheme {
     this.screenThemeMode,
     this.searchHighlightColor,
     this.searchActiveHighlightColor,
+    this.messageFlashColor,
   });
 
   /// When set and per-screen themes are null, SDK defaults use this brightness.
@@ -69,6 +70,12 @@ class IsmChatPageTheme {
   /// In-chat message search: background behind matched text in the focused
   /// match (the one the ▲ / ▼ bar points at). Null → stronger SDK amber.
   final Color? searchActiveHighlightColor;
+
+  /// Brief tint painted over a bubble after jumping to it (e.g. tapping a
+  /// reply quote scrolls to the original message and flashes it).
+  /// Painted over the bubble fill, under the content. Null → a neutral
+  /// shade that darkens light bubbles and lightens dark ones.
+  final Color? messageFlashColor;
   final IsmChatMessageTheme? selfMessageTheme;
   final IsmChatMessageTheme? opponentMessageTheme;
 

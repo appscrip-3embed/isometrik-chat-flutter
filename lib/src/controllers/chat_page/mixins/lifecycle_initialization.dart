@@ -155,6 +155,7 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller._messagesReloadTimer?.cancel();
     _controller._messagesReloadTimer = null;
     _controller._pendingMessagesReloadId = null;
+    _controller._clearMessageFlash();
     _controller.messagesScrollController.dispose();
     _controller.searchMessageScrollController.dispose();
     _controller._disposeMessageSearch();

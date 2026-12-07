@@ -275,6 +275,51 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     );
   }
 
+  /// Id of the bubble currently flashed by [flashMessage]; empty when none.
+  final RxString _flashedMessageId = ''.obs;
+  String get flashedMessageId => _flashedMessageId.value;
+  Timer? _messageFlashTimer;
+
+  /// How long a bubble stays tinted after [scrollToMessageAndFlash].
+  static const Duration messageFlashDuration = Duration(seconds: 1);
+
+  /// Scrolls to [messageId] and briefly tints its bubble (WhatsApp-style),
+  /// e.g. after tapping a reply quote. A media-grid member resolves to the
+  /// grid's host bubble, since only the host is painted.
+  Future<void> scrollToMessageAndFlash(String messageId) async {
+    if (messageId.isEmpty) return;
+    final found = await scrollToMessage(messageId);
+    if (!found) return;
+    flashMessage(_gridHostIdFor(messageId));
+  }
+
+  /// Tints the bubble of [messageId] for [messageFlashDuration]. A new call
+  /// replaces any running flash.
+  void flashMessage(String messageId) {
+    _messageFlashTimer?.cancel();
+    _flashedMessageId.value = messageId;
+    _messageFlashTimer = Timer(messageFlashDuration, _clearMessageFlash);
+  }
+
+  void _clearMessageFlash() {
+    _messageFlashTimer?.cancel();
+    _messageFlashTimer = null;
+    _flashedMessageId.value = '';
+  }
+
+  String _gridHostIdFor(String messageId) {
+    final message = _controller.messages
+        .firstWhereOrNull((m) => m.messageId == messageId);
+    if (message == null || !message.isGridDisplayableMedia) return messageId;
+    final group = IsmChatMessageFrameCache.of(_controller.messages)
+        .mediaGroupFor(message);
+    final host = group.firstWhereOrNull(
+      (m) => IsmChatMediaGridGrouping.isGridHost(group, m),
+    );
+    final hostId = host?.messageId ?? '';
+    return hostId.isEmpty ? messageId : hostId;
+  }
+
   /// Scrolls to the message with the specified id.
   ///
   /// Loads older pages (at most [maxOlderPages]) when the message is not in
