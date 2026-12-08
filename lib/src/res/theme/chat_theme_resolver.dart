@@ -239,6 +239,12 @@ class IsmChatThemeResolver {
           defaults.emojiBoardCategoryIconColor,
       emojiBoardActionIconColor: custom.emojiBoardActionIconColor ??
           defaults.emojiBoardActionIconColor,
+      cameraColor: custom.cameraColor ??
+          custom.attchmentColor ??
+          defaults.cameraColor,
+      borderRadius: custom.borderRadius ?? defaults.borderRadius,
+      borderWidth: custom.borderWidth ?? defaults.borderWidth,
+      contentPadding: custom.contentPadding ?? defaults.contentPadding,
     );
   }
 

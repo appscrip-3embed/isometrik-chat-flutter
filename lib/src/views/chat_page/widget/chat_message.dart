@@ -309,7 +309,8 @@ class _IsmChatMessageState extends State<IsmChatMessage>
   }
 }
 
-/// Soft tint behind the row the in-chat search bar points at.
+/// Soft tint behind the row the in-chat search bar points at, and the
+/// selection-colored flash on a row reached from a reply quote.
 ///
 /// Its own [Obx], so moving between matches repaints only this wrapper; the
 /// prebuilt [child] instance is reused as is.
@@ -329,14 +330,19 @@ class _IsmChatSearchMatchTint extends StatelessWidget {
     return Obx(() {
       final isActive = controller.isInMessageSearch &&
           controller.activeMatchMessageId == id;
+      // Jumped here from a reply quote: same tint as a selected message.
+      final isFlashed = controller.flashedMessageId == id;
+      final base = IsmChatConfig.chatTheme.chatPageTheme?.messageSelectionColor ??
+          IsmChatConfig.chatTheme.primaryColor ??
+          IsmChatColors.primaryColorLight;
       return AnimatedContainer(
-        duration: IsmChatConfig.animationDuration,
-        color: isActive
-            ? (IsmChatConfig.chatTheme.chatPageTheme?.messageSelectionColor ??
-                    IsmChatConfig.chatTheme.primaryColor ??
-                    IsmChatColors.primaryColorLight)
-                .applyIsmOpacity(.12)
-            : Colors.transparent,
+        // Flash shows at once (like selecting), then fades out.
+        duration: isFlashed ? Duration.zero : IsmChatConfig.animationDuration,
+        color: isFlashed
+            ? base.applyIsmOpacity(.1)
+            : isActive
+                ? base.applyIsmOpacity(.12)
+                : Colors.transparent,
         child: child,
       );
     });

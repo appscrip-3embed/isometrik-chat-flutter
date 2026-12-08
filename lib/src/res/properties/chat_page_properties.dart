@@ -19,6 +19,7 @@ class IsmChatPageProperties {
     this.onForwardTap,
     this.onAddGroupMembersTap,
     this.emojiIcon,
+    this.composerIcons = const IsmChatComposerIcons(),
     this.meessageFieldFocusNode,
     this.chatInputAreaBuilder,
     @Deprecated('Use chatInputAreaBuilder instead')
@@ -68,8 +69,15 @@ class IsmChatPageProperties {
 
   final bool isAllowedDeleteChatFromLocal;
 
-  /// Provide this widget show emoji icon in message type input filed
+  /// Emoji button icon in the message composer.
+  ///
+  /// Prefer [IsmChatComposerIcons.emoji] on [composerIcons]; this is the
+  /// fallback when that is null.
   final Widget? emojiIcon;
+
+  /// Composer icons (attachment, camera, emoji, keyboard, mic, send) for the
+  /// chat and thread composers. Null fields keep the SDK icons.
+  final IsmChatComposerIcons composerIcons;
 
   /// Host-owned area below the message list (strip + composer).
   ///
@@ -110,8 +118,8 @@ class IsmChatPageProperties {
   @Deprecated('Use chatInputAreaBuilder instead')
   final WidgetCallback? messageFieldBuilder;
 
-  /// It is an optional parameter you can provide any widget
-  /// You can pass tap handler on this widget for any uses
+  /// Extra widget inside the mobile composer field, just left of the emoji
+  /// button. Hidden while editing a message. Wrap it in your own tap handler.
   final ConversationWidgetBuilder? messageFieldSuffix;
 
   final MessageWidgetBuilder? messageBuilder;
@@ -292,9 +300,10 @@ class IsmChatPageProperties {
   /// Useful for custom copy/paste menus on iOS/Android/Desktop.
   final EditableTextContextMenuBuilder? contextMenuBuilder;
 
-  /// Hint text for the message input field.
+  /// Placeholder for the message input field.
   ///
-  /// Defaults to [IsmChatStrings.hintText] when null.
+  /// Null (default) shows no placeholder, like WhatsApp. Pass e.g.
+  /// `IsmChatStrings.hintText` for the SDK's localized "Type a message".
   final String? messageInputHintText;
 
   final bool? Function(

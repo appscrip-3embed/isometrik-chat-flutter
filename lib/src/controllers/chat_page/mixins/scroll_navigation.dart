@@ -275,17 +275,17 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     );
   }
 
-  /// Id of the bubble currently flashed by [flashMessage]; empty when none.
+  /// Id of the row currently flashed by [flashMessage]; empty when none.
   final RxString _flashedMessageId = ''.obs;
   String get flashedMessageId => _flashedMessageId.value;
   Timer? _messageFlashTimer;
 
-  /// How long a bubble stays tinted after [scrollToMessageAndFlash].
-  static const Duration messageFlashDuration = Duration(seconds: 1);
+  /// How long a row stays tinted after [scrollToMessageAndFlash].
+  static const Duration messageFlashDuration = Duration(milliseconds: 250);
 
-  /// Scrolls to [messageId] and briefly tints its bubble (WhatsApp-style),
-  /// e.g. after tapping a reply quote. A media-grid member resolves to the
-  /// grid's host bubble, since only the host is painted.
+  /// Scrolls to [messageId] and briefly tints its row with the selection
+  /// color, e.g. after tapping a reply quote. A media-grid member resolves to
+  /// the grid's host row, since only the host is painted.
   Future<void> scrollToMessageAndFlash(String messageId) async {
     if (messageId.isEmpty) return;
     final found = await scrollToMessage(messageId);
@@ -293,7 +293,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
     flashMessage(_gridHostIdFor(messageId));
   }
 
-  /// Tints the bubble of [messageId] for [messageFlashDuration]. A new call
+  /// Tints the row of [messageId] for [messageFlashDuration]. A new call
   /// replaces any running flash.
   void flashMessage(String messageId) {
     _messageFlashTimer?.cancel();

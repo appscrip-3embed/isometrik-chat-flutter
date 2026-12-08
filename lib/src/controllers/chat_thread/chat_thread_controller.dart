@@ -520,6 +520,16 @@ class IsmChatThreadController extends GetxController {
     toggleAttachmentBoard(true);
   }
 
+  /// Thread composer camera button: same checks as the attachment button,
+  /// then opens the camera for a thread reply.
+  Future<void> onCameraButtonPressed(BuildContext context) async {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    final page = IsmChatUtility.chatPageController;
+    if (!await page.canOpenAttachmentPicker(context)) return;
+    closeComposerPanels();
+    onAttachmentBoardItemTapped(IsmChatAttachmentType.camera);
+  }
+
   /// Tile tap in the thread attachment panel: closes the panel and starts the
   /// picked flow as a thread reply.
   void onAttachmentBoardItemTapped(IsmChatAttachmentType attachmentType) {

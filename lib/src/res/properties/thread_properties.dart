@@ -38,7 +38,8 @@ class IsmChatThreadProperties {
   /// Thread panel app-bar title. Defaults to [IsmChatStrings.threadTitle].
   final String? title;
 
-  /// Composer placeholder. Defaults to [IsmChatStrings.threadReplyHint].
+  /// Composer placeholder. Null (default) shows none, like the chat
+  /// composer. Pass e.g. `IsmChatStrings.threadReplyHint` for "Reply…".
   final String? composerHintText;
 
   /// Whether the composer offers Slack's "Also send to channel".

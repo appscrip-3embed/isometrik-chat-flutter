@@ -105,6 +105,14 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
     toggleAttachmentBoard(true);
   }
 
+  /// Composer camera button (next to mic/send): same checks as the
+  /// attachment button, then opens the camera directly.
+  Future<void> onCameraButtonPressed(BuildContext context) async {
+    if (!await canOpenAttachmentPicker(context)) return;
+    closeComposerPanels();
+    onAttachmentBoardItemTapped(IsmChatAttachmentType.camera);
+  }
+
   /// Tile tap in the attachment panel: closes the panel, then starts the
   /// picked flow after the frame (launching a native picker mid-rebuild
   /// flickers on iOS).

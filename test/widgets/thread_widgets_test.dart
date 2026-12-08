@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/widgets/composer_buttons.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/fixtures.dart';
@@ -757,6 +758,27 @@ void main() {
         find.byKey(const Key('ism-thread-attach-button')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('camera hides while typing and mic becomes send',
+        (tester) async {
+      IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+        features: [IsmChatFeature.audioMessage],
+      );
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final camera = find.byKey(const Key('ism-thread-camera-button'));
+      expect(camera, findsOneWidget);
+      expect(find.byType(IsmChatComposerPlusIcon), findsOneWidget);
+      expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('ism-thread-composer-field')),
+        'hello',
+      );
+      await tester.pumpAndSettle();
+      expect(camera, findsNothing);
+      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+      expect(find.byIcon(Icons.send_rounded), findsOneWidget);
     });
 
     testWidgets('shows mic on the composer when audio is enabled', (tester) async {
