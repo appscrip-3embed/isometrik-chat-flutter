@@ -204,6 +204,22 @@ mixin IsmChatPageSendMessageCoreMixin {
     }
   }
 
+  /// Stops a send whose conversation could not be created, and tells the
+  /// user. Returns `true` when the caller must abort.
+  ///
+  /// [createConversation] returns `''` when the first message to someone is
+  /// sent offline (or the create API fails). Rows are stored and queued per
+  /// conversation id, so going on showed the bubble and cleared the composer
+  /// while the message was never saved, queued or sent. Call this right after
+  /// every [createConversation].
+  bool _abortSendWithoutConversation(String conversationId) {
+    if (conversationId.isNotEmpty) return false;
+    _controller.isMessageSent = false;
+    IsmChatLog.error('Send aborted: the conversation could not be created');
+    IsmChatUtility.showToast(IsmChatStrings.errorGeneric);
+    return true;
+  }
+
   /// Wire `mentionedUsers` (`userId` / `wordCount` / `order`) from
   /// [localEcho], or `null` when it has none.
   List<Map<String, dynamic>>? _mentionMapsFromEcho(
@@ -310,6 +326,8 @@ mixin IsmChatPageSendMessageCoreMixin {
   }) async {
     conversationId = await _controller.createConversation(
         conversationId: conversationId, userId: userId);
+    // The typed text is still in the composer, so the user can retry.
+    if (_abortSendWithoutConversation(conversationId)) return;
     final sentAt = DateTime.now().millisecondsSinceEpoch;
 
     // Original text for backend / FCM; masked text for local UI + DB when enabled.
@@ -524,11 +542,12 @@ mixin IsmChatPageSendMessageCoreMixin {
     required OutSideMessage? outSideMessage,
     bool pushNotifications = true,
   }) async {
-    final chatConversationResponse =
-        await IsmChatConfig.dbWrapper?.getConversation(conversationId);
-    if (chatConversationResponse == null && !_controller.isBroadcast) {
-      _controller.conversation =
-          await _controller.commonController.createConversation(
+    // Existence check only: decoding the stored conversation (every cached
+    // message) is not needed here.
+    final existsLocally =
+        await IsmChatConfig.dbWrapper?.hasConversation(conversationId) ?? false;
+    if (!existsLocally && !_controller.isBroadcast) {
+      final created = await _controller.commonController.createConversation(
         conversation: _controller.conversation!,
         isGroup: _controller.conversation?.isGroup ?? false,
         userId: [userId],
@@ -540,7 +559,12 @@ mixin IsmChatPageSendMessageCoreMixin {
           _controller.conversation?.chatName ?? ''
         ],
       );
-      conversationId = _controller.conversation?.conversationId ?? '';
+      // On failure keep the open conversation: assigning the null result
+      // emptied the chat page, and the message was dropped anyway.
+      final createdId = created?.conversationId ?? '';
+      if (_abortSendWithoutConversation(createdId)) return;
+      _controller.conversation = created;
+      conversationId = createdId;
       unawaited(
         _controller.getConverstaionDetails(),
       );

@@ -51,6 +51,11 @@ mixin IsmChatMqttEventBroadcastMixin {
                   actionModel.messageId) {
             return null;
           }
+          final messages = Map<String, IsmChatMessageModel>.from(
+            conversation.messages ?? const {},
+          );
+          messages[IsmChatDBWrapper.storageKeyFor(messages, message)] =
+              message;
           // To handle and show last message & unread count in conversation list
           return conversation.copyWith(
             unreadMessagesCount: IsmChatResponsive.isWeb(
@@ -74,9 +79,7 @@ mixin IsmChatMqttEventBroadcastMixin {
               customType: actionModel.customType,
               action: '',
             ),
-            messages: Map<String, IsmChatMessageModel>.from(
-              conversation.messages ?? const {},
-            )..[message.key] = message,
+            messages: messages,
           );
         },
       );

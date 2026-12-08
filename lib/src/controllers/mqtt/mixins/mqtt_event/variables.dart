@@ -58,6 +58,21 @@ mixin IsmChatMqttEventVariablesMixin {
   List<IsmChatTypingModel> get typingUsers => _typingUsers;
   set typingUsers(List<IsmChatTypingModel> value) => _typingUsers.value = value;
 
+  /// Hides each typist once their typing events stop; every new event from
+  /// them restarts their timer.
+  final Map<IsmChatTypingModel, Timer> typingExpiryTimers = {};
+
+  /// Stops showing [userName] as typing in [conversationId], e.g. because
+  /// their message just arrived.
+  void stopTyping(String conversationId, String userName) {
+    final user = IsmChatTypingModel(
+      conversationId: conversationId,
+      userName: userName,
+    );
+    typingExpiryTimers.remove(user)?.cancel();
+    typingUsers.remove(user);
+  }
+
   /// Observable flag indicating if the app is in background.
   final RxBool _isAppBackground = false.obs;
   bool get isAppInBackground => _isAppBackground.value;
@@ -106,6 +121,10 @@ mixin IsmChatMqttEventVariablesMixin {
   void cancelMqttEventTimers() {
     ismChatDeliveredDebounce.cancel();
     ismChatReadDebounce.cancel();
+    for (final timer in typingExpiryTimers.values) {
+      timer.cancel();
+    }
+    typingExpiryTimers.clear();
     eventQueue.clear();
     messageAcks.clear();
     deliverdActions.clear();

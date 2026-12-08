@@ -45,16 +45,18 @@ mixin IsmChatTapsController on GetxController {
         )) {
           _controller.tapForMediaPreview(message);
         } else if (message.customType == IsmChatCustomMessageType.location) {
-          var url = '';
-          if (message.body.isValidUrl) {
-            url = message.body;
+          // Never launch the raw body / URL of a received message: it may
+          // point at a phishing page or another app's deep link.
+          final uri = IsmChatUtility.locationMessageUri(message);
+          if (uri == null) {
+            IsmChatLog.error('Location message has no safe map link');
           } else {
-            url = message.attachments?.first.mediaUrl ?? '';
+            try {
+              await launchUrl(uri, mode: LaunchMode.externalApplication);
+            } catch (e, st) {
+              IsmChatLog.error('Opening location failed: $e', st);
+            }
           }
-          await launchUrl(
-            Uri.parse(url),
-            mode: LaunchMode.externalApplication,
-          );
         }
       }
     }

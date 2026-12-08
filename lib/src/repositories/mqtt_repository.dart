@@ -144,7 +144,7 @@ class IsmChatMqttRepository {
       String? url;
       if (searchTag.isNotEmpty) {
         url =
-            '${IsmChatAPI.getChatConversations}?searchTag=$searchTag&skip=$skip&limit=$limit';
+            '${IsmChatAPI.getChatConversations}?searchTag=${Uri.encodeComponent(searchTag)}&skip=$skip&limit=$limit';
       } else {
         url =
             '${IsmChatAPI.getChatConversations}?includeMembers=true&includeConversationStatusMessagesInUnreadMessagesCount=$includeConversationStatusMessagesInUnreadMessagesCount&skip=$skip&limit=$limit';

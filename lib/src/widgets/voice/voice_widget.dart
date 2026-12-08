@@ -4,7 +4,6 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:just_audio/just_audio.dart' as jsaudio;
 
 class VoiceMessage extends StatefulWidget {
   const VoiceMessage({
@@ -69,11 +68,16 @@ class VoiceMessageState extends State<VoiceMessage>
   @override
   bool get wantKeepAlive => isPlaying;
 
+  /// The bubble currently playing. Starting another one pauses it, so two
+  /// voice notes never play over each other.
+  static VoiceMessageState? _playing;
+
   // Created on first play, not per row: every audio bubble used to open a
   // native player as soon as it was built.
   AudioPlayer? _player;
   StreamSubscription<PlayerState>? _stateSubscription;
   StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration>? _durationSubscription;
   final double maxNoiseHeight = 60, noiseWidth = 120;
   Duration? _audioDuration;
 
@@ -132,6 +136,22 @@ class VoiceMessageState extends State<VoiceMessage>
         }
       },
     );
+    // Length unknown before playing (no metadata and the probe failed, e.g.
+    // offline): take it from the player so progress can still run.
+    _durationSubscription = player.onDurationChanged.listen((duration) {
+      final known = _audioDuration;
+      if (duration <= Duration.zero ||
+          (known != null && known > Duration.zero)) {
+        return;
+      }
+      _audioDuration = duration;
+      final animation = _animationController;
+      if (animation == null) return;
+      animation.duration = duration;
+      if (isPlaying && !animation.isAnimating) {
+        unawaited(animation.forward());
+      }
+    });
     return player;
   }
 
@@ -260,13 +280,19 @@ class VoiceMessageState extends State<VoiceMessage>
 
   void _startPlaying() async {
     IsmChatLog.info(widget.audioSrc);
+    final other = _playing;
+    if (other != null && !identical(other, this)) other._pauseForOther();
+    _playing = this;
     try {
       if (!(widget.audioSrc ?? '').isValidUrl) {
         await _ensurePlayer().play(DeviceFileSource(widget.audioSrc ?? ''));
       } else {
         await _ensurePlayer().play(UrlSource(widget.audioSrc ?? ''));
       }
-      await _animationController?.forward();
+      // forward() throws without a duration; the duration listener starts
+      // the progress once the player knows the length.
+      final animation = _animationController;
+      if (animation?.duration != null) await animation?.forward();
     } catch (e) {
       isPlaying = false;
       if (mounted) setState(() {});
@@ -275,25 +301,22 @@ class VoiceMessageState extends State<VoiceMessage>
   }
 
   void _stopPlaying() async {
-    await _player?.pause();
     _animationController?.stop();
+    await _player?.pause();
+  }
+
+  /// Another voice note started playing.
+  void _pauseForOther() {
+    if (!isPlaying) return;
+    _stopPlaying();
+    isPlaying = false;
   }
 
   void _setDuration() async {
     if (widget.duration != null) {
       _audioDuration = widget.duration;
     } else {
-      // Probe only for the duration, then release it: this player used to be
-      // left open for every bubble without duration metadata, and a failed
-      // load (expired URL, offline) threw out of this async method.
-      final probe = jsaudio.AudioPlayer();
-      try {
-        _audioDuration = await probe.setUrl(widget.audioSrc ?? '');
-      } catch (e) {
-        IsmChatLog.error('Audio duration probe failed: $e');
-      } finally {
-        unawaited(probe.dispose());
-      }
+      _audioDuration = await _probeDuration(widget.audioSrc ?? '');
       if (!mounted) return;
     }
     _animationController = AnimationController(
@@ -315,15 +338,44 @@ class VoiceMessageState extends State<VoiceMessage>
     audioConfigurationDone = true;
   }
 
-  void _changePlayingStatus() async {
-    isPlaying ? _stopPlaying() : _startPlaying();
-    isPlaying = !isPlaying;
+  /// Reads the clip length without playing it, then releases the player.
+  ///
+  /// Uses the same player library as playback (a second audio library was
+  /// shipped only for this). Local recordings are files, not URLs: the old
+  /// probe handed their path to a URL loader, which failed.
+  static Future<Duration?> _probeDuration(String source) async {
+    if (source.trim().isEmpty) return null;
+    final probe = AudioPlayer();
+    try {
+      await probe.setSource(
+        source.isValidUrl ? UrlSource(source) : DeviceFileSource(source),
+      );
+      final duration = await probe.getDuration();
+      return duration != null && duration > Duration.zero ? duration : null;
+    } catch (e) {
+      IsmChatLog.error('Audio duration probe failed: $e');
+      return null;
+    } finally {
+      unawaited(probe.dispose());
+    }
+  }
+
+  void _changePlayingStatus() {
+    if (isPlaying) {
+      _stopPlaying();
+      isPlaying = false;
+    } else {
+      _startPlaying();
+      isPlaying = true;
+    }
   }
 
   @override
   void dispose() {
+    if (identical(_playing, this)) _playing = null;
     _stateSubscription?.cancel();
     _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
     _player?.dispose();
     _animationController?.dispose();
     super.dispose();

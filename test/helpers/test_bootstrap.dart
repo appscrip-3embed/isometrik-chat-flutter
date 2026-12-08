@@ -26,8 +26,8 @@ const kMeName = 'Me Tester';
 const kOpponentId = 'user-opponent';
 const kOpponentName = 'Opponent';
 
-/// Fixed base URL. `IsmChatAPI` caches its static URLs on first access, so
-/// every test must use the same value.
+/// Base URL of every fixture. `IsmChatAPI` endpoints are getters, so a test
+/// may switch it; [configureChatSdk] sets it back.
 const kTestBaseUrl = 'https://chat.test';
 
 /// Project config shared by all tests.

@@ -100,15 +100,27 @@ mixin IsmChatConversationsUserOperationsMixin on GetxController {
                     ?.split('/')
                     .last ??
                 '';
-            final filePath = await IsmChatUtility.makeDirectoryWithUrl(
-                urlPath: assetList[indexOfAsset].values.first.imageUrl ?? '',
-                fileName: pathName);
+            final remoteUrl =
+                assetList[indexOfAsset].values.first.imageUrl ?? '';
+            // A failed download keeps the remote URL (the wallpaper still
+            // loads from the network) instead of failing the whole profile
+            // load.
+            var localPath = remoteUrl;
+            try {
+              localPath = (await IsmChatUtility.makeDirectoryWithUrl(
+                urlPath: remoteUrl,
+                fileName: pathName,
+              ))
+                  .path;
+            } catch (e, st) {
+              IsmChatLog.error('Wallpaper download failed: $e', st);
+            }
             final conversationId = assetList[indexOfAsset].keys.first;
             assetList[indexOfAsset] = {
               conversationId: IsmChatBackgroundModel(
                 color: assetList[indexOfAsset].values.first.color,
                 isImage: assetList[indexOfAsset].values.first.isImage,
-                imageUrl: filePath.path,
+                imageUrl: localPath,
                 srNoBackgroundAssset:
                     assetList[indexOfAsset].values.first.srNoBackgroundAssset,
               )

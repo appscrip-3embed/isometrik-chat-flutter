@@ -34,6 +34,7 @@ mixin IsmChatPageSendMessageAudioMixin {
       conversationId: conversationId,
       userId: userId,
     );
+    if (_controller._abortSendWithoutConversation(conversationId)) return;
     IsmChatMessageModel? audioMessage;
     String? nameWithExtension;
     Uint8List? bytes;

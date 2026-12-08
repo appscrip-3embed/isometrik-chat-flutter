@@ -497,8 +497,8 @@ class _ThreadMicOrSendButton extends StatelessWidget {
       final state = await IsmChatBlob.checkPermission('microphone');
       if (state == 'prompt') {
         unawaited(
-          Get.dialog(
-            IsmChatAlertDialogBox(
+          IsmChatContextWidget.showDialogContext(
+            content: IsmChatAlertDialogBox(
               title: IsmChatStrings.micePermission,
               cancelLabel: IsmChatStrings.okay,
             ),
@@ -507,8 +507,8 @@ class _ThreadMicOrSendButton extends StatelessWidget {
         await page.recordVoice.hasPermission();
         return;
       } else if (state == 'denied') {
-        await Get.dialog(
-          IsmChatAlertDialogBox(
+        await IsmChatContextWidget.showDialogContext(
+          content: IsmChatAlertDialogBox(
             title: IsmChatStrings.micePermissionBlock,
             cancelLabel: IsmChatStrings.okay,
           ),

@@ -66,10 +66,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
       conversationId: conversationId,
       userId: userId,
     );
-    if (resolvedConversationId.isEmpty) {
-      IsmChatLog.error(
-        'sendDocument aborted: conversation creation returned an empty id',
-      );
+    if (_controller._abortSendWithoutConversation(resolvedConversationId)) {
       return;
     }
 

@@ -23,6 +23,11 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 /// The base URL is determined from the communication config. If not provided,
 /// it defaults to `https://apis.isometrik.ai`.
 ///
+/// Every endpoint is a getter, so it follows the current base URL. They were
+/// static fields, fixed on first read: after a logout and a login with a
+/// different `chatApisBaseUrl`, requests and their tokens still went to the
+/// previous host.
+///
 /// **See Also:**
 /// - [IsmChatApiWrapper] - API wrapper for making HTTP calls
 /// - [MODULE_DATA.md] - Data module documentation
@@ -50,110 +55,110 @@ class IsmChatAPI {
       IsmChatConfig.communicationConfig.projectConfig.chatApisBaseUrl ??
       'https://apis.isometrik.ai';
 
-  static String user = '$baseUrl/chat/user';
-  static String userDetails = '$baseUrl/chat/user/details';
-  static String allUsers = '$baseUrl/chat/users';
-  static String updateUsers = user;
-  static String authenticate = '$allUsers/authenticate';
-  static String chatConversation = '$baseUrl/chat/conversation';
-  static String chatConversationClear = '$chatConversation/clear';
-  static String chatConversationDelete = '$chatConversation/local';
-  static String getChatConversations = '$baseUrl/chat/conversations';
-  static String conversationDetails = '$chatConversation/details';
-  static String conversationSetting = '$chatConversation/settings';
-  static String conversationNotifications = '$chatConversation/notifications';
-  static String conversationPin = '$chatConversation/pin';
-  static String getPublicAndOpenConversation =
+  static String get user => '$baseUrl/chat/user';
+  static String get userDetails => '$baseUrl/chat/user/details';
+  static String get allUsers => '$baseUrl/chat/users';
+  static String get updateUsers => user;
+  static String get authenticate => '$allUsers/authenticate';
+  static String get chatConversation => '$baseUrl/chat/conversation';
+  static String get chatConversationClear => '$chatConversation/clear';
+  static String get chatConversationDelete => '$chatConversation/local';
+  static String get getChatConversations => '$baseUrl/chat/conversations';
+  static String get conversationDetails => '$chatConversation/details';
+  static String get conversationSetting => '$chatConversation/settings';
+  static String get conversationNotifications => '$chatConversation/notifications';
+  static String get conversationPin => '$chatConversation/pin';
+  static String get getPublicAndOpenConversation =>
       '${chatConversation}s/publicoropen';
-  static String observer = '$chatConversation/observer';
-  static String joinObserver = '$observer/join';
-  static String leaveObserver = '$observer/leave';
-  static String getObserver = '${observer}s';
-  static String conversationUnreadCount = '${chatConversation}s/unread/count';
-  static String conversationUnreadCountBulk = '$conversationUnreadCount/bulk';
-  static String conversationCount = '${chatConversation}s/count';
-  static String conversationMembers = '$chatConversation/members';
-  static String eligibleMembers = '$chatConversation/eligible/members';
-  static String leaveConversation = '$chatConversation/leave';
-  static String joinConversation = '$chatConversation/join';
-  static String conversationAdmin = '$chatConversation/admin';
-  static String conversationTitle = '$chatConversation/title';
-  static String conversationImage = '$chatConversation/image';
-  static String blockUser = '$user/block';
-  static String unblockUser = '$user/unblock';
-  static String nonBlockUser = '$user/nonblock';
-  static final String _profilePic = '$user/presignedurl';
-  static String updateProfilePic = '$_profilePic/update';
-  static String createProfilePic = '$_profilePic/create';
-  static String sendMessage = '$baseUrl/chat/message';
-  // static String sendBroadcastMessage = '$baseUrl/chat/message/broadcast';
-  static String sendForwardMessage = '$baseUrl/chat/message/forward';
-  static String chatStatus = '$sendMessage/status';
-  static String readStatus = '$chatStatus/read';
+  static String get observer => '$chatConversation/observer';
+  static String get joinObserver => '$observer/join';
+  static String get leaveObserver => '$observer/leave';
+  static String get getObserver => '${observer}s';
+  static String get conversationUnreadCount => '${chatConversation}s/unread/count';
+  static String get conversationUnreadCountBulk => '$conversationUnreadCount/bulk';
+  static String get conversationCount => '${chatConversation}s/count';
+  static String get conversationMembers => '$chatConversation/members';
+  static String get eligibleMembers => '$chatConversation/eligible/members';
+  static String get leaveConversation => '$chatConversation/leave';
+  static String get joinConversation => '$chatConversation/join';
+  static String get conversationAdmin => '$chatConversation/admin';
+  static String get conversationTitle => '$chatConversation/title';
+  static String get conversationImage => '$chatConversation/image';
+  static String get blockUser => '$user/block';
+  static String get unblockUser => '$user/unblock';
+  static String get nonBlockUser => '$user/nonblock';
+  static String get _profilePic => '$user/presignedurl';
+  static String get updateProfilePic => '$_profilePic/update';
+  static String get createProfilePic => '$_profilePic/create';
+  static String get sendMessage => '$baseUrl/chat/message';
+  // static String get sendBroadcastMessage => '$baseUrl/chat/message/broadcast';
+  static String get sendForwardMessage => '$baseUrl/chat/message/forward';
+  static String get chatStatus => '$sendMessage/status';
+  static String get readStatus => '$chatStatus/read';
 
   /// Delivery status endpoint.
   /// POST: Mark messages as delivered
-  static String deliverStatus = '$chatStatus/delivery';
+  static String get deliverStatus => '$chatStatus/delivery';
 
   // ==================== Messages Endpoints ====================
 
   /// Messages endpoint.
   /// GET: Retrieve messages
-  static String chatMessages = '$baseUrl/chat/messages';
+  static String get chatMessages => '$baseUrl/chat/messages';
 
   /// Messages status endpoint.
   /// GET: Get message status information
-  static String chatMessagesStatus = '$chatMessages/status';
+  static String get chatMessagesStatus => '$chatMessages/status';
 
   /// Messages count endpoint.
   /// GET: Get message count
-  static String chatMessagesCount = '$chatMessages/count';
+  static String get chatMessagesCount => '$chatMessages/count';
 
   /// User messages endpoint.
   /// GET: Get messages for a specific user
-  static String userchatMessages = '$chatMessages/user';
+  static String get userchatMessages => '$chatMessages/user';
 
   /// Read all messages endpoint.
   /// POST: Mark all messages as read
-  static String readAllMessages = '$chatMessages/read';
+  static String get readAllMessages => '$chatMessages/read';
 
   /// Delete messages for me endpoint.
   /// DELETE: Delete messages for current user only
-  static String deleteMessagesForMe = '$chatMessages/self';
+  static String get deleteMessagesForMe => '$chatMessages/self';
 
   /// Delete messages for everyone endpoint.
   /// DELETE: Delete messages for all users
-  static String deleteMessages = '$chatMessages/everyone';
+  static String get deleteMessages => '$chatMessages/everyone';
 
   // ==================== Presigned URL Endpoints ====================
 
   /// Create presigned URL endpoint.
   /// POST: Create presigned URL for file upload
-  static String createPresignedurl = '$user/presignedurl/create';
+  static String get createPresignedurl => '$user/presignedurl/create';
 
   /// Presigned URLs endpoint.
   /// GET: Get presigned URLs for messages
-  static String presignedUrls = '$chatMessages/presignedurls';
+  static String get presignedUrls => '$chatMessages/presignedurls';
 
   // ==================== Media Storage Quota Endpoints ====================
 
   /// Base path for per-user media storage quota endpoints.
-  static String chatQuota = '$baseUrl/chat/quota';
+  static String get chatQuota => '$baseUrl/chat/quota';
 
   /// Storage usage endpoint.
   /// GET: Server-authoritative `{ quotaEnabled, usedBytes, quotaBytes,
   /// remainingBytes, tier, canUpload, maxFileSizeBytes }` for the signed-in user.
-  static String storageQuotaUsage = '$chatQuota/storage/usage';
+  static String get storageQuotaUsage => '$chatQuota/storage/usage';
 
   /// Storage media list endpoint.
   /// GET: The user's charged media, newest first. Supports `conversationId`,
   /// `limit` (1-20) and `skip` query params.
-  static String storageQuotaMedia = '$chatQuota/storage/media';
+  static String get storageQuotaMedia => '$chatQuota/storage/media';
 
   /// Delete selected media endpoint.
   /// DELETE: Remove the messages that own the given `mediaIds` (for everyone)
   /// and free their bytes. Body: `{ mediaIds: [...] }`.
-  static String deleteQuotaMedia = '$chatQuota/media';
+  static String get deleteQuotaMedia => '$chatQuota/media';
 
   /// Delete all of the user's media in one conversation.
   /// DELETE: `/chat/quota/storage/conversation/{conversationId}/media`.
@@ -164,70 +169,70 @@ class IsmChatAPI {
 
   /// Chat indicator endpoint.
   /// Base endpoint for typing, delivery, and read indicators
-  static String chatIndicator = '$baseUrl/chat/indicator';
+  static String get chatIndicator => '$baseUrl/chat/indicator';
 
   /// Typing indicator endpoint.
   /// POST: Send typing indicator
-  static String typingIndicator = '$chatIndicator/typing';
+  static String get typingIndicator => '$chatIndicator/typing';
 
   /// Delivered indicator endpoint.
   /// POST: Send delivered indicator
-  static String deliveredIndicator = '$chatIndicator/delivered';
+  static String get deliveredIndicator => '$chatIndicator/delivered';
 
   /// Read indicator endpoint.
   /// POST: Send read indicator
-  static String readIndicator = '$chatIndicator/read';
+  static String get readIndicator => '$chatIndicator/read';
 
   // ==================== Reaction Endpoints ====================
 
   /// Reaction endpoint.
   /// POST/DELETE: Add or remove message reactions
-  static String reacton = '$baseUrl/chat/reaction';
+  static String get reacton => '$baseUrl/chat/reaction';
 
   // ==================== Contact Endpoints ====================
 
   /// Contact sync endpoint.
   /// POST: Sync contacts with server
   /// Note: Uses external admin API endpoint
-  static String contactSyncPost =
+  static String get contactSyncPost =>
       'https://admin-apis.isometrik.io/v1/contacts/sync';
 
   /// Get contacts endpoint.
   /// GET: Retrieve contacts
   /// Note: Uses external admin API endpoint
-  static String contactGet = 'https://admin-apis.isometrik.io/v1/contacts';
+  static String get contactGet => 'https://admin-apis.isometrik.io/v1/contacts';
 
   // ==================== Broadcast/Groupcast Endpoints ====================
 
   /// Groupcasts endpoint.
   /// GET: Get list of groupcasts (broadcasts)
-  static String chatGroupCasts = '$baseUrl/chat/groupcasts';
+  static String get chatGroupCasts => '$baseUrl/chat/groupcasts';
 
   /// Groupcast endpoint.
   /// GET/POST/DELETE: Groupcast operations
-  static String chatGroupCast = '$baseUrl/chat/groupcast';
+  static String get chatGroupCast => '$baseUrl/chat/groupcast';
 
   /// Groupcast members endpoint.
   /// GET/POST/DELETE: Manage groupcast members
-  static String chatGroupCastMember = '$chatGroupCast/members';
+  static String get chatGroupCastMember => '$chatGroupCast/members';
 
   /// Groupcast eligible members endpoint.
   /// GET: Get eligible members for groupcast
-  static String chatGroupCastEligibleMember = '$chatGroupCast/eligible/members';
+  static String get chatGroupCastEligibleMember => '$chatGroupCast/eligible/members';
 
   /// Groupcast message endpoint.
   /// POST: Send message to groupcast
-  static String chatGroupCastMessage = '$chatGroupCast/message';
+  static String get chatGroupCastMessage => '$chatGroupCast/message';
 
   /// Groupcast messages endpoint.
   /// GET: Get messages from groupcast
-  static String chatGroupCastMessages = '$chatGroupCast/messages';
+  static String get chatGroupCastMessages => '$chatGroupCast/messages';
 
   /// Delete groupcast message for everyone endpoint.
   /// DELETE: Delete message for all recipients
-  static String chatGroupCastDeleteEveryone = '$chatGroupCast/message/everyone';
+  static String get chatGroupCastDeleteEveryone => '$chatGroupCast/message/everyone';
 
   /// Delete groupcast message for self endpoint.
   /// DELETE: Delete message for current user only
-  static String chatGroupCastDeleteSelf = '$chatGroupCast/message/self';
+  static String get chatGroupCastDeleteSelf => '$chatGroupCast/message/self';
 }

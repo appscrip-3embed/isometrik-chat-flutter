@@ -52,9 +52,35 @@
     and retried on reconnect as thread replies (`showInConversation` is now
     preserved when re-sending any queued message, instead of being forced to
     `true`), and still-queued replies are merged back into the panel on reopen.
+- **TLS for mobile MQTT.** `IsmChatMqttConfig(secure: ...)`; defaults to on
+  for port 8883. Plain TCP logs a warning.
+- `IsmChatSwipeBackDetector`: the swipe-right-to-go-back gesture used by the
+  chat, broadcast and open-chat pages.
 
 ### Changed
 
+- **Minimum Dart 3.6 / Flutter 3.27.** The code already needed them
+  (`Color.withValues`, `PopScope.onPopInvokedWithResult`); older versions
+  resolved the package and then failed to compile.
+- **Fewer dependencies.** Removed `just_audio` (duration probe now uses
+  `audioplayers`), `custom_will_pop_scope` (replaced by Flutter's `PopScope`),
+  `encrypt` (AES-GCM now calls `pointycastle` 4 directly, which also drops the
+  discontinued `js` package) and the unused `html`. The `messageEncrypted`
+  format is unchanged; existing messages still decrypt.
+- **`IsmChatAPI` endpoints are getters**, so they follow a changed
+  `chatApisBaseUrl` (requests went to the old host after re-login).
+  Assigning an endpoint no longer compiles.
+- `IsmChatConstants.mapAPIKey` is deprecated: nearby-place search needs
+  `IsmChatProjectConfig.googleApiKey` (no built-in key any more).
+- REST calls share one HTTP client and reuse connections instead of opening
+  a new TCP + TLS connection per request. Logout closes it
+  (`IsmChatApiWrapper.closeSharedClient`). A client passed as `httpClient` is
+  still used as is.
+- Typing is sent on the first keystroke, then at most every 3 s. Receivers
+  show a typist for 4 s after their last event and clear it when their
+  message arrives.
+- Conversation-details polling skips ticks while the app is in the
+  background.
 - Debug request and response logs now mask `licenseKey`, `appSecret`,
   `userToken`, `userSecret`, `Authorization` and similar keys, and log upload
   bytes as `<N bytes>`.
@@ -66,6 +92,34 @@
 
 ### Fixed
 
+- **Security.** Attachment names chosen by the sender are reduced to a safe
+  file name before saving (`../` could overwrite app files, the chat database
+  included). Tapping a location opens only map links or coordinates.
+  `toString()` of the project config no longer prints secrets. Logout also
+  removes downloaded attachments and decrypted message text.
+- **Offline.** The first message to a new contact sent while offline is no
+  longer lost (the send stops with a message and the text stays in the
+  composer). The pending queue also flushes when MQTT reconnects, and a
+  queued message is no longer sent twice by overlapping retries.
+- **Push.** `handleNotificationPayload` accepts JSON-string payloads and
+  string `senderInfo`, no longer waits forever, keeps a tap that arrives
+  before `initialize()` and replays it, never opens a 1:1 chat for a group
+  notification, and ignores taps after logout.
+- Two messages sent in the same millisecond (two people in a busy group) no
+  longer overwrite each other in the local database.
+- A message delivered by both the reconnect catch-up and MQTT no longer shows
+  twice in the open chat.
+- Read and delivered receipts are applied once per chat per burst instead of
+  one database rewrite and list reload per receipt.
+- Voice notes: starting one pauses the one already playing, local recordings
+  get their duration, and progress runs even when the length was unknown.
+- Back navigation: on iOS a rightward drag on a chat embedded in a host
+  screen no longer pops the host's screen, and swiping back from an open chat
+  now leaves its observer list; on web the same drag no longer throws.
+- Web microphone-permission dialogs no longer require `GetMaterialApp`.
+- Web overlays (attachment menu, message focus menu) are removed and disposed
+  once; the message list no longer stays blocked after scrolling closed the
+  attachment menu.
 - **Keyboard, emoji and attachments share one area** in the chat and thread
   composers, so swapping them no longer moves the composer. On iOS the
   keyboard replaces a panel in place instead of sliding up; Android keeps its

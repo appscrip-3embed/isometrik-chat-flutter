@@ -23,5 +23,6 @@ export 'section_card.dart';
 export 'segmented_tabs.dart';
 export 'settings_tile.dart';
 export 'statusbar_transparent.dart';
+export 'swipe_back_detector.dart';
 export 'tap_handler.dart';
 export 'voice/voice.dart';

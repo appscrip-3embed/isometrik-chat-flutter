@@ -51,6 +51,10 @@ class IsmChatConstants {
   static const String profileUrl =
       'https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png';
 
+  /// No longer used by the SDK. Pass your own key in
+  /// `IsmChatProjectConfig.googleApiKey` instead. This key was compiled
+  /// into every app using the SDK; it should be rotated by its owner.
+  @Deprecated('Unused. Set IsmChatProjectConfig.googleApiKey.')
   static const String mapAPIKey = 'AIzaSyC2YXqs5H8QSfN1NVsZKsP11XLZhfGVGPI';
 
   /// Video Type List For Every Platform
