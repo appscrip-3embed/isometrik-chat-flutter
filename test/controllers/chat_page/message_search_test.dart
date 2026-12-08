@@ -280,6 +280,7 @@ void main() {
   });
 
   group('scroll to a search match', scrollToFarMessageTests);
+  group('search keeps the list still', searchKeepsListStillTests);
 
   group('IsmChatPageMessageSearchMixin helpers', () {
     test('searchableText uses captions and skips non-text types', () {
@@ -349,6 +350,52 @@ void scrollToFarMessageTests() {
       final rect = tester.getRect(target);
       expect(rect.top, greaterThanOrEqualTo(0));
       expect(rect.bottom, lessThanOrEqualTo(800));
+    },
+    setUpApi: (api) {
+      api.registerSendDefaults();
+      registerMqttForUiTests(api);
+    },
+  );
+}
+
+/// Regression: opening search (match bar + keyboard) slid the whole message
+/// list up. The list now keeps its rows where they were.
+void searchKeepsListStillTests() {
+  chatTestWidgets(
+    'opening search and the keyboard does not move the message list',
+    (tester, ctx) async {
+      addTearDown(tester.view.resetViewInsets);
+      await mountChatPageForUi(tester, ctx);
+      seedChatPageForUi(
+        ctx.page,
+        conversations: ctx.conversations,
+        conversation: ctx.page.conversation,
+        messages: [
+          for (var i = 0; i < 60; i++)
+            message(
+              body: 'still-row-$i',
+              sentAt: 1000 + i,
+              messageId: 'still-$i',
+            ),
+        ],
+      );
+      await settle(tester);
+      // A row far enough up to stay visible above the keyboard.
+      final row = _findBody('still-row-55');
+      expect(row, findsOneWidget);
+      final before = tester.getRect(row).top;
+
+      ctx.page.startMessageSearch();
+      await settle(tester);
+      tester.view.viewInsets =
+          FakeViewPadding(bottom: 300 * tester.view.devicePixelRatio);
+      await settle(tester);
+
+      expect(find.byType(IsmChatUserListSearchBar), findsOneWidget);
+      expect(tester.getRect(row).top, moreOrLessEquals(before, epsilon: 1));
+
+      ctx.page.closeMessageSearch();
+      await settle(tester);
     },
     setUpApi: (api) {
       api.registerSendDefaults();

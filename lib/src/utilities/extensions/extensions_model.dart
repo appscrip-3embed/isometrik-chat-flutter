@@ -1808,7 +1808,11 @@ extension MentionMessage on IsmChatMessageModel {
 
   /// Returns a list of focus menu types available for this message.
   List<IsmChatFocusMenuType> get focusMenuList {
-    var menu = [...IsmChatFocusMenuType.values];
+    // Select is not a menu item: Forward / Delete start multi-select
+    // (WhatsApp style, see IsmChatPageController.onMenuItemSelected).
+    var menu = [...IsmChatFocusMenuType.values]
+      // ignore: deprecated_member_use_from_same_package
+      ..remove(IsmChatFocusMenuType.selectMessage);
     if (!sentByMe) {
       menu.remove(IsmChatFocusMenuType.info);
     }
@@ -1835,16 +1839,11 @@ extension MentionMessage on IsmChatMessageModel {
             IsmChatFocusMenuType.info,
             IsmChatFocusMenuType.delete,
             IsmChatFocusMenuType.reply,
-            IsmChatFocusMenuType.selectMessage
           ].contains(e));
     }
     if (!IsmChatProperties.chatPageProperties.features
         .contains(IsmChatFeature.copyMessage)) {
       menu.remove(IsmChatFocusMenuType.copy);
-    }
-    if (!IsmChatProperties.chatPageProperties.features
-        .contains(IsmChatFeature.selectMessage)) {
-      menu.remove(IsmChatFocusMenuType.selectMessage);
     }
     if (!IsmChatProperties.chatPageProperties.features
         .contains(IsmChatFeature.deleteMessage)) {
@@ -1887,11 +1886,6 @@ extension MentionMessage on IsmChatMessageModel {
     }
     if (!IsmChatThreadCoordinator.shouldShowReplyFocusMenu(this)) {
       menu.remove(IsmChatFocusMenuType.reply);
-    }
-    // Multi-select state and its action bar live on the channel page only;
-    // selecting from the thread panel would silently arm channel selection.
-    if (IsmChatThreadCoordinator.isMessageInOpenThreadPanel(this)) {
-      menu.remove(IsmChatFocusMenuType.selectMessage);
     }
 
     if (!canShowEditInFocusMenu) {

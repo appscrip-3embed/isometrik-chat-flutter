@@ -45,13 +45,18 @@ mixin IsmChatConversationsForwardOperationsMixin on GetxController {
   /// `customType`: Optional custom type for the message.
   /// `isLoading`: Indicates if loading should be shown.
   /// `metaData`: Optional metadata for the message.
-  Future<void> sendForwardMessage({
+  /// `closeOnSuccess`: Pops the forward picker after a successful send; pass
+  /// `false` when sending several messages and pop once at the end.
+  ///
+  /// Returns whether the send succeeded.
+  Future<bool> sendForwardMessage({
     required List<String> userIds,
     required String body,
     List<Map<String, dynamic>>? attachments,
     String? customType,
     bool isLoading = false,
     IsmChatMetaData? metaData,
+    bool closeOnSuccess = true,
   }) async {
     final response = await _controller.viewModel.sendForwardMessage(
       userIds: userIds,
@@ -72,9 +77,11 @@ mixin IsmChatConversationsForwardOperationsMixin on GetxController {
       events: {'updateUnreadCount': true, 'sendPushNotification': true},
       metaData: metaData,
     );
-    if (response?.hasError == false) {
+    final sent = response?.hasError == false;
+    if (sent && closeOnSuccess) {
       IsmChatRoute.goBack();
     }
+    return sent;
   }
 
   /// Initializes the state for creating a new conversation.

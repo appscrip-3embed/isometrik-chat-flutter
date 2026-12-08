@@ -254,7 +254,12 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       topHitBoundary: 0,
       bottomHitBoundary: 0,
       child: IsmChatPullToRefresh(
-        header: const RefreshHeader(),
+        // Without a host refreshHeader, don't hold an empty gap above the
+        // list while the refresh call runs; a host header keeps its space.
+        header: RefreshHeader(
+          holdSpaceWhileRefreshing:
+              IsmChatProperties.conversationProperties.refreshHeader != null,
+        ),
         footer: const RefreshFooter(),
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),

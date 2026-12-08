@@ -114,6 +114,18 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
     }
   }
 
+  /// Opens photos / videos picked in the inline attachment gallery
+  /// ([AttachmentConfig.showInlineGallery]) in the media preview, like a
+  /// system-picker pick ([getMedia]).
+  Future<void> openInlineGalleryAssets(List<XFile> files) async {
+    _cancelInFlightMediaProcessing();
+    _controller.webMedia.clear();
+    _controller.assetsIndex = 0;
+    final picked = IsmChatUtility.clampOutboundPickerSelection(files);
+    if (picked.isEmpty) return;
+    await IsmChatRoute.goToRoute(IsmChatGalleryAssetsView(mediaXFile: picked));
+  }
+
   /// Selects assets from the gallery.
   Future<void> selectAssets(List<XFile?> assetList) async {
     _controller.textEditingController.clear();
@@ -366,6 +378,55 @@ mixin IsmChatPageMediaOperationsMixin on GetxController {
       }
     } catch (e, st) {
       IsmChatLog.error('Sharing media failed: $e', st);
+    } finally {
+      if (loaderOpen) IsmChatUtility.closeLoader();
+    }
+  }
+
+  /// Selection bar "Share": shares the selected messages through the system
+  /// sheet (text bodies joined by newlines, media as files), oldest first,
+  /// then leaves selection mode.
+  Future<void> shareSelectedMessages() async {
+    final messages = List<IsmChatMessageModel>.from(_controller.selectedMessage)
+      ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+    if (messages.isEmpty) return;
+    var loaderOpen = true;
+    IsmChatUtility.showLoader();
+    try {
+      final texts = <String>[];
+      final files = <XFile>[];
+      for (final message in messages) {
+        final media = (message.attachments ?? const <AttachmentModel>[])
+            .where((a) => (a.mediaUrl ?? '').isNotEmpty)
+            .toList();
+        if (media.isEmpty) {
+          final body = message.body.trim();
+          if (body.isNotEmpty) texts.add(body);
+          continue;
+        }
+        for (final attachment in media) {
+          final name = (attachment.name ?? '').trim();
+          final path = await IsmChatUtility.makeDirectoryWithUrl(
+            urlPath: attachment.mediaUrl!,
+            fileName: name.isNotEmpty
+                ? name
+                : '${message.sentAt}.${attachment.extension ?? 'bin'}',
+          );
+          if (path.path.isNotEmpty) files.add(XFile(path.path));
+        }
+      }
+      IsmChatUtility.closeLoader();
+      loaderOpen = false;
+      if (texts.isEmpty && files.isEmpty) return;
+      final result = await SharePlus.instance.share(ShareParams(
+        text: texts.isEmpty ? null : texts.join('\n'),
+        files: files.isEmpty ? null : files,
+      ));
+      if (result.status == ShareResultStatus.success) {
+        _controller.exitMessageSelection();
+      }
+    } catch (e, st) {
+      IsmChatLog.error('Sharing selected messages failed: $e', st);
     } finally {
       if (loaderOpen) IsmChatUtility.closeLoader();
     }

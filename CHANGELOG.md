@@ -2,6 +2,26 @@
 
 ### Added
 
+- **WhatsApp-style attachment panel with an inline photo gallery.** The
+  mobile attachment panel now has a grab handle and pill-shaped tiles, and
+  closes with a drag down. With `AttachmentConfig(showInlineGallery: true)`
+  (iOS / Android, off by default) recent photos and videos peek under the
+  tiles; dragging or scrolling them up opens a full gallery over the chat
+  with Photos | Albums, numbered multi-select (up to
+  `IsmChatConstants.maxOutboundPickerAttachments`) and a send bar. X, a drag
+  down, a tap on the dimmed chat or Android back returns to the panel; a
+  second back closes it. Picks go through the existing media preview, in
+  chats and threads. Adds the `photo_manager` dependency; host permission
+  setup is in `README_android.md` / `README_ios.md`. Without photo access the
+  panel shows tiles only and the Photos tile keeps using the system picker.
+  `IsmChatAttachmentCardTheme` gained optional gallery colors and styles
+  (`handleColor`, `tileBorderRadius`, `scrimColor`, `galleryBackgroundColor`,
+  `headerTextStyle`, `headerIconColor`, `segment*`, `secondaryTextStyle`,
+  `selection*`, `thumbnailPlaceholderColor`, `durationTextStyle`,
+  `bottomBarColor`); `IsmChatAttachmentBoard` gained optional
+  `onAssetsPicked` / `onClose`; `IsmChatPageController.openInlineGalleryAssets`
+  is new.
+
 - **`IsmChatThemeData.searchBarTheme` (`IsmChatSearchBarTheme`).** One theme
   for every SDK search field: conversation list (`IsmChatSearchConversation`),
   user / member pickers (create conversation, broadcast, forward, add

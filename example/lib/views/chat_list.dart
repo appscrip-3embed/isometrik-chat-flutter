@@ -133,6 +133,9 @@ class ChatList extends StatelessWidget {
               chatPageProperties: IsmChatPageProperties(
                 // Giphy: free API key from https://developers.giphy.com/
                 giphyApiKey: 'oXf5IF53KmB99uHRcNDOkwUpxyAAAk7Y',
+                // WhatsApp-style recent photos + gallery inside the
+                // attachment panel (needs photo library permission).
+                attachmentConfig: AttachmentConfig(showInlineGallery: true),
                 features: [
                   ...ismChatDefaultPageFeatures,
                   IsmChatFeature.edit,

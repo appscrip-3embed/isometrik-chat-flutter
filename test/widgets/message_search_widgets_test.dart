@@ -140,6 +140,17 @@ void main() {
           findsOneWidget,
         );
 
+        // WhatsApp: no back button; a filled ⓧ in the field clears the
+        // text (search stays open), the round × next to it closes search.
+        expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
+        expect(find.byIcon(Icons.close_rounded), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.cancel));
+        await tester.pump();
+        expect(ctx.page.messageSearchTextController.text, isEmpty);
+        expect(ctx.page.messageSearchQuery, isEmpty);
+        expect(ctx.page.isInMessageSearch, isTrue);
+        expect(find.byIcon(Icons.cancel), findsNothing);
+
         await tester.tap(find.byIcon(Icons.close_rounded));
         await tester.pump(const Duration(seconds: 1));
         expect(ctx.page.isInMessageSearch, isFalse);

@@ -69,6 +69,7 @@ extension MenuIcon on IsmChatFocusMenuType {
         return Icons.download_outlined;
       case IsmChatFocusMenuType.delete:
         return Icons.delete_outline_rounded;
+      // ignore: deprecated_member_use_from_same_package
       case IsmChatFocusMenuType.selectMessage:
         return Icons.check_circle_outline_rounded;
     }

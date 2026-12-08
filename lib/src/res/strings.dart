@@ -406,6 +406,10 @@ class IsmChatStrings {
   static String get searchMessagesEmptyHint =>
       IsmChatL10n.get('searchMessagesEmptyHint');
   /// In-chat search match bar: "2 of 5 matches" ([total] may be "20+").
+  /// Chat header subtitle for a large group, e.g. "You, Rasika, Mahi and
+  /// others".
+  static String groupMembersAndOthers(String names) =>
+      IsmChatL10n.get('groupMembersAndOthers').replaceAll('{names}', names);
   static String searchMatchesCount(int current, String total) =>
       IsmChatL10n.get('searchMatchesCount')
           .replaceAll('{current}', '$current')
@@ -493,6 +497,8 @@ class IsmChatStrings {
       IsmChatL10n.get('deleteMessageFromUser').replaceAll('{name}', name);
   static String deleteNMessages(int count) =>
       IsmChatL10n.get('deleteNMessages').replaceAll('{count}', '$count');
+  static String nSelected(int count) =>
+      IsmChatL10n.get('messagesSelected').replaceAll('{count}', '$count');
   static String exitGroupTitle(String group) =>
       IsmChatL10n.get('exitGroupTitle').replaceAll('{group}', group);
   static String makeAdminConfirm(String name) =>
@@ -511,4 +517,19 @@ class IsmChatStrings {
   static String fileTooLargeBody(String? limit) => limit == null
       ? IsmChatL10n.get('fileTooLargeBodyNoLimit')
       : IsmChatL10n.get('fileTooLargeBody').replaceAll('{limit}', limit);
+  // Inline attachment gallery (AttachmentConfig.showInlineGallery).
+  static String get albums => IsmChatL10n.get('albums');
+  static String get galleryManageAccess =>
+      IsmChatL10n.get('galleryManageAccess');
+  static String get galleryLimitedAccess =>
+      IsmChatL10n.get('galleryLimitedAccess');
+  static String get galleryEmpty => IsmChatL10n.get('galleryEmpty');
+  static String get galleryClose => IsmChatL10n.get('galleryClose');
+  static String get galleryBack => IsmChatL10n.get('galleryBack');
+  static String get gallerySend => IsmChatL10n.get('gallerySend');
+  static String get gallerySelect => IsmChatL10n.get('gallerySelect');
+  static String gallerySelectedCount(int count) =>
+      IsmChatL10n.get('gallerySelectedCount').replaceAll('{count}', '$count');
+  static String galleryAlbumItems(int count) =>
+      IsmChatL10n.get('galleryAlbumItems').replaceAll('{count}', '$count');
 }

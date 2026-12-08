@@ -167,15 +167,16 @@ class _IsmChatMessageState extends State<IsmChatMessage>
                   },
             child: AbsorbPointer(
               absorbing: controller.isMessageSeleted,
-              child: Container(
+              child: Padding(
                 padding: IsmChatDimens.edgeInsets4_0,
-                color: controller.isMessageInSelection(widget._message!)
-                    ? (IsmChatConfig.chatTheme.chatPageTheme
-                                ?.messageSelectionColor ??
-                            IsmChatConfig.chatTheme.primaryColor!)
-                        .applyIsmOpacity(.2)
-                    : null,
-                child: UnconstrainedBox(
+                child: _IsmChatSelectableRow(
+                  message: widget._message!,
+                  // WhatsApp: a checkbox column slides in on the left; date /
+                  // system rows stay centered and cannot be selected.
+                  showCheck: controller.isMessageSeleted &&
+                      !showMessageInCenter &&
+                      !(widget._isIgnorTap ?? false),
+                  child: UnconstrainedBox(
                   clipBehavior: Clip.none,
                   alignment: showMessageInCenter
                       ? Alignment.center
@@ -299,6 +300,7 @@ class _IsmChatMessageState extends State<IsmChatMessage>
                     ),
                   ),
                 ),
+                ),
               ),
             ),
           ),
@@ -309,11 +311,106 @@ class _IsmChatMessageState extends State<IsmChatMessage>
   }
 }
 
-/// Soft tint behind the row the in-chat search bar points at, and the
-/// selection-colored flash on a row reached from a reply quote.
+/// Message row with WhatsApp's multi-select checkbox column on the left.
 ///
-/// Its own [Obx], so moving between matches repaints only this wrapper; the
-/// prebuilt [child] instance is reused as is.
+/// The column animates its width, so incoming bubbles slide right and
+/// outgoing ones (right-aligned) stay put.
+class _IsmChatSelectableRow extends StatelessWidget {
+  const _IsmChatSelectableRow({
+    required this.message,
+    required this.showCheck,
+    required this.child,
+  });
+
+  static const double _columnWidth = 40;
+
+  final IsmChatMessageModel message;
+  final bool showCheck;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          // List rows have unbounded height: everything in this column must
+          // size to its child (no OverflowBox / expanding Container, which
+          // take the infinite max height and crash the list layout).
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: showCheck ? 1 : 0),
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            builder: (_, t, __) => t == 0
+                ? const SizedBox.shrink()
+                : ClipRect(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      widthFactor: t,
+                      child: SizedBox(
+                        width: _columnWidth,
+                        child: Center(
+                          child: _IsmChatSelectionCheck(message: message),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+          Expanded(child: child),
+        ],
+      );
+}
+
+/// Round checkbox: outlined when unselected, filled with a tick when selected.
+///
+/// Own [Obx] on the selection list, so ticking a message repaints only the
+/// checkboxes, not every message row.
+class _IsmChatSelectionCheck extends StatelessWidget {
+  const _IsmChatSelectionCheck({required this.message});
+
+  final IsmChatMessageModel message;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!IsmChatUtility.chatPageControllerRegistered) {
+      return const SizedBox.shrink();
+    }
+    final controller = IsmChatUtility.chatPageController;
+    final tokens = IsmChatDesignTokens.of(context);
+    final fill =
+        IsmChatConfig.chatTheme.chatPageTheme?.messageSelectionColor ??
+            IsmChatConfig.chatTheme.primaryColor ??
+            tokens.accent;
+    return Obx(() {
+      final selected = controller.isMessageInSelection(message);
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: selected ? fill : Colors.transparent,
+          border: selected
+              ? null
+              : Border.all(color: tokens.textTertiary, width: 1.5),
+        ),
+        alignment: Alignment.center,
+        child: selected
+            ? Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: IsmChatDesignTokens.foregroundFor(fill),
+              )
+            : null,
+      );
+    });
+  }
+}
+
+/// Selection-colored flash on a row reached from a reply quote.
+///
+/// In-chat search does not tint the row: only the matched text is
+/// highlighted (see [IsmChatMentionRichText]), WhatsApp-style.
+///
+/// Its own [Obx], so a flash repaints only this wrapper; the prebuilt
+/// [child] instance is reused as is.
 class _IsmChatSearchMatchTint extends StatelessWidget {
   const _IsmChatSearchMatchTint({required this.message, required this.child});
 
@@ -328,8 +425,6 @@ class _IsmChatSearchMatchTint extends StatelessWidget {
     }
     final controller = IsmChatUtility.chatPageController;
     return Obx(() {
-      final isActive = controller.isInMessageSearch &&
-          controller.activeMatchMessageId == id;
       // Jumped here from a reply quote: same tint as a selected message.
       final isFlashed = controller.flashedMessageId == id;
       final base = IsmChatConfig.chatTheme.chatPageTheme?.messageSelectionColor ??
@@ -338,11 +433,7 @@ class _IsmChatSearchMatchTint extends StatelessWidget {
       return AnimatedContainer(
         // Flash shows at once (like selecting), then fades out.
         duration: isFlashed ? Duration.zero : IsmChatConfig.animationDuration,
-        color: isFlashed
-            ? base.applyIsmOpacity(.1)
-            : isActive
-                ? base.applyIsmOpacity(.12)
-                : Colors.transparent,
+        color: isFlashed ? base.applyIsmOpacity(.1) : Colors.transparent,
         child: child,
       );
     });

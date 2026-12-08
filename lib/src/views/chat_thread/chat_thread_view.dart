@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_controller.dart'
+    show IsmChatInlineGallery;
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
 
 /// The Slack-style thread panel: one root message and all of its replies.
@@ -207,7 +209,10 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
       return PopScope(
         canPop: !(panelOpen && GetPlatform.isAndroid),
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _controller.closeComposerPanels();
+          if (didPop) return;
+          // An expanded inline gallery collapses to the panel first.
+          if (IsmChatInlineGallery.handleBack()) return;
+          _controller.closeComposerPanels();
         },
         child: page,
       );
@@ -276,6 +281,8 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     final attachmentBoard = IsmChatAttachmentBoard(
       key: const Key('ism-thread-attachment-board'),
       onSelected: _controller.onAttachmentBoardItemTapped,
+      onAssetsPicked: _controller.onInlineGalleryAssetsPicked,
+      onClose: _controller.closeComposerPanels,
     );
     return Obx(
       () => IsmChatComposerPanelLayout(

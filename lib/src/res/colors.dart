@@ -56,6 +56,21 @@ class IsmChatColors {
   static const Color attachmentContact = Color(0xFF6B7280);
   static const Color attachmentContactDark = Color(0xFF9CA3AF);
   static const Color attachmentDocument = Color(0xFF4A9BE0);
+  // Inline attachment gallery ([AttachmentConfig.showInlineGallery]).
+  static const Color attachmentHandleLight = Color(0xFFC4C7CC);
+  static const Color attachmentHandleDark = Color(0xFF4A5056);
+  static const Color attachmentScrim = Color(0x66000000);
+  static const Color attachmentSelection = Color(0xFF25D366);
+  static const Color attachmentGalleryLight = Color(0xFFFFFFFF);
+  static const Color attachmentGalleryDark = Color(0xFF121416);
+  static const Color attachmentThumbPlaceholderLight = Color(0xFFE9EBEE);
+  static const Color attachmentThumbPlaceholderDark = Color(0xFF24282C);
+  static const Color attachmentSegmentLight = Color(0xFFEDEEF0);
+  static const Color attachmentSegmentDark = Color(0xFF24282C);
+  static const Color attachmentSegmentThumbLight = Color(0xFFD9DBDF);
+  static const Color attachmentSegmentThumbDark = Color(0xFF3A4046);
+  static const Color attachmentSecondaryTextLight = Color(0xFF6B7280);
+  static const Color attachmentSecondaryTextDark = Color(0xFF9CA3AF);
 }
 
 extension ColorExt on Color {

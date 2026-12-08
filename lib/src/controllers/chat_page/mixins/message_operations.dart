@@ -53,45 +53,24 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
         );
         break;
       case IsmChatFocusMenuType.forward:
-        _controller.conversationController.forwardedList.clear();
-        // If host app provides custom forward handling, delegate and skip
-        // opening SDK's default forward screen.
-        if (IsmChatProperties.chatPageProperties.forwardToUserList != null) {
-          final messagesToForward = _controller.selectedMessage.isNotEmpty
-              ? List<IsmChatMessageModel>.from(_controller.selectedMessage)
-              : _getGroupedMediaMessagesForSelection(message);
-          IsmChatProperties.chatPageProperties.forwardToUserList!(
-            context,
-            messagesToForward,
-            _controller.conversation,
-          );
+        if (_startsSelection(message)) {
+          _enterSelection(message, IsmChatMessageSelectionAction.forward);
           break;
         }
-
-        if (IsmChatResponsive.isWeb(
-            IsmChatConfig.kNavigatorKey.currentContext ??
-                IsmChatConfig.context)) {
-          await IsmChatContextWidget.showDialogContext(
-            content: IsmChatPageDailog(
-              child: IsmChatForwardView(
-                message: message,
-                conversation: _controller.conversation!,
-              ),
-            ),
-          );
-        } else {
-          await IsmChatRoute.goToRoute(IsmChatForwardView(
-            message: message,
-            conversation: _controller.conversation!,
-          ));
-        }
-
+        await _openForward(
+          context,
+          _getGroupedMediaMessagesForSelection(message),
+        );
         break;
       case IsmChatFocusMenuType.copy:
         await Clipboard.setData(ClipboardData(text: message.body));
         IsmChatUtility.showToast('Message copied');
         break;
       case IsmChatFocusMenuType.delete:
+        if (_startsSelection(message)) {
+          _enterSelection(message, IsmChatMessageSelectionAction.delete);
+          break;
+        }
         await _controller.showDialogForMessageDelete(message);
         break;
       case IsmChatFocusMenuType.edit:
@@ -105,15 +84,106 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
       case IsmChatFocusMenuType.save:
         await _controller.saveMedia(message);
         break;
+      // Never in the menu any more; kept for host code that still calls it.
+      // ignore: deprecated_member_use_from_same_package
       case IsmChatFocusMenuType.selectMessage:
-        _controller.selectedMessage.clear();
-        _controller.isMessageSeleted = true;
-        final groupedMessages = _getGroupedMediaMessagesForSelection(message);
-        for (final groupedMessage in groupedMessages) {
-          _addSelectedMessageIfMissing(groupedMessage);
-        }
+        _enterSelection(message, IsmChatMessageSelectionAction.delete);
         break;
     }
+  }
+
+  /// Forward / Delete start multi-select (WhatsApp) unless the host turned
+  /// [IsmChatFeature.selectMessage] off, or [message] is in the thread panel:
+  /// selection and its bar live on the channel page only.
+  bool _startsSelection(IsmChatMessageModel message) =>
+      IsmChatProperties.chatPageProperties.features
+          .contains(IsmChatFeature.selectMessage) &&
+      !IsmChatThreadCoordinator.isMessageInOpenThreadPanel(message);
+
+  /// Starts selection mode with [message] (and its media grid) selected; the
+  /// bottom bar offers [action].
+  void _enterSelection(
+    IsmChatMessageModel message,
+    IsmChatMessageSelectionAction action,
+  ) {
+    // The action bar replaces the composer: drop keyboard, panels, search.
+    if (_controller.isInMessageSearch) _controller.closeMessageSearch();
+    _controller.closeComposerPanels();
+    _controller.messageFocusNode.unfocus();
+    _controller.selectedMessage.clear();
+    _controller.messageSelectionAction = action;
+    _controller.isMessageSeleted = true;
+    for (final groupedMessage in _getGroupedMediaMessagesForSelection(message)) {
+      _addSelectedMessageIfMissing(groupedMessage);
+    }
+  }
+
+  /// Leaves selection mode and drops the selection.
+  void exitMessageSelection() {
+    _controller.selectedMessage.clear();
+    _controller.isMessageSeleted = false;
+  }
+
+  /// Whether every selected message can be forwarded.
+  bool get canForwardSelection =>
+      _controller.selectedMessage.isNotEmpty &&
+      _controller.selectedMessage.every(
+        (e) => e.customType != IsmChatCustomMessageType.deletedForEveryone,
+      );
+
+  /// Selection bar "Forward": forwards the selected messages oldest first.
+  /// Leaves selection mode once sent; backing out of the picker keeps it.
+  Future<void> forwardSelectedMessages(BuildContext context) async {
+    if (!canForwardSelection) return;
+    final messages = List<IsmChatMessageModel>.from(_controller.selectedMessage)
+      ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+    if (await _openForward(context, messages)) exitMessageSelection();
+  }
+
+  /// Selection bar "Delete": asks how to delete the selected messages.
+  void deleteSelectedMessages() {
+    final selected = _controller.selectedMessage;
+    if (selected.isEmpty) return;
+    // Index suffix: media-group rows can share the same timestamp key.
+    final messages = <String, IsmChatMessageModel>{};
+    for (var i = 0; i < selected.length; i++) {
+      final message = selected[i];
+      final messageId = message.messageId ?? '';
+      final stableKey = messageId.isNotEmpty ? messageId : message.key;
+      messages['${stableKey}_$i'] = message;
+    }
+    _controller.showDialogForDeleteMultipleMessage(
+      _controller.isAllMessagesFromMe(),
+      messages,
+    );
+  }
+
+  /// Host [IsmChatPageProperties.forwardToUserList], else the SDK forward
+  /// picker, for [messages]. Returns whether they were handed off / sent
+  /// (a host callback counts as handed off).
+  Future<bool> _openForward(
+    BuildContext context,
+    List<IsmChatMessageModel> messages,
+  ) async {
+    if (messages.isEmpty) return false;
+    _controller.conversationController.forwardedList.clear();
+    final hostForward = IsmChatProperties.chatPageProperties.forwardToUserList;
+    if (hostForward != null) {
+      hostForward(context, messages, _controller.conversation);
+      return true;
+    }
+    final view = IsmChatForwardView(
+      message: messages.first,
+      messages: messages,
+      conversation: _controller.conversation!,
+    );
+    final sent = IsmChatResponsive.isWeb(
+            IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context)
+        ? await IsmChatContextWidget.showDialogContext<bool>(
+            content: IsmChatPageDailog(child: view),
+          )
+        : await IsmChatRoute.goToRoute<bool>(view);
+    return sent == true;
   }
 
   /// Handles message selection/deselection.
@@ -140,9 +210,8 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
         }
       }
 
-      if (_controller.selectedMessage.isEmpty) {
-        _controller.isMessageSeleted = false;
-      }
+      // Like WhatsApp, selection mode stays open at "0 Selected" (actions
+      // disabled) until X / back or an action completes.
     }
   }
 
@@ -234,8 +303,9 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
     }
 
     if (message.customType == IsmChatCustomMessageType.deletedForEveryone) {
-      _controller.isMessageSeleted = true;
-      _controller.selectedMessage.add(message);
+      if (!_controller.isMessageSeleted) {
+        _enterSelection(message, IsmChatMessageSelectionAction.delete);
+      }
       return;
     }
 

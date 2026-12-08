@@ -316,22 +316,25 @@ mixin IsmChatShowDialogMixin on GetxController {
     return map;
   }
 
+  /// Cancel only closes the dialog: like WhatsApp, the selection stays so
+  /// the user can adjust it. Confirming leaves selection mode at once and
+  /// deletes in the background (the rows go when the delete lands).
   void showDialogForDeleteMultipleMessage(
     bool allSelectedFromMe,
     IsmChatMessages messages,
   ) async {
+    // [messages] is its own map, so clearing the selection does not touch it.
+    void deleteWith(Future<void> Function(IsmChatMessages) delete) {
+      _controller.exitMessageSelection();
+      unawaited(delete(messages));
+    }
+
     final messageCount = messages.length;
     final titleText = messageCount > 1
         ? IsmChatStrings.deleteNMessages(messageCount)
         : IsmChatStrings.deleteMessage;
     final canDeleteForEveryone = allSelectedFromMe &&
         messages.values.any((m) => m.isEligibleForDeleteForEveryone);
-
-    void onDeleteSelectionCancel() {
-      IsmChatRoute.goBack<void>();
-      _controller.selectedMessage.clear();
-      _controller.isMessageSeleted = false;
-    }
 
     if (canDeleteForEveryone) {
       await _presentChatConfirmation(
@@ -340,19 +343,19 @@ mixin IsmChatShowDialogMixin on GetxController {
           title: titleText,
           conversation: _controller.conversation,
           messageCount: messageCount,
-          onCancel: onDeleteSelectionCancel,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForEveryone,
               isDestructive: true,
               label: IsmChatStrings.deleteForEvery,
-              onPressed: () => _controller.deleteMessageForEveryone(messages),
+              onPressed: () =>
+                  deleteWith(_controller.deleteMessageForEveryone),
             ),
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
               isDestructive: true,
               label: IsmChatStrings.deleteForMe,
-              onPressed: () => _controller.deleteMessageForMe(messages),
+              onPressed: () => deleteWith(_controller.deleteMessageForMe),
             ),
           ],
         ),
@@ -365,13 +368,12 @@ mixin IsmChatShowDialogMixin on GetxController {
           body: IsmChatStrings.deleteMessageOtherBody,
           conversation: _controller.conversation,
           messageCount: messageCount,
-          onCancel: onDeleteSelectionCancel,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.deleteForMe,
               isDestructive: true,
               label: IsmChatStrings.deleteForMe,
-              onPressed: () => _controller.deleteMessageForMe(messages),
+              onPressed: () => deleteWith(_controller.deleteMessageForMe),
             ),
           ],
         ),

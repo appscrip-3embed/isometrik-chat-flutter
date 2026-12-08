@@ -1,7 +1,9 @@
+import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_panel.dart';
 
-/// Attachment tiles (icon in a circle, label below), shared by the inline
+/// Attachment tiles (icon in a pill, label below), shared by the inline
 /// panel ([IsmChatAttachmentBoard]) and the bottom sheet
 /// ([IsmChatAttachmentCard]).
 ///
@@ -14,6 +16,7 @@ class IsmChatAttachmentGrid extends StatelessWidget {
     required this.onSelected,
     this.shrinkWrap = false,
     this.padding,
+    this.physics,
     super.key,
   });
 
@@ -26,6 +29,16 @@ class IsmChatAttachmentGrid extends StatelessWidget {
 
   final EdgeInsetsGeometry? padding;
 
+  /// Scroll physics of the grid; null for the platform default.
+  final ScrollPhysics? physics;
+
+  /// Pill size behind each icon.
+  static double get tileWidth => IsmChatDimens.sixty;
+  static double get tileHeight => IsmChatDimens.forty;
+
+  static double get _labelGap => IsmChatDimens.six;
+  static double get _rowGap => IsmChatDimens.sixteen;
+
   static List<IsmChatBottomSheetAttachmentModel> _visibleAttachments() {
     if (!IsmChatUtility.chatPageControllerRegistered) return const [];
     final allowed = IsmChatProperties.chatPageProperties.attachments;
@@ -34,35 +47,54 @@ class IsmChatAttachmentGrid extends StatelessWidget {
         .toList();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = IsmChatThemeResolver.attachmentCardFromConfig(context);
-    final attachments = _visibleAttachments();
+  static int get _perLine {
     final perLine = IsmChatProperties
             .chatPageProperties.attachmentConfig?.attachmentShowperLine ??
         IsmChatConstants.attachmentShowLine;
-    final tileSize = IsmChatDimens.sixty;
-    final labelGap = IsmChatDimens.eight;
-    // Measure one label line with the real font metrics and text scale so
-    // tiles never overflow their grid cell.
-    final labelPainter = TextPainter(
-      text: TextSpan(text: 'Ag', style: theme.labelTextStyle),
+    return perLine < 1 ? 1 : perLine;
+  }
+
+  /// One label line with the real font metrics and text scale, so tiles
+  /// never overflow their grid cell.
+  static double _labelHeight(BuildContext context, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: 'Ag', style: style),
       textScaler: MediaQuery.textScalerOf(context),
       textDirection: Directionality.of(context),
       maxLines: 1,
     )..layout();
-    final labelHeight = labelPainter.height.ceilToDouble();
-    labelPainter.dispose();
+    final height = painter.height.ceilToDouble();
+    painter.dispose();
+    return height;
+  }
+
+  /// Height of all tile rows, without padding.
+  static double tilesHeight(BuildContext context) {
+    final theme = IsmChatThemeResolver.attachmentCardFromConfig(context);
+    final count = _visibleAttachments().length;
+    if (count == 0) return 0;
+    final rows = (count / _perLine).ceil();
+    final rowExtent =
+        tileHeight + _labelGap + _labelHeight(context, theme.labelTextStyle);
+    return rows * rowExtent + (rows - 1) * _rowGap;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IsmChatThemeResolver.attachmentCardFromConfig(context);
+    final attachments = _visibleAttachments();
+    final labelHeight = _labelHeight(context, theme.labelTextStyle);
 
     return GridView.builder(
       shrinkWrap: shrinkWrap,
       padding: padding,
+      physics: physics,
       itemCount: attachments.length,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: perLine < 1 ? 1 : perLine,
+        crossAxisCount: _perLine,
         crossAxisSpacing: IsmChatDimens.eight,
-        mainAxisSpacing: IsmChatDimens.twenty,
-        mainAxisExtent: tileSize + labelGap + labelHeight,
+        mainAxisSpacing: _rowGap,
+        mainAxisExtent: tileHeight + _labelGap + labelHeight,
       ),
       itemBuilder: (_, index) {
         final attachment = attachments[index];
@@ -70,8 +102,7 @@ class IsmChatAttachmentGrid extends StatelessWidget {
           key: Key('ism-attachment-tile-${attachment.attachmentType.name}'),
           attachment: attachment,
           theme: theme,
-          tileSize: tileSize,
-          labelGap: labelGap,
+          labelGap: _labelGap,
           onTap: () => onSelected(attachment.attachmentType),
         );
       },
@@ -83,7 +114,6 @@ class _AttachmentTile extends StatelessWidget {
   const _AttachmentTile({
     required this.attachment,
     required this.theme,
-    required this.tileSize,
     required this.labelGap,
     required this.onTap,
     super.key,
@@ -91,7 +121,6 @@ class _AttachmentTile extends StatelessWidget {
 
   final IsmChatBottomSheetAttachmentModel attachment;
   final IsmChatAttachmentCardTheme theme;
-  final double tileSize;
   final double labelGap;
   final VoidCallback onTap;
 
@@ -105,16 +134,18 @@ class _AttachmentTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                height: tileSize,
-                width: tileSize,
+                height: IsmChatAttachmentGrid.tileHeight,
+                width: IsmChatAttachmentGrid.tileWidth,
                 decoration: BoxDecoration(
                   color: theme.tileColor,
-                  shape: BoxShape.circle,
+                  borderRadius: BorderRadius.circular(
+                    theme.tileBorderRadius ?? IsmChatAttachmentGrid.tileHeight,
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   attachment.icon,
-                  size: tileSize / 2,
+                  size: IsmChatDimens.twentyFour,
                   color: theme.iconColors?[attachment.attachmentType] ??
                       attachment.backgroundColor,
                 ),
@@ -137,39 +168,46 @@ class _AttachmentTile extends StatelessWidget {
 
 /// Inline attachment panel shown in the keyboard area below the mobile
 /// composer (WhatsApp style). Host it in [IsmChatComposerPanelSlot], which
-/// sizes it to the keyboard height; the grid scrolls if tiles overflow.
+/// sizes it to the keyboard height.
+///
+/// A grab handle sits above the tiles; dragging the panel down closes it.
+/// With [AttachmentConfig.showInlineGallery] on (iOS / Android, photo access
+/// granted) recent photos peek below the tiles and drag up into a full
+/// gallery with Photos / Albums and multi-select.
 class IsmChatAttachmentBoard extends StatelessWidget {
-  const IsmChatAttachmentBoard({required this.onSelected, super.key});
+  const IsmChatAttachmentBoard({
+    required this.onSelected,
+    this.onAssetsPicked,
+    this.onClose,
+    super.key,
+  });
 
   /// Usually [IsmChatPageController.onAttachmentBoardItemTapped] (or the
   /// thread controller's), which closes the panel and starts the flow.
   final ValueChanged<IsmChatAttachmentType> onSelected;
 
+  /// Photos / videos picked in the inline gallery. Defaults to
+  /// [IsmChatPageController.openInlineGalleryAssets].
+  final ValueChanged<List<XFile>>? onAssetsPicked;
+
+  /// Closes the panel (drag down, after sending from the gallery). Defaults
+  /// to [IsmChatPageController.closeComposerPanels].
+  final VoidCallback? onClose;
+
   @override
-  Widget build(BuildContext context) {
-    final theme = IsmChatThemeResolver.attachmentCardFromConfig(context);
-    final radius = Radius.circular(IsmChatDimens.twentyFour);
-    return Container(
-      key: const Key('ism-attachment-board'),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: theme.backgroundColor,
-        borderRadius: BorderRadius.vertical(top: radius),
-        border: theme.borderColor == null
-            ? null
-            : Border.all(color: theme.borderColor!, width: 0.5),
-      ),
-      child: IsmChatAttachmentGrid(
+  Widget build(BuildContext context) => IsmChatAttachmentPanel(
         onSelected: onSelected,
-        padding: EdgeInsets.fromLTRB(
-          IsmChatDimens.sixteen,
-          IsmChatDimens.twentyFour,
-          IsmChatDimens.sixteen,
-          MediaQuery.viewPaddingOf(context).bottom + IsmChatDimens.sixteen,
-        ),
-      ),
-    );
-  }
+        onAssetsPicked: onAssetsPicked ??
+            (files) {
+              if (!IsmChatUtility.chatPageControllerRegistered) return;
+              IsmChatUtility.chatPageController.openInlineGalleryAssets(files);
+            },
+        onClose: onClose ??
+            () {
+              if (!IsmChatUtility.chatPageControllerRegistered) return;
+              IsmChatUtility.chatPageController.closeComposerPanels();
+            },
+      );
 }
 
 /// Attachment picker bottom sheet content, used by

@@ -279,6 +279,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'searchMessagesHint': 'Rechercher des messages',
   'searchMessagesEmptyHint':
       'Tapez un mot pour le trouver dans cette discussion',
+  'groupMembersAndOthers': "{names} et d'autres",
   'searchMatchesCount': '{current} sur {total} résultats',
   'searchNoResults': 'Aucun résultat',
   'searching': 'Recherche…',
@@ -321,6 +322,7 @@ const Map<String, String> kIsmChatLocaleFr = {
   'deleteMessageFromUser': 'Supprimer le message de {name} ?',
   'deleteMessageOtherBody':
       'Il sera supprimé pour vous uniquement. Les autres pourront toujours le voir.',
+  'messagesSelected': '{count} sélectionné(s)',
   'deleteNMessages': 'Supprimer {count} messages ?',
   'blockUserBody':
       'Ce contact ne pourra plus vous écrire. Vous pouvez le débloquer à tout moment.',
@@ -368,4 +370,14 @@ const Map<String, String> kIsmChatLocaleFr = {
       "L'enregistrement vocal n'est pas pris en charge sur cet appareil",
   'logoutTitle': 'Se déconnecter ?',
   'createGroupAlertTitle': 'Presque terminé',
+  'albums': 'Albums',
+  'galleryManageAccess': 'Gérer',
+  'galleryLimitedAccess': "Vous n'avez autorisé l'accès qu'à certaines photos",
+  'gallerySelectedCount': '{count} sélectionné(s)',
+  'galleryAlbumItems': '{count} éléments',
+  'galleryEmpty': 'Aucune photo ni vidéo',
+  'galleryClose': 'Fermer la galerie',
+  'galleryBack': 'Retour',
+  'gallerySend': 'Envoyer',
+  'gallerySelect': 'Sélectionner',
 };

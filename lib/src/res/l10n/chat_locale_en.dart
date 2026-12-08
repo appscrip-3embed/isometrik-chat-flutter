@@ -274,6 +274,7 @@ const Map<String, String> kIsmChatLocaleEn = {
   'deleteMedia': 'Delete media',
   'searchMessagesHint': 'Search messages',
   'searchMessagesEmptyHint': 'Type a word to find it in this chat',
+  'groupMembersAndOthers': '{names} and others',
   'searchMatchesCount': '{current} of {total} matches',
   'searchNoResults': 'No results',
   'searching': 'Searching…',
@@ -316,6 +317,7 @@ const Map<String, String> kIsmChatLocaleEn = {
   'deleteMessageFromUser': 'Delete message from {name}?',
   'deleteMessageOtherBody':
       'It will be removed for you only. Others can still see it.',
+  'messagesSelected': '{count} Selected',
   'deleteNMessages': 'Delete {count} messages?',
   'blockUserBody':
       "They won't be able to message you. You can unblock them anytime.",
@@ -358,4 +360,14 @@ const Map<String, String> kIsmChatLocaleEn = {
       "Voice recording isn't supported on this device",
   'logoutTitle': 'Log out?',
   'createGroupAlertTitle': 'Almost there',
+  'albums': 'Albums',
+  'galleryManageAccess': 'Manage',
+  'galleryLimitedAccess': 'You gave access to some photos only',
+  'gallerySelectedCount': '{count} selected',
+  'galleryAlbumItems': '{count} items',
+  'galleryEmpty': 'No photos or videos',
+  'galleryClose': 'Close gallery',
+  'galleryBack': 'Back',
+  'gallerySend': 'Send',
+  'gallerySelect': 'Select',
 };

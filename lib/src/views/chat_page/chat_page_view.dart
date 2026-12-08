@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_controller.dart'
+    show IsmChatInlineGallery;
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
 
 /// Main chat page view widget that displays the conversation interface.
@@ -371,9 +372,8 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
     if (IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController;
       if (controller.isMessageSeleted) {
-        // Deselect messages and prevent navigation
-        controller.isMessageSeleted = false;
-        controller.selectedMessage.clear();
+        // Leave selection mode and prevent navigation
+        controller.exitMessageSelection();
         return false;
       } else {
         // Perform cleanup and navigate back
@@ -416,6 +416,8 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
       return;
     }
     if (!GetPlatform.isAndroid) return;
+    // An expanded inline gallery collapses to the attachment panel first.
+    if (IsmChatInlineGallery.handleBack()) return;
     if (IsmChatUtility.chatPageControllerRegistered &&
         IsmChatUtility.chatPageController.isComposerPanelOpen) {
       IsmChatUtility.chatPageController.closeComposerPanels();
@@ -536,79 +538,9 @@ class _IsmChatPageView extends StatelessWidget {
               // The chat makes room for the keyboard itself
               // (IsmChatComposerPanelLayout): panels sit behind it.
               resizeToAvoidBottomInset: showsWebOverlay,
-              // App bar: Shows selection mode or normal header
-              appBar: controller.isMessageSeleted
-                  ? AppBar(
-                      systemOverlayStyle: IsmChatConfig.chatTheme
-                              .chatPageHeaderTheme?.systemUiOverlayStyle ??
-                          SystemUiOverlayStyle(
-                            statusBarBrightness: Brightness.dark,
-                            statusBarIconBrightness: Brightness.light,
-                            statusBarColor:
-                                IsmChatConfig.chatTheme.primaryColor ??
-                                    IsmChatColors.primaryColorLight,
-                          ),
-                      leading: IsmChatTapHandler(
-                        onTap: () async {
-                          controller.isMessageSeleted = false;
-                          controller.selectedMessage.clear();
-                        },
-                        child: Icon(
-                          IsmChatResponsive.isWeb(context)
-                              ? Icons.close_rounded
-                              : Icons.arrow_back_rounded,
-                        ),
-                      ),
-                      titleSpacing: IsmChatDimens.four,
-                      title: Text(
-                        '${controller.selectedMessage.length} Messages',
-                        style: IsmChatConfig
-                                .chatTheme.chatPageHeaderTheme?.titleStyle ??
-                            IsmChatStyles.w600White18,
-                      ),
-                      backgroundColor: IsmChatConfig
-                              .chatTheme.chatPageHeaderTheme?.backgroundColor ??
-                          IsmChatConfig.chatTheme.primaryColor,
-                      iconTheme: IconThemeData(
-                          color: IsmChatConfig
-                                  .chatTheme.chatPageHeaderTheme?.iconColor ??
-                              IsmChatColors.whiteColor),
-                      actions: [
-                        // Delete button for selected messages
-                        IconButton(
-                          onPressed: () async {
-                            // Convert selected messages to map format
-                            var selectedMessage =
-                                <String, IsmChatMessageModel>{};
-                            for (var i = 0;
-                                i < controller.selectedMessage.length;
-                                i++) {
-                              final message = controller.selectedMessage[i];
-                              final messageId = message.messageId ?? '';
-                              final stableKey = messageId.isNotEmpty
-                                  ? messageId
-                                  : message.key;
-                              // Add index suffix to prevent key collisions for media
-                              // groups where multiple messages can share same timestamp key.
-                              selectedMessage['${stableKey}_$i'] = message;
-                            }
-                            final allSelectedFromMe =
-                                controller.isAllMessagesFromMe();
-                            controller.showDialogForDeleteMultipleMessage(
-                              allSelectedFromMe,
-                              selectedMessage,
-                            );
-                          },
-                          icon: Icon(
-                            Icons.delete_rounded,
-                            color: IsmChatConfig
-                                    .chatTheme.chatPageHeaderTheme?.iconColor ??
-                                IsmChatColors.whiteColor,
-                          ),
-                        ),
-                      ],
-                    )
-                  : controller.isInMessageSearch
+              // App bar: in-chat search, else the chat header (which shows
+              // a close button instead of its actions while selecting).
+              appBar: controller.isInMessageSearch
                   // Typed so the nested conditional stays a PreferredSizeWidget.
                   ? const IsmChatMessageSearchHeader() as PreferredSizeWidget
                   : IsmChatPageHeader(
@@ -708,10 +640,18 @@ class _IsmChatPageView extends StatelessWidget {
                                                                     .handleMessagesScrollNotification,
                                                             child: ListView
                                                                 .builder(
+                                                              // In-chat search: the list stays put while
+                                                              // the keyboard and match bar come up.
                                                               physics:
-                                                                  const AlwaysScrollableScrollPhysics(
+                                                                  _KeepContentOnResizePhysics(
+                                                                isActive: () =>
+                                                                    controller
+                                                                        .isInMessageSearch,
                                                                 parent:
-                                                                    ClampingScrollPhysics(),
+                                                                    const AlwaysScrollableScrollPhysics(
+                                                                  parent:
+                                                                      ClampingScrollPhysics(),
+                                                                ),
                                                               ),
                                                               // Shared controller must only attach to the
                                                               // top-most chat page. Chat pages underneath
@@ -804,9 +744,14 @@ class _IsmChatPageView extends StatelessWidget {
                                             ),
                                           ),
                                   ),
+                                  // Multi-select (WhatsApp): action pill
+                                  // instead of the composer.
+                                  if (controller.isMessageSeleted) ...[
+                                    const IsmChatMessageSelectionBar(),
+                                  ]
                                   // In-chat search: match bar instead of the
                                   // composer (and its restriction banners).
-                                  if (controller.isInMessageSearch) ...[
+                                  else if (controller.isInMessageSearch) ...[
                                     const IsmChatMessageSearchNavBar(),
                                   ]
                                   // Message input restrictions and input field
@@ -970,6 +915,52 @@ class _MessagesTapArea extends StatelessWidget {
           );
         },
       );
+}
+
+/// Keeps the reversed message list visually still while its viewport
+/// resizes at the bottom (keyboard, composer <-> search match bar) and
+/// [isActive] returns true.
+///
+/// The list is reversed, so a shorter viewport would pull the content up
+/// with the keyboard. The offset moves by the size change instead, so rows
+/// keep their place on screen; when there is not enough history to absorb
+/// it, the offset is clamped (the list then moves only by the rest).
+///
+/// [isActive] is read during layout, so toggling it needs no rebuild and the
+/// scroll position (and its type chain) never changes.
+class _KeepContentOnResizePhysics extends ScrollPhysics {
+  const _KeepContentOnResizePhysics({required this.isActive, super.parent});
+
+  final bool Function() isActive;
+
+  @override
+  _KeepContentOnResizePhysics applyTo(ScrollPhysics? ancestor) =>
+      _KeepContentOnResizePhysics(
+        isActive: isActive,
+        parent: buildParent(ancestor),
+      );
+
+  @override
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    final shrink =
+        oldPosition.viewportDimension - newPosition.viewportDimension;
+    if (!isActive() || shrink.abs() < 0.5) {
+      return super.adjustPositionForNewDimensions(
+        oldPosition: oldPosition,
+        newPosition: newPosition,
+        isScrolling: isScrolling,
+        velocity: velocity,
+      );
+    }
+    return (newPosition.pixels + shrink)
+        .clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent)
+        .toDouble();
+  }
 }
 
 /// `findChildIndexCallback` for the reversed message list: maps a row's

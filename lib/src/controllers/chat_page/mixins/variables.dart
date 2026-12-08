@@ -339,6 +339,14 @@ mixin IsmChatPageVariablesMixin on GetxController {
   bool get isMessageSeleted => _isMessageSeleted.value;
   set isMessageSeleted(bool value) => _isMessageSeleted.value = value;
 
+  /// Action offered by the selection bar while [isMessageSeleted].
+  final Rx<IsmChatMessageSelectionAction> _messageSelectionAction =
+      IsmChatMessageSelectionAction.delete.obs;
+  IsmChatMessageSelectionAction get messageSelectionAction =>
+      _messageSelectionAction.value;
+  set messageSelectionAction(IsmChatMessageSelectionAction value) =>
+      _messageSelectionAction.value = value;
+
   final _selectedMessage = <IsmChatMessageModel>[].obs;
   List<IsmChatMessageModel> get selectedMessage => _selectedMessage;
   set selectedMessage(List<IsmChatMessageModel> value) =>

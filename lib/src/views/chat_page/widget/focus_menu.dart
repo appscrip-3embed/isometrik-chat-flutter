@@ -382,8 +382,9 @@ class IsmChatFocusMenu extends StatelessWidget {
     IsmChatFocusMenuType.delete,
   ];
 
-  /// Shown under a divider, like WhatsApp's "More…" section.
-  static const _menuSecondary = [IsmChatFocusMenuType.selectMessage];
+  /// Shown under a divider, like WhatsApp's "More…" section. Empty since
+  /// Select moved into Forward / Delete.
+  static const _menuSecondary = <IsmChatFocusMenuType>[];
 
   Widget _buildMobileMenu(
     BuildContext context,

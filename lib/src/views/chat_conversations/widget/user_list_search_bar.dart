@@ -28,6 +28,10 @@ class IsmChatUserListSearchBar extends StatelessWidget {
     this.searchIconSize,
     this.cursorColor,
     this.padding,
+    this.focusNode,
+    this.onSubmitted,
+    this.keepKeyboardOpen = false,
+    this.clearIcon,
   });
 
   final TextEditingController controller;
@@ -50,11 +54,25 @@ class IsmChatUserListSearchBar extends StatelessWidget {
   /// Outer padding around the field. Null uses [IsmChatDimens.edgeInsets10_4].
   final EdgeInsetsGeometry? padding;
 
+  /// Focus node of the field, e.g. to open the keyboard programmatically.
+  final FocusNode? focusNode;
+
+  /// Keyboard search key. Null hides the keyboard.
+  final ValueChanged<String>? onSubmitted;
+
+  /// Keeps the keyboard up on a tap outside the field and on clear, e.g.
+  /// when controls next to the field (match arrows) are used while typing.
+  final bool keepKeyboardOpen;
+
+  /// Icon of the clear button shown while the field has text. Null uses
+  /// [Icons.close_outlined].
+  final IconData? clearIcon;
+
   void _handleClear() {
     controller.clear();
     onChanged('');
     onClear?.call();
-    IsmChatUtility.hideKeyboard();
+    if (!keepKeyboardOpen) IsmChatUtility.hideKeyboard();
   }
 
   @override
@@ -96,6 +114,7 @@ class IsmChatUserListSearchBar extends StatelessWidget {
           valueListenable: controller,
           builder: (context, value, _) => TextField(
             controller: controller,
+            focusNode: focusNode,
             autofocus: false,
             enableSuggestions: false,
             autocorrect: false,
@@ -107,8 +126,9 @@ class IsmChatUserListSearchBar extends StatelessWidget {
                 searchTheme?.cursorColor ??
                 textFieldTheme.cursorColor,
             style: resolvedInputStyle,
-            onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
-            onSubmitted: (_) => IsmChatUtility.hideKeyboard(),
+            onTapOutside:
+                keepKeyboardOpen ? (_) {} : (_) => IsmChatUtility.hideKeyboard(),
+            onSubmitted: onSubmitted ?? (_) => IsmChatUtility.hideKeyboard(),
             onChanged: onChanged,
             decoration: InputDecoration(
               hintText: hintText ?? IsmChatStrings.searchUser,
@@ -149,7 +169,7 @@ class IsmChatUserListSearchBar extends StatelessWidget {
                       focusColor: IsmChatColors.transparent,
                       onPressed: _handleClear,
                       icon: Icon(
-                        Icons.close_outlined,
+                        clearIcon ?? Icons.close_outlined,
                         color:
                             searchTheme?.iconColor ?? resolvedInputStyle.color,
                         size: IsmChatDimens.twenty,

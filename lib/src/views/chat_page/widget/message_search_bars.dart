@@ -1,43 +1,50 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
-/// Chat page header while in-chat message search is open: a search field
-/// and a close button (WhatsApp style). See
-/// [IsmChatPageController.startMessageSearch].
+/// Chat page header while in-chat message search is open (WhatsApp style):
+/// the conversation-list search bar ([IsmChatUserListSearchBar] with its
+/// defaults, styled by [IsmChatThemeData.searchBarTheme]) as a pill, with a
+/// filled clear button while it has text, and the same round close button as
+/// multi-select ([IsmChatHeaderCloseButton]) next to it. See [IsmChatPageController.startMessageSearch].
 class IsmChatMessageSearchHeader extends StatelessWidget
     implements PreferredSizeWidget {
   const IsmChatMessageSearchHeader({super.key});
 
+  /// Same height as [IsmChatPageHeader], so opening search does not resize
+  /// the message list.
   @override
-  Size get preferredSize => Size.fromHeight(IsmChatDimens.appBarHeight);
+  Size get preferredSize => Size.fromHeight(IsmChatPageHeader.barHeight());
 
   @override
   Widget build(BuildContext context) {
     final controller = IsmChatUtility.chatPageController;
     final headerTheme = IsmChatConfig.chatTheme.chatPageHeaderTheme;
-    final searchFieldTheme =
-        IsmChatThemeResolver.searchTextFieldFromConfig(context);
-    final tokens = IsmChatDesignTokens.of(context);
-    final hostField = IsmChatThemeResolver.hasCustomSearchTextFieldTheme;
+    final searchTheme = IsmChatConfig.chatTheme.searchBarTheme;
+    final fieldTheme = IsmChatThemeResolver.textFieldFromConfig(context);
 
     final barColor = headerTheme?.backgroundColor ??
         IsmChatConfig.chatTheme.primaryColor ??
         IsmChatColors.primaryColorLight;
-    final onBar =
-        headerTheme?.iconColor ?? IsmChatDesignTokens.foregroundFor(barColor);
-    final fieldColor = hostField
-        ? searchFieldTheme.backgroundColor ?? onBar.withValues(alpha: .16)
-        : onBar.withValues(alpha: .16);
-    final inputStyle = hostField
-        ? searchFieldTheme.inputTextStyle ?? tokens.body.copyWith(color: onBar)
-        : tokens.body.copyWith(color: onBar);
-    final hintStyle = hostField
-        ? searchFieldTheme.hintTextStyle ??
-            inputStyle.copyWith(color: onBar.withValues(alpha: .6))
-        : inputStyle.copyWith(color: onBar.withValues(alpha: .6));
-    final iconColor = onBar.withValues(alpha: .85);
+    final iconColor = headerTheme?.iconColor ?? IsmChatColors.whiteColor;
+    final barHeight = preferredSize.height;
+    final fieldHeight = math.min(
+      searchTheme?.height ?? 44,
+      math.max(barHeight - 8, 0),
+    ).toDouble();
+    // Pill: corner radius is half the height.
+    final fieldBorder = searchTheme?.border ??
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(fieldHeight / 2),
+          borderSide: BorderSide(
+            color: fieldTheme.borderColor ??
+                IsmChatConfig.chatTheme.borderColor ??
+                IsmChatColors.greyColor.applyIsmOpacity(.5),
+          ),
+        );
 
     final isLightBar = barColor.computeLuminance() > 0.5;
     final overlay =
@@ -56,87 +63,41 @@ class IsmChatMessageSearchHeader extends StatelessWidget
         child: SafeArea(
           bottom: false,
           child: SizedBox(
-            height: preferredSize.height,
+            height: barHeight,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
                   Expanded(
-                    child: Container(
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: fieldColor,
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      padding: const EdgeInsets.only(left: 12, right: 4),
-                      child: Row(
-                        children: [
-                          Icon(Icons.search_rounded,
-                              color: iconColor, size: 22),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller:
-                                  controller.messageSearchTextController,
-                              focusNode: controller.messageSearchFocusNode,
-                              style: inputStyle,
-                              cursorColor: hostField
-                                  ? searchFieldTheme.cursorColor ?? onBar
-                                  : onBar,
-                              textInputAction: TextInputAction.search,
-                              decoration: InputDecoration(
-                                isCollapsed: true,
-                                border: InputBorder.none,
-                                hintText: IsmChatStrings.searchMessagesHint,
-                                hintStyle: hintStyle,
-                              ),
-                              onChanged: controller.onMessageSearchChanged,
-                              onSubmitted: (value) {
-                                controller.onMessageSearchSubmitted(value);
-                                // Keep the keyboard (and the match bar on
-                                // top of it) up, like WhatsApp.
-                                controller.messageSearchFocusNode
-                                    .requestFocus();
-                              },
-                            ),
-                          ),
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable:
-                                controller.messageSearchTextController,
-                            builder: (_, value, __) => value.text.isEmpty
-                                ? const SizedBox.shrink()
-                                : IconButton(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: EdgeInsets.zero,
-                                    tooltip: MaterialLocalizations.of(context)
-                                        .deleteButtonTooltip,
-                                    onPressed: () {
-                                      controller.messageSearchTextController
-                                          .clear();
-                                      controller.onMessageSearchChanged('');
-                                      controller.messageSearchFocusNode
-                                          .requestFocus();
-                                    },
-                                    icon: Icon(
-                                      Icons.cancel_rounded,
-                                      color: iconColor,
-                                      size: 20,
-                                    ),
-                                  ),
-                          ),
-                        ],
-                      ),
+                    child: IsmChatUserListSearchBar(
+                      controller: controller.messageSearchTextController,
+                      focusNode: controller.messageSearchFocusNode,
+                      hintText: IsmChatStrings.searchMessagesHint,
+                      height: fieldHeight,
+                      border: fieldBorder,
+                      padding: EdgeInsets.zero,
+                      // WhatsApp: a filled ⓧ clears the text, the round
+                      // button next to the field closes search.
+                      clearIcon: Icons.cancel,
+                      onClear: controller.messageSearchFocusNode.requestFocus,
+                      // ▲ / ▼ in the match bar keep the keyboard up.
+                      keepKeyboardOpen: true,
+                      onChanged: controller.onMessageSearchChanged,
+                      onSubmitted: (value) {
+                        controller.onMessageSearchSubmitted(value);
+                        // Keep the keyboard (and the match bar on top of
+                        // it) up, like WhatsApp.
+                        controller.messageSearchFocusNode.requestFocus();
+                      },
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: fieldColor,
-                    shape: const CircleBorder(),
-                    child: IconButton(
-                      tooltip: IsmChatStrings.closeSearch,
-                      onPressed: controller.closeMessageSearch,
-                      icon: Icon(Icons.close_rounded, color: onBar),
-                    ),
+                  const SizedBox(width: 10),
+                  // Same button as the multi-select (forward) close.
+                  IsmChatHeaderCloseButton(
+                    color: iconColor,
+                    background: barColor,
+                    tooltip: IsmChatStrings.closeSearch,
+                    onTap: controller.closeMessageSearch,
                   ),
                 ],
               ),

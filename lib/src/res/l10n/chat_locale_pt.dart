@@ -277,6 +277,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'searchMessagesHint': 'Pesquisar mensagens',
   'searchMessagesEmptyHint':
       'Escreva uma palavra para a encontrar nesta conversa',
+  'groupMembersAndOthers': '{names} e outros',
   'searchMatchesCount': '{current} de {total} resultados',
   'searchNoResults': 'Sem resultados',
   'searching': 'A pesquisar…',
@@ -319,6 +320,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'deleteMessageFromUser': 'Apagar mensagem de {name}?',
   'deleteMessageOtherBody':
       'Ela será apagada só para você. Os outros ainda poderão vê-la.',
+  'messagesSelected': '{count} selecionada(s)',
   'deleteNMessages': 'Apagar {count} mensagens?',
   'blockUserBody':
       'Este contato não poderá enviar mensagens para você. Você pode desbloquear quando quiser.',
@@ -366,4 +368,14 @@ const Map<String, String> kIsmChatLocalePt = {
       'A gravação de voz não é compatível com este dispositivo',
   'logoutTitle': 'Sair da conta?',
   'createGroupAlertTitle': 'Quase lá',
+  'albums': 'Álbuns',
+  'galleryManageAccess': 'Gerenciar',
+  'galleryLimitedAccess': 'Você deu acesso só a algumas fotos',
+  'gallerySelectedCount': '{count} selecionado(s)',
+  'galleryAlbumItems': '{count} itens',
+  'galleryEmpty': 'Nenhuma foto ou vídeo',
+  'galleryClose': 'Fechar galeria',
+  'galleryBack': 'Voltar',
+  'gallerySend': 'Enviar',
+  'gallerySelect': 'Selecionar',
 };

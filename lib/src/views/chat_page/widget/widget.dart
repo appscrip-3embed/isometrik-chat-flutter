@@ -8,7 +8,8 @@ export 'contact_info.dart';
 export 'conversation_info.dart';
 export 'conversation_media_widget.dart';
 export 'composer_emoji_board.dart';
-export 'composer_panel_slot.dart';
+export 'composer_panel_slot.dart'
+    hide IsmChatComposerPanelHandle, IsmChatComposerPanelScope;
 export 'emoji_board.dart';
 export 'giphy_picker_panel.dart';
 export 'focus_menu.dart';
@@ -26,6 +27,7 @@ export 'picker_widgets.dart';
 export 'reaction.dart';
 export 'reaction_button.dart';
 export 'message_search_bars.dart';
+export 'message_selection_bar.dart';
 export 'search_messge.dart';
 export 'show_profile.dart';
 export 'show_user_reaction.dart';

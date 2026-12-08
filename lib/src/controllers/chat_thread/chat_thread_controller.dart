@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -541,6 +542,16 @@ class IsmChatThreadController extends GetxController {
       IsmChatUtility.chatPageController
           .onBottomAttachmentTapped(attachmentType);
     });
+  }
+
+  /// Photos / videos picked in the thread's inline attachment gallery: sends
+  /// them as a thread reply through the chat page's media preview.
+  void onInlineGalleryAssetsPicked(List<XFile> files) {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    syncSendTarget();
+    unawaited(
+      IsmChatUtility.chatPageController.openInlineGalleryAssets(files),
+    );
   }
 
   // -------------------------------------------------------------- lifecycle
