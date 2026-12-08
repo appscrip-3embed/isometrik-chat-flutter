@@ -79,6 +79,33 @@ void main() {
     expect(checked, [IsmChatCustomMessageType.location]);
     expect(_hasLocationMessage(ctx.page), isTrue);
     expect(IsmChatUtility.isLoading, isFalse);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  // The chat is not stored locally, so it is created first; that call
+  // returns no id. Sending on with an empty conversation id used to show the
+  // bubble for a message that could never be saved, queued or sent.
+  chatTestWidgets('conversation cannot be created: nothing is shown or sent',
+      (tester, ctx) async {
+    ctx.page.conversation = directConversation();
+    _useAllowCheck(allow: true);
+    await pumpSdkScreen(tester, child: const SizedBox());
+
+    await ismChatSendPinnedLocation(
+      controller: ctx.page,
+      latitude: 12.97,
+      longitude: 77.59,
+      reverseGeocode: _office,
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await settle(tester);
+
+    expect(ctx.api.requestsForPath('/chat/conversation', method: 'POST'),
+        isNotEmpty);
+    expect(_hasLocationMessage(ctx.page), isFalse);
+    expect(ctx.api.requestsForPath('/chat/message', method: 'POST'), isEmpty);
+    expect(IsmChatUtility.isLoading, isFalse);
   });
 
   chatTestWidgets('no address: loader closes and nothing is checked or sent',

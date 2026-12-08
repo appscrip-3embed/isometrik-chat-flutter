@@ -487,8 +487,10 @@ class _MicOrSendButton extends StatelessWidget {
                 if (kIsWeb) {
                   final state = await IsmChatBlob.checkPermission('microphone');
                   if (state == 'prompt') {
-                    unawaited(Get.dialog(
-                      IsmChatAlertDialogBox(
+                    // SDK dialog helper, not Get.dialog: that needs a
+                    // GetMaterialApp and threw in hosts using MaterialApp.
+                    unawaited(IsmChatContextWidget.showDialogContext(
+                      content: IsmChatAlertDialogBox(
                         title: IsmChatStrings.micePermission,
                         cancelLabel: IsmChatStrings.okay,
                       ),
@@ -496,8 +498,8 @@ class _MicOrSendButton extends StatelessWidget {
                     await controller.recordVoice.hasPermission();
                     return;
                   } else if (state == 'denied') {
-                    await Get.dialog(
-                      IsmChatAlertDialogBox(
+                    await IsmChatContextWidget.showDialogContext(
+                      content: IsmChatAlertDialogBox(
                         title: IsmChatStrings.micePermissionBlock,
                         cancelLabel: IsmChatStrings.okay,
                       ),
@@ -618,15 +620,23 @@ class _AttachmentIconForWebState extends State<_AttachmentIconForWeb>
   late Animation<double> _buttonAnimation;
   int? toolTipIndex;
 
+  /// Owned here: its ticker comes from this state, so it is disposed with
+  /// it. The page controller only borrows it.
+  late final AnimationController _fabController;
+
+  /// The overlay entry this button inserted, if it is still showing.
+  OverlayEntry? _ownOverlayEntry;
+
   @override
   void initState() {
     toolTipIndex = null;
-    controller.fabAnimationController = AnimationController(
+    _fabController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 100),
-    );
+    )..addListener(_rebuildOverlay);
+    controller.fabAnimationController = _fabController;
     curve = CurvedAnimation(
-      parent: controller.fabAnimationController!,
+      parent: _fabController,
       curve: Curves.easeInOut,
     );
 
@@ -637,15 +647,42 @@ class _AttachmentIconForWebState extends State<_AttachmentIconForWeb>
     super.initState();
   }
 
+  @override
+  void dispose() {
+    _fabController.removeListener(_rebuildOverlay);
+    // An overlay left inserted would outlive this button on screen.
+    if (_ownOverlayEntry != null &&
+        identical(controller.attchmentOverlayEntry, _ownOverlayEntry)) {
+      controller.removeAttachmentOverlay();
+    }
+    _ownOverlayEntry = null;
+    if (identical(controller.fabAnimationController, _fabController)) {
+      controller.fabAnimationController = null;
+    }
+    _fabController.dispose();
+    super.dispose();
+  }
+
+  /// Rebuilds only this button's overlay entry. Calling setState on the
+  /// whole Overlay rebuilt every entry (the routes too) on each animation
+  /// tick, and a listener was added on every open.
+  void _rebuildOverlay() {
+    final entry = _ownOverlayEntry;
+    if (entry != null && identical(controller.attchmentOverlayEntry, entry)) {
+      entry.markNeedsBuild();
+    }
+  }
+
   void _toggle(BuildContext context) async {
     controller.textEditingController.clear();
     if (controller.showAttachment) {
       showOverLay(context);
     } else {
-      await controller.fabAnimationController?.reverse();
-      if (controller.fabAnimationController?.isDismissed == true) {
-        controller.attchmentOverlayEntry?.remove();
-        controller.attchmentOverlayEntry = null;
+      await _fabController.reverse();
+      if (!mounted) return;
+      if (_fabController.isDismissed) {
+        controller.removeAttachmentOverlay();
+        _ownOverlayEntry = null;
       }
     }
   }
@@ -653,8 +690,10 @@ class _AttachmentIconForWebState extends State<_AttachmentIconForWeb>
   void showOverLay(BuildContext context) async {
     final renderBox = context.findRenderObject() as RenderBox?;
     final size = renderBox!.size;
-    OverlayState? overlayState = Overlay.of(context);
-    controller.attchmentOverlayEntry = OverlayEntry(
+    final overlayState = Overlay.of(context);
+    // Never stack a second entry over one that is still showing.
+    controller.removeAttachmentOverlay();
+    final entry = _ownOverlayEntry = OverlayEntry(
       builder: (context) => Positioned(
         bottom: size.height + IsmChatDimens.twenty,
         child: CompositedTransformFollower(
@@ -691,7 +730,7 @@ class _AttachmentIconForWebState extends State<_AttachmentIconForWeb>
                           } else {
                             toolTipIndex = null;
                           }
-                          overlayState.setState(() {});
+                          _rebuildOverlay();
                         },
                         onTap: () {
                           controller.showAttachment =
@@ -755,12 +794,9 @@ class _AttachmentIconForWebState extends State<_AttachmentIconForWeb>
       ),
     );
 
-    controller.fabAnimationController?.addListener(() {
-      overlayState.setState(() {});
-    });
-
-    overlayState.insert(controller.attchmentOverlayEntry!);
-    await controller.fabAnimationController?.forward();
+    controller.attchmentOverlayEntry = entry;
+    overlayState.insert(entry);
+    await _fabController.forward();
   }
 
   @override

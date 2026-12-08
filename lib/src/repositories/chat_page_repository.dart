@@ -790,11 +790,32 @@ class IsmChatPageRepository {
     required String longitude,
     required String query,
   }) async {
+    // Only the host app's own key is used. The SDK used to fall back to a key
+    // compiled into the SDK, shared by (and billed to) every integration.
+    final apiKey =
+        IsmChatConfig.communicationConfig.projectConfig.googleApiKey?.trim() ??
+            '';
+    if (apiKey.isEmpty) {
+      IsmChatLog.error(
+        'Nearby place search is off: set IsmChatProjectConfig.googleApiKey '
+        '(a Places-enabled key restricted to your app).',
+      );
+      return null;
+    }
+    final name = query.trim();
     try {
       var response = await _apiWrapper.get(
-        query.trim().isNotEmpty
-            ? 'https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=$latitude,$longitude&name=$query&radius=1000000&key=${IsmChatConfig.communicationConfig.projectConfig.googleApiKey ?? IsmChatConstants.mapAPIKey}'
-            : 'https://maps.googleapis.com/maps/api/place/nearbysearch/json?location=$latitude,$longitude&radius=500&key=${IsmChatConfig.communicationConfig.projectConfig.googleApiKey ?? IsmChatConstants.mapAPIKey}',
+        // Uri.https encodes the typed query (`&`, `#`, `+` broke the URL).
+        Uri.https(
+          'maps.googleapis.com',
+          '/maps/api/place/nearbysearch/json',
+          {
+            'location': '$latitude,$longitude',
+            if (name.isNotEmpty) 'name': name,
+            'radius': name.isNotEmpty ? '1000000' : '500',
+            'key': apiKey,
+          },
+        ).toString(),
         headers: {},
       );
       if (response.hasError) {

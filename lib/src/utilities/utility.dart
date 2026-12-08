@@ -8,8 +8,6 @@ import 'dart:math';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
-import 'package:encrypt/encrypt.dart' as encrypt;
-import 'package:encrypt/encrypt.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -30,6 +28,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart' as path_provider;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:pointycastle/export.dart' as pc;
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -288,16 +287,50 @@ class IsmChatUtility {
     return header;
   }
 
+  /// Obfuscates [body] for the `messageEncrypted` option.
+  ///
+  /// **Not end-to-end encryption.** The key is derived only from
+  /// [conversationId], which the server and every recipient already know, so
+  /// this hides text from casual inspection but not from the backend or
+  /// anyone holding the payload. Real confidentiality needs per-user keys and
+  /// a key exchange.
   static String encryptMessage(String body, String conversationId) {
     if (conversationId.isEmpty) return body;
-    final bytes = sha256.convert(utf8.encode(conversationId)).bytes;
-    final key = encrypt.Key(Uint8List.fromList(bytes));
-    final iv = encrypt.IV.fromLength(12);
-    final encrypter = encrypt.Encrypter(
-      encrypt.AES(key, mode: encrypt.AESMode.gcm),
+    // AES-GCM must never reuse a nonce under the same key: a fresh random
+    // 96-bit IV per message.
+    final iv = Uint8List.fromList(
+      List<int>.generate(12, (_) => _secureRandom.nextInt(256)),
     );
-    final encrypted = encrypter.encrypt(body, iv: iv);
-    return '${iv.base64}:${encrypted.base64}';
+    final encrypted = _aesGcm(
+      forEncryption: true,
+      conversationId: conversationId,
+      iv: iv,
+      input: Uint8List.fromList(utf8.encode(body)),
+    );
+    return '${base64Encode(iv)}:${base64Encode(encrypted)}';
+  }
+
+  static final Random _secureRandom = Random.secure();
+
+  /// AES-256-GCM with a 128-bit tag and no associated data, keyed by
+  /// SHA-256 of [conversationId]: byte-for-byte what the `encrypt` package
+  /// produced, so messages sent or stored before the switch still decrypt.
+  /// Throws when the tag does not verify.
+  static Uint8List _aesGcm({
+    required bool forEncryption,
+    required String conversationId,
+    required Uint8List iv,
+    required Uint8List input,
+  }) {
+    final key = Uint8List.fromList(
+      sha256.convert(utf8.encode(conversationId)).bytes,
+    );
+    final cipher = pc.GCMBlockCipher(pc.AESEngine())
+      ..init(
+        forEncryption,
+        pc.AEADParameters(pc.KeyParameter(key), 128, iv, Uint8List(0)),
+      );
+    return cipher.process(input);
   }
 
   static String decryptMessage(String body, String conversationId) {
@@ -315,14 +348,13 @@ class IsmChatUtility {
     }
     String result;
     try {
-      final iv = encrypt.IV.fromBase64(parts[0]);
-      final encryptedText = parts[1];
-      final keyBytes = sha256.convert(utf8.encode(conversationId)).bytes;
-      final key = encrypt.Key(Uint8List.fromList(keyBytes));
-      final encrypter = encrypt.Encrypter(
-        encrypt.AES(key, mode: AESMode.gcm),
+      final decrypted = _aesGcm(
+        forEncryption: false,
+        conversationId: conversationId,
+        iv: base64Decode(parts[0]),
+        input: base64Decode(parts[1]),
       );
-      result = encrypter.decrypt64(encryptedText, iv: iv);
+      result = utf8.decode(decrypted, allowMalformed: true);
     } catch (_) {
       result = body;
     }
@@ -653,41 +685,154 @@ class IsmChatUtility {
     }
   }
 
+  /// Folder under the app documents directory that holds downloaded chat
+  /// attachments. Removed on logout by [clearDownloadedFiles].
+  static const String downloadsFolderName = 'ism_chat_downloads';
+
+  /// Local copy of a chat attachment, downloaded once when [urlPath] is an
+  /// `http(s)` URL. A local [urlPath] is returned unchanged.
+  ///
+  /// [fileName] comes from the message, so the sender chooses it. Only its
+  /// last path segment is used, and every URL gets its own folder under
+  /// [downloadsFolderName]. A name such as `../x` or
+  /// `<db>/<db>_conversation.hive` therefore cannot reach the chat database or
+  /// any other app file (which Open/Share would then hand to another app), and
+  /// two different files with the same name no longer open each other.
+  ///
+  /// Throws when the download fails or the server answers with a non-2xx
+  /// status, instead of saving the error page as the file.
   static Future<File> makeDirectoryWithUrl({
     required String urlPath,
     required String fileName,
   }) async {
-    File? file;
-    String? path;
-    if (urlPath.isValidUrl) {
-      final url = Uri.parse(urlPath);
-      final response = await http.get(url);
-      final bytes = response.bodyBytes;
-      final documentsDir =
-          (await path_provider.getApplicationDocumentsDirectory()).path;
-      path = '$documentsDir/$fileName';
-      if (!File(path).existsSync()) {
-        file = File(path);
-        await file.writeAsBytes(bytes);
-      }
-    } else {
-      final documentsDir =
-          (await path_provider.getApplicationDocumentsDirectory()).path;
-      path = '$documentsDir/$fileName';
-      if (!File(path).existsSync()) {
-        file = File(path);
-        try {
-          final bytes = await file.readAsBytes();
-          await file.writeAsBytes(bytes);
-        } catch (_) {
-          return File(urlPath);
-        }
-      }
+    final uri = Uri.tryParse(urlPath.trim());
+    final isRemote =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+    if (!isRemote) {
+      return File(urlPath);
     }
-    if (file != null) {
+    final documentsDir =
+        (await path_provider.getApplicationDocumentsDirectory()).path;
+    final urlKey =
+        sha256.convert(utf8.encode(urlPath.trim())).toString().substring(0, 24);
+    final folder = Directory('$documentsDir/$downloadsFolderName/$urlKey');
+    final file = File(
+      '${folder.path}/${safeFileName(
+        fileName,
+        fallback: safeFileName(uri.pathSegments.lastOrNull ?? ''),
+      )}',
+    );
+    if (await file.exists() && await file.length() > 0) {
       return file;
     }
-    return File(path);
+    final response = await http.get(uri).timeout(const Duration(minutes: 5));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw HttpException(
+        'Attachment download failed (${response.statusCode})',
+        uri: uri,
+      );
+    }
+    await folder.create(recursive: true);
+    // Write under a temporary name first: an interrupted write must not leave
+    // a truncated file that the next tap opens as the cached copy.
+    final partial = File('${file.path}.part');
+    await partial.writeAsBytes(response.bodyBytes, flush: true);
+    return partial.rename(file.path);
+  }
+
+  /// A single, safe file name built from [name], which may come from another
+  /// user: path separators and reserved characters are replaced, leading dots
+  /// removed (no `..`, no hidden files) and the length capped with the
+  /// extension kept. Returns [fallback] (or `file`) when nothing is left.
+  static String safeFileName(String name, {String fallback = 'file'}) {
+    var safe = name
+        .split(RegExp(r'[/\\]'))
+        .last
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F:*?"<>|]'), '_')
+        .trim()
+        .replaceFirst(RegExp(r'^\.+'), '')
+        .trim();
+    const maxLength = 120;
+    if (safe.length > maxLength) {
+      final dot = safe.lastIndexOf('.');
+      final ext = dot > 0 && safe.length - dot <= 10 ? safe.substring(dot) : '';
+      safe = '${safe.substring(0, maxLength - ext.length)}$ext';
+    }
+    if (safe.isEmpty) {
+      return fallback.isEmpty ? 'file' : fallback;
+    }
+    return safe;
+  }
+
+  /// Deletes every attachment downloaded by [makeDirectoryWithUrl]. Called on
+  /// logout so the next account on this device cannot open them.
+  static Future<void> clearDownloadedFiles() async {
+    if (kIsWeb) return;
+    try {
+      final documentsDir =
+          (await path_provider.getApplicationDocumentsDirectory()).path;
+      final folder = Directory('$documentsDir/$downloadsFolderName');
+      if (await folder.exists()) {
+        await folder.delete(recursive: true);
+      }
+    } catch (e, st) {
+      IsmChatLog.error('Clearing downloaded chat files failed: $e', st);
+    }
+  }
+
+  /// Drops the cache of decrypted message bodies (see [decryptMessage]).
+  /// Called on logout so plaintext of the previous account is not kept.
+  static void clearDecryptedBodiesCache() => _decryptedBodies.clear();
+
+  /// The map link to open for a location message, or `null` when it has none
+  /// that is safe to open.
+  ///
+  /// The body and attachment URL come from the sender, and the bubble looks
+  /// like a map, so a crafted message could otherwise open a phishing page or
+  /// another app's deep link (`upi://pay?...`, `intent://...`) from a tap on
+  /// "a location". Only an `http(s)` link to a known map service is used as
+  /// is (it keeps the place id); otherwise a Google Maps link is built from
+  /// the attachment coordinates.
+  static Uri? locationMessageUri(IsmChatMessageModel message) {
+    final attachment = message.attachments?.firstOrNull;
+    for (final candidate in [message.body, attachment?.mediaUrl ?? '']) {
+      final uri = Uri.tryParse(candidate.trim());
+      if (uri != null && isMapServiceLink(uri)) return uri;
+    }
+    final lat = attachment?.latitude;
+    final lng = attachment?.longitude;
+    // Missing coordinates are parsed as 0, so (0, 0) means "none".
+    if (lat == null ||
+        lng == null ||
+        !lat.isFinite ||
+        !lng.isFinite ||
+        lat.abs() > 90 ||
+        lng.abs() > 180 ||
+        (lat == 0 && lng == 0)) {
+      return null;
+    }
+    return Uri.https('www.google.com', '/maps/search/', {
+      'api': '1',
+      'query': '$lat,$lng',
+    });
+  }
+
+  /// Whether [uri] is an `http(s)` link to a map service (Google Maps, Apple
+  /// Maps, OpenStreetMap). Generic shorteners and Google's `/url` redirect
+  /// are not accepted.
+  static bool isMapServiceLink(Uri uri) {
+    if (uri.scheme != 'https' && uri.scheme != 'http') return false;
+    final host = uri.host.toLowerCase();
+    final path = uri.path.toLowerCase();
+    if (host == 'maps.google.com' ||
+        host == 'maps.apple.com' ||
+        host == 'maps.app.goo.gl' ||
+        host == 'openstreetmap.org' ||
+        host == 'www.openstreetmap.org') {
+      return true;
+    }
+    return (host == 'google.com' || host == 'www.google.com') &&
+        (path == '/maps' || path.startsWith('/maps/'));
   }
 
   /// call function for permission for local storage
@@ -1081,16 +1226,16 @@ class IsmChatUtility {
     required String url,
     String extension = '',
   }) {
-    final trimmed = fileName.trim();
-    if (trimmed.isNotEmpty) return trimmed;
-
-    if (url.isValidUrl) {
-      final fromUrl = basename(Uri.parse(url).path);
-      if (fromUrl.isNotEmpty) return fromUrl;
-    }
-
     final ext = extension.trim().toLowerCase();
-    return ext.isNotEmpty ? 'file.$ext' : 'file';
+    final generic = ext.isNotEmpty ? 'file.$ext' : 'file';
+    final fromUrl = url.isValidUrl ? basename(Uri.parse(url).path) : '';
+    // [fileName] is chosen by the sender and is joined to a directory path
+    // when saving. Returned as is, `../x` or an absolute path wrote the
+    // download over any file the app owns (the chat database included).
+    return safeFileName(
+      fileName,
+      fallback: safeFileName(fromUrl, fallback: generic),
+    );
   }
 
   /// Guarantees [name] ends with [extension] for gallery save APIs.

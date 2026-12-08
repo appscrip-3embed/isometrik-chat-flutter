@@ -338,6 +338,16 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
           IsmChatDimens.twenty;
     }
     OverlayState? overlayState = Overlay.of(context);
+    // Built once. The builder used to wrap `animation` in a new
+    // CurvedAnimation on every frame, so the chain (and the status listeners
+    // it adds to the hold controller) grew each frame and the curve was
+    // applied again and again, turning the open animation into a jump.
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeInOutCubic,
+    );
+    // Never stack a second menu over one that is still showing.
+    _controller.removeMessageHoldOverlay();
     _controller.messageHoldOverlayEntry = OverlayEntry(
       maintainState: true,
       builder: (context) => Positioned(
@@ -353,20 +363,12 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
         child: Material(
           color: Colors.transparent,
           child: AnimatedBuilder(
-            animation: animation,
-            builder: (_, child) {
-              animation = Tween<double>(begin: 0, end: 1).animate(
-                CurvedAnimation(
-                  parent: animation,
-                  curve: Curves.easeInOutCubic,
-                ),
-              );
-              return IsmChatFocusMenu(
-                message,
-                pageController: _controller,
-                animation: animation,
-              );
-            },
+            animation: curved,
+            builder: (_, child) => IsmChatFocusMenu(
+              message,
+              pageController: _controller,
+              animation: curved,
+            ),
           ),
         ),
       ),

@@ -57,6 +57,7 @@ mixin IsmChatDelegateInitializationMixin {
     IsmChatConfig.httpClient = httpClient;
     IsmChatConfig.isMonthFirst = isMonthFirst;
     IsmChatConfig.configInitilized = true;
+    (this as IsmChatDelegate)._onChatSessionStarted();
     initTimer.checkpoint('config applied');
 
     try {
@@ -106,6 +107,8 @@ mixin IsmChatDelegateInitializationMixin {
       initTimer: initTimer,
     );
     initTimer.finish('SDK ready');
+    // A notification tapped before initialize() (cold start).
+    (this as IsmChatDelegate)._replayQueuedNotification();
   }
 
   /// Initializes the MQTT connection with the provided configuration.

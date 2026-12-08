@@ -61,6 +61,7 @@ fields are left out, so the map can go straight into breadcrumb `data`.
 | internal | `chat_page_arguments_invalid` | false | Route arguments were not a map. A fallback was used |
 | internal | `camera_dispose_failed` | false | Camera cleanup race (harmless) |
 | internal | `attachment_overlay_remove_failed` | false | Overlay already removed (harmless) |
+| internal | `message_overlay_remove_failed` | false | Message focus-menu overlay already removed (harmless) |
 
 Behavior unchanged from earlier versions:
 

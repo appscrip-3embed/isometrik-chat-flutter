@@ -49,7 +49,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
           if (_controller.showAttachment) {
             await _controller.fabAnimationController?.reverse();
             if (_controller.fabAnimationController?.isDismissed == true) {
-              _controller.attchmentOverlayEntry?.remove();
+              removeAttachmentOverlay();
             }
             _controller.showAttachment = false;
           }
@@ -131,7 +131,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
   Future<void> _dismissAttachmentOnScroll() async {
     await _controller.fabAnimationController?.reverse();
     if (_controller.fabAnimationController?.isDismissed == true) {
-      _controller.attchmentOverlayEntry?.remove();
+      removeAttachmentOverlay();
     }
     _controller.showAttachment = false;
   }
@@ -236,8 +236,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
         _controller.messageHoldOverlayEntry != null) {
       await _controller.holdController?.reverse();
       if (_controller.holdController?.isDismissed == true) {
-        _controller.messageHoldOverlayEntry?.remove();
-        _controller.messageHoldOverlayEntry = null;
+        removeMessageHoldOverlay();
       }
     }
     _controller.closeAttachmentOverlayForWeb();
@@ -250,21 +249,54 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
       await _controller.fabAnimationController?.reverse();
       if (_controller.fabAnimationController?.isDismissed == true &&
           _controller.attchmentOverlayEntry != null) {
-        try {
-          _controller.attchmentOverlayEntry?.remove();
-          _controller.attchmentOverlayEntry = null;
-          _controller.showAttachment = !_controller.showAttachment;
-        } catch (e, st) {
-          // Overlay already removed (double close); harmless.
-          IsmChatLog.info('Attachment overlay remove failed: $e');
-          IsmChatSdkEvents.internal(
-            'attachment_overlay_remove_failed',
-            isError: false,
-            error: e,
-            stackTrace: st,
-          );
-        }
+        removeAttachmentOverlay();
+        // Closed now, whatever the flag said: toggling it re-opened the
+        // panel state when it was already false.
+        _controller.showAttachment = false;
       }
+    }
+  }
+
+  /// Takes the web attachment overlay off screen at once and forgets it.
+  ///
+  /// Every removal must clear [IsmChatPageController.attchmentOverlayEntry]:
+  /// the scroll handlers removed the entry but kept it, so
+  /// [IsmChatPageController.hasOverlay] stayed true and the message list
+  /// stayed behind its AbsorbPointer until the page was reopened, and the
+  /// next close removed the entry again, which throws.
+  void removeAttachmentOverlay() {
+    final entry = _controller.attchmentOverlayEntry;
+    if (entry == null) return;
+    _controller.attchmentOverlayEntry = null;
+    _removeAndDisposeOverlayEntry(entry, 'attachment_overlay_remove_failed');
+  }
+
+  /// Takes the message focus-menu overlay (web) off screen at once and
+  /// forgets it.
+  void removeMessageHoldOverlay() {
+    final entry = _controller.messageHoldOverlayEntry;
+    if (entry == null) return;
+    _controller.messageHoldOverlayEntry = null;
+    _removeAndDisposeOverlayEntry(entry, 'message_overlay_remove_failed');
+  }
+
+  void _removeAndDisposeOverlayEntry(OverlayEntry entry, String event) {
+    try {
+      entry.remove();
+    } catch (e, st) {
+      // Already removed elsewhere (double close); harmless.
+      IsmChatLog.info('Overlay remove failed: $e');
+      IsmChatSdkEvents.internal(
+        event,
+        isError: false,
+        error: e,
+        stackTrace: st,
+      );
+    }
+    try {
+      entry.dispose();
+    } catch (_) {
+      // Already disposed.
     }
   }
 

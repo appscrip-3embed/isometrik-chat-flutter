@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:custom_will_pop_scope/custom_will_pop_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -403,19 +402,25 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
       hasChatPageAbove: _hasChatPageAbove,
     );
 
-    return CustomWillPopScope(
-      onWillPop: () async {
-        if (!GetPlatform.isAndroid) return false;
+    // PopScope rather than the old custom_will_pop_scope wrapper: on iOS that
+    // wrapper popped the route itself on any rightward drag, skipping the
+    // cleanup in [navigateBack] and popping the host's screen when the chat
+    // is embedded (tagged); on web the same drag threw (dart:io Platform).
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || !GetPlatform.isAndroid) return;
         // Back closes an open emoji / attachment panel first (WhatsApp).
         if (IsmChatUtility.chatPageControllerRegistered &&
             IsmChatUtility.chatPageController.isComposerPanelOpen) {
           IsmChatUtility.chatPageController.closeComposerPanels();
-          return false;
+          return;
         }
-        return IsmChat.i.chatPageTag == null ? await navigateBack() : false;
+        // navigateBack pops the route itself.
+        if (IsmChat.i.chatPageTag == null) await navigateBack();
       },
       child: GetPlatform.isIOS
-          ? _SwipeGestureDetector(
+          ? IsmChatSwipeBackDetector(
               onSwipeRight: IsmChat.i.chatPageTag == null ? navigateBack : null,
               child: _IsmChatPageView(
                 attachMessagesScrollController: attachMessagesScrollController,
@@ -973,60 +978,6 @@ class _MessageNotAllowedWidget extends StatelessWidget {
           ),
         ),
       );
-}
-
-/// Custom gesture detector that requires a deliberate swipe gesture to trigger navigation.
-///
-/// This widget prevents accidental navigation by requiring both:
-/// - A minimum drag distance (100 pixels)
-/// - A minimum velocity (300 pixels per second)
-///
-/// This ensures only intentional swipe gestures trigger the back navigation.
-class _SwipeGestureDetector extends StatefulWidget {
-  const _SwipeGestureDetector({
-    required this.child,
-    this.onSwipeRight,
-  });
-
-  final Widget child;
-  final VoidCallback? onSwipeRight;
-
-  @override
-  State<_SwipeGestureDetector> createState() => _SwipeGestureDetectorState();
-}
-
-class _SwipeGestureDetectorState extends State<_SwipeGestureDetector> {
-  double _dragDistance = 0.0;
-  static const double _minDragDistance = 100.0;
-  static const double _minVelocity = 300.0;
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.onSwipeRight == null) {
-      return widget.child;
-    }
-
-    return GestureDetector(
-      onHorizontalDragStart: (_) {
-        _dragDistance = 0.0;
-      },
-      onHorizontalDragUpdate: (details) {
-        // Only track rightward swipes (positive dx)
-        if (details.delta.dx > 0) {
-          _dragDistance += details.delta.dx;
-        }
-      },
-      onHorizontalDragEnd: (details) {
-        final velocity = details.velocity.pixelsPerSecond.dx;
-        // Require both minimum distance and velocity for a deliberate swipe
-        if (_dragDistance >= _minDragDistance && velocity >= _minVelocity) {
-          widget.onSwipeRight?.call();
-        }
-        _dragDistance = 0.0;
-      },
-      child: widget.child,
-    );
-  }
 }
 
 /// `findChildIndexCallback` for the reversed message list: maps a row's

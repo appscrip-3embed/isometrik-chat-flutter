@@ -145,8 +145,14 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     }
   }
 
+  /// Set once [_dispose] has run: both [onClose] and [dispose] call it, and
+  /// disposing a controller, scroll controller or overlay entry twice throws.
+  bool _resourcesDisposed = false;
+
   /// Disposes of all resources used by the controller.
   void _dispose() {
+    if (_resourcesDisposed) return;
+    _resourcesDisposed = true;
     _controller._disposeComposerDraft();
     if (_controller.areCamerasInitialized) {
       try {
@@ -172,11 +178,15 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller._pendingMessagesReloadId = null;
     _controller.messagesScrollController.dispose();
     _controller.searchMessageScrollController.dispose();
-    _controller.attchmentOverlayEntry?.dispose();
-    _controller.messageHoldOverlayEntry?.dispose();
-    _controller.attchmentOverlayEntry?.dispose();
-    _controller.fabAnimationController?.dispose();
+    // Remove before dispose: disposing an entry that is still inserted
+    // throws, and the attachment entry was disposed twice here.
+    _controller
+      ..removeAttachmentOverlay()
+      ..removeMessageHoldOverlay();
+    // fabAnimationController is created and disposed by the web composer's
+    // attachment button, which owns its ticker.
     _controller.holdController?.dispose();
+    _controller.holdController = null;
     _controller.ifTimerMounted();
     // Stops an in-progress recording (mic indicator) and frees the recorder.
     _controller.forRecordTimer?.cancel();
@@ -394,6 +404,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         if (!IsmChatUtility.chatPageControllerRegistered) {
           t.cancel();
           _controller.conversationDetailsApTimer?.cancel();
+          return;
+        }
+        // Nothing on screen to refresh while the app is in the background,
+        // and each tick downloads the member list (large for big groups).
+        // The first tick after resume catches up.
+        if (Get.isRegistered<IsmChatMqttController>() &&
+            Get.find<IsmChatMqttController>().isAppInBackground) {
           return;
         }
         if (_controller.conversation?.conversationId != null ||

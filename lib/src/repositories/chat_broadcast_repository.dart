@@ -138,7 +138,7 @@ class IsmChatBroadcastRepository {
             '${IsmChatAPI.chatGroupCastMember}?groupcastId=$groupcastId&sort=$sort&skip=$skip&limit=$limit';
       } else {
         url =
-            '${IsmChatAPI.chatGroupCastMember}?groupcastId=$groupcastId&searchTag=$searchTag&sort=$sort&skip=$skip&limit=$limit';
+            '${IsmChatAPI.chatGroupCastMember}?groupcastId=$groupcastId&searchTag=${Uri.encodeComponent(searchTag ?? '')}&sort=$sort&skip=$skip&limit=$limit';
       }
       var response = await _apiWrapper.get(
         url,
@@ -195,7 +195,7 @@ class IsmChatBroadcastRepository {
             '${IsmChatAPI.chatGroupCastEligibleMember}?groupcastId=$groupcastId&sort=$sort&skip=$skip&limit=$limit';
       } else {
         url =
-            '${IsmChatAPI.chatGroupCastEligibleMember}?groupcastId=$groupcastId&searchTag=$searchTag&sort=$sort&skip=$skip&limit=$limit';
+            '${IsmChatAPI.chatGroupCastEligibleMember}?groupcastId=$groupcastId&searchTag=${Uri.encodeComponent(searchTag ?? '')}&sort=$sort&skip=$skip&limit=$limit';
       }
       var response = await _apiWrapper.get(
         url,

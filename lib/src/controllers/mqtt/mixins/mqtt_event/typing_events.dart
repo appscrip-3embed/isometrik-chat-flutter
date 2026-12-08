@@ -12,6 +12,11 @@ import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/va
 /// Minimum gap between conversation-details refreshes triggered by typing.
 const Duration _typingDetailsRefreshInterval = Duration(seconds: 30);
 
+/// How long a typist stays shown after their latest typing event. Longer
+/// than the sender's resend interval (3 s, see `notifyTyping`) plus network
+/// jitter, so continuous typing shows continuously.
+const Duration _typingVisibleFor = Duration(seconds: 4);
+
 mixin IsmChatMqttEventTypingEventsMixin {
   /// Handles a typing event.
   ///
@@ -47,13 +52,16 @@ mixin IsmChatMqttEventTypingEventsMixin {
         conversationId: actionModel.conversationId ?? '',
         userName: actionModel.userDetails?.userName ?? '',
       );
-      (self as IsmChatMqttEventVariablesMixin).typingUsers.add(user);
-      await Future.delayed(
-        const Duration(seconds: 2),
-        () {
-          (self as IsmChatMqttEventVariablesMixin).typingUsers.remove(user);
-        },
-      );
+      // One entry per typist, kept while their events keep coming. Each event
+      // used to add a copy shown for a fixed 2 s, while senders notify only
+      // every few seconds, so the indicator flickered during typing.
+      final state = self as IsmChatMqttEventVariablesMixin;
+      state.typingExpiryTimers.remove(user)?.cancel();
+      if (!state.typingUsers.contains(user)) state.typingUsers.add(user);
+      state.typingExpiryTimers[user] = Timer(_typingVisibleFor, () {
+        state.typingExpiryTimers.remove(user);
+        state.typingUsers.remove(user);
+      });
     }
   }
 }

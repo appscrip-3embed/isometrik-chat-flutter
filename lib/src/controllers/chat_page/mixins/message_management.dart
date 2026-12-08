@@ -30,24 +30,33 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     );
   }
 
+  /// Minimum gap between typing notifications for one chat. Receivers keep
+  /// a typist shown for 4 s after each one (see `handleTypingEvent`).
+  static const Duration _typingNotifyInterval = Duration(seconds: 3);
+
   /// Notifies typing status to other users.
+  ///
+  /// Sends on the first keystroke, then at most once per
+  /// [_typingNotifyInterval] while typing continues. The old version waited
+  /// 2 s before the first send (a short message arrived before its
+  /// "typing…"), sent once per 6 s (the indicator dropped out mid-typing),
+  /// and its timer still fired after the chat was closed.
   void notifyTyping() {
-    if (_controller.isTyping) {
-      _controller.isTyping = false;
-      var tickTick = 0;
-      Timer.periodic(const Duration(seconds: 2), (timer) async {
-        if (tickTick == 0) {
-          await _controller.viewModel.notifyTyping(
-            conversationId: _controller.conversation?.conversationId ?? '',
-          );
-        }
-        if (tickTick == 2) {
-          _controller.isTyping = true;
-          timer.cancel();
-        }
-        tickTick++;
-      });
+    final conversationId = _controller.conversation?.conversationId ?? '';
+    if (conversationId.isEmpty) return;
+    final now = DateTime.now();
+    final last = _controller._typingNotifiedAt;
+    if (last != null &&
+        _controller._typingNotifiedConversationId == conversationId &&
+        now.difference(last) < _typingNotifyInterval) {
+      return;
     }
+    _controller
+      .._typingNotifiedAt = now
+      .._typingNotifiedConversationId = conversationId;
+    unawaited(
+      _controller.viewModel.notifyTyping(conversationId: conversationId),
+    );
   }
 
   /// Updates the last message in the conversation.

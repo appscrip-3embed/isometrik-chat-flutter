@@ -587,14 +587,7 @@ class IsmChatDBWrapper {
     if (id.isEmpty) return null;
 
     final epoch = _sessionEpoch;
-    final queueKey = '${dbBox.name}:$id';
-    final previous = _conversationWriteQueues[queueKey] ?? Future<void>.value();
-    final gate = Completer<void>();
-    _conversationWriteQueues[queueKey] = gate.future;
-
-    // A failed earlier writer must not block every later message.
-    await previous.catchError((Object _) {});
-    try {
+    return _inConversationQueue(id, dbBox, () async {
       if (epoch != _sessionEpoch) return null;
       final current = await getConversation(id, dbBox: dbBox);
       final next = await update(current);
@@ -603,6 +596,28 @@ class IsmChatDBWrapper {
       if (!saved) return null;
       _noteOpenChatMessagesSaved(id);
       return next;
+    });
+  }
+
+  /// Runs [task] after every earlier writer of the same stored conversation
+  /// has finished, and before any later one starts.
+  ///
+  /// Must not be awaited from inside another task of the same conversation:
+  /// it would wait for itself.
+  Future<T> _inConversationQueue<T>(
+    String conversationId,
+    IsmChatDbBox dbBox,
+    Future<T> Function() task,
+  ) async {
+    final queueKey = '${dbBox.name}:${conversationId.trim()}';
+    final previous = _conversationWriteQueues[queueKey] ?? Future<void>.value();
+    final gate = Completer<void>();
+    _conversationWriteQueues[queueKey] = gate.future;
+
+    // A failed earlier writer must not block every later message.
+    await previous.catchError((Object _) {});
+    try {
+      return await task();
     } finally {
       if (!gate.isCompleted) {
         gate.complete();
@@ -790,13 +805,40 @@ class IsmChatDBWrapper {
     return messgges;
   }
 
+  /// Map key to store [message] under in [messages] without replacing a
+  /// different message.
+  ///
+  /// Rows are keyed by the sender's send time in milliseconds
+  /// (`IsmChatMessageModel.key`). Two messages sent in the same millisecond,
+  /// such as two people posting in a busy group, shared that key, and the
+  /// later write silently replaced the earlier row in the local copy (and the
+  /// chat never fetched it again). Such a message now gets
+  /// `'<time>:<messageId>'`. The same message still replaces its own row:
+  /// same id, or this device's pending copy that has no id yet.
+  static String storageKeyFor(
+    Map<String, IsmChatMessageModel> messages,
+    IsmChatMessageModel message,
+  ) {
+    final key = message.key;
+    final id = message.messageId?.trim() ?? '';
+    if (id.isEmpty) return key;
+    final suffixed = '$key:$id';
+    if (messages.containsKey(suffixed)) return suffixed;
+    final current = messages[key];
+    if (current == null) return key;
+    final currentId = current.messageId?.trim() ?? '';
+    if (currentId == id) return key;
+    if (currentId.isEmpty && current.sentByMe == message.sentByMe) return key;
+    return suffixed;
+  }
+
   /// One canonical call row per [meetingId]; keeps earliest [sentAt] as map key.
   static Map<String, IsmChatMessageModel> mergeCallMessageIntoMap(
     Map<String, IsmChatMessageModel> messages,
     IsmChatMessageModel incoming,
   ) {
     if (!incoming.isSdkCallBubbleMessage || incoming.meetingId.isNullOrEmpty) {
-      messages[incoming.key] = incoming;
+      messages[storageKeyFor(messages, incoming)] = incoming;
       return messages;
     }
 
@@ -810,7 +852,7 @@ class IsmChatDBWrapper {
     }
 
     if (existing == null) {
-      messages[incoming.key] = incoming;
+      messages[storageKeyFor(messages, incoming)] = incoming;
       return messages;
     }
 
@@ -916,11 +958,11 @@ class IsmChatDBWrapper {
             messages: {message.key: message},
           );
         }
-        return latest.copyWith(
-          messages: Map<String, IsmChatMessageModel>.from(
-            latest.messages ?? const {},
-          )..[message.key] = message,
+        final messages = Map<String, IsmChatMessageModel>.from(
+          latest.messages ?? const {},
         );
+        messages[storageKeyFor(messages, message)] = message;
+        return latest.copyWith(messages: messages);
       },
     );
   }
@@ -1010,25 +1052,26 @@ class IsmChatDBWrapper {
     );
   }
 
+  /// Deletes one stored conversation, or its row of pending messages.
+  ///
+  /// Runs in the [updateConversation] queue of that conversation: a writer
+  /// that had already read it (an incoming message, a receipt) saved it back
+  /// right after the delete. Deleting a missing key is a no-op, so the stored
+  /// document (every message) is no longer decoded first.
   Future<void> removeConversation(String conversationId,
       [IsmChatDbBox dbBox = IsmChatDbBox.main]) async {
-    switch (dbBox) {
-      case IsmChatDbBox.main:
-        var conversation = await getConversation(conversationId, dbBox: dbBox);
-
-        if (conversation != null) {
-          await chatConversationBox.delete(conversationId);
+    if (conversationId.trim().isNotEmpty) {
+      await _inConversationQueue(conversationId, dbBox, () async {
+        switch (dbBox) {
+          case IsmChatDbBox.main:
+            await chatConversationBox.delete(conversationId);
+          case IsmChatDbBox.pending:
+            await pendingMessageBox.delete(conversationId);
         }
-        await removeDraftsOfConversation(conversationId);
-
-        break;
-      case IsmChatDbBox.pending:
-        var pendingConversation =
-            await getConversation(conversationId, dbBox: dbBox);
-        if (pendingConversation != null) {
-          await pendingMessageBox.delete(conversationId);
-        }
-        break;
+      });
+    }
+    if (dbBox == IsmChatDbBox.main) {
+      await removeDraftsOfConversation(conversationId);
     }
   }
 
