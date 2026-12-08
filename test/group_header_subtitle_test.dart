@@ -9,14 +9,18 @@ import 'helpers/test_bootstrap.dart';
 void main() {
   setUp(configureChatSdk);
 
-  String subtitle(List<UserDetails> members) =>
-      IsmChatPageHeader.groupMembersSubtitle(members, myUserId: kMeId);
+  String subtitle(List<UserDetails> members, {int? membersCount}) =>
+      IsmChatPageHeader.groupMembersSubtitle(
+        members,
+        myUserId: kMeId,
+        membersCount: membersCount,
+      );
 
-  test('lists everyone with You first when there are three or fewer', () {
+  test('lists everyone, You first then A–Z, when there are three or fewer', () {
     expect(
       subtitle(
           [user(id: 'a', name: 'Rasika'), me(), user(id: 'b', name: 'Mahi')]),
-      '${IsmChatStrings.you}, Rasika, Mahi',
+      '${IsmChatStrings.you}, Mahi, Rasika',
     );
   });
 
@@ -29,7 +33,7 @@ void main() {
         user(id: 'c', name: 'Asha'),
       ]),
       IsmChatStrings.groupMembersAndOthers(
-          '${IsmChatStrings.you}, Rasika, Mahi'),
+          '${IsmChatStrings.you}, Asha, Mahi'),
     );
     expect(
       IsmChatStrings.groupMembersAndOthers('You, Rasika, Mahi'),
@@ -44,7 +48,7 @@ void main() {
         user(id: 'a', name: 'rasika_b', firstName: 'Rasika', lastName: 'B'),
         user(id: 'b', name: 'mahi', firstName: 'Mahi'),
       ]),
-      '${IsmChatStrings.you}, Rasika B, Mahi',
+      '${IsmChatStrings.you}, Mahi, Rasika B',
     );
   });
 
@@ -59,5 +63,47 @@ void main() {
       ),
     );
     expect(subtitle([me(), member]), '${IsmChatStrings.you}, Rasika Bharati');
+  });
+
+  test('names are sorted, so server order does not change the line', () {
+    final a = user(id: 'a', name: 'Asha');
+    final m = user(id: 'm', name: 'Mahi');
+    final r = user(id: 'r', name: 'Rasika');
+    final z = user(id: 'z', name: 'Zoya');
+    expect(subtitle([z, r, me(), m, a]), subtitle([a, me(), m, r, z]));
+    expect(
+      subtitle([z, r, me(), m, a]),
+      IsmChatStrings.groupMembersAndOthers('${IsmChatStrings.you}, Asha, Mahi'),
+    );
+  });
+
+  test('the chat-list preview and the full member list read the same', () {
+    // Preview from the chat list: a few members, group size from
+    // membersCount. Full list from conversation details a moment later.
+    final preview = subtitle(
+      [user(id: 'm', name: 'Mahi'), me(), user(id: 'a', name: 'Asha')],
+      membersCount: 5,
+    );
+    final full = subtitle(
+      [
+        user(id: 'z', name: 'Zoya'),
+        user(id: 'm', name: 'Mahi'),
+        me(),
+        user(id: 'r', name: 'Rasika'),
+        user(id: 'a', name: 'Asha'),
+      ],
+      membersCount: 5,
+    );
+    expect(preview, full);
+  });
+
+  test('a stale membersCount below the list size is ignored', () {
+    expect(
+      subtitle(
+        [me(), user(id: 'a', name: 'Asha'), user(id: 'm', name: 'Mahi')],
+        membersCount: 1,
+      ),
+      '${IsmChatStrings.you}, Asha, Mahi',
+    );
   });
 }

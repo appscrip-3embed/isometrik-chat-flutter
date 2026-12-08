@@ -748,10 +748,14 @@ extension LastMessageBody on LastMessageDetails {
     }
 
     if (iconData != null) {
+      final cardTheme = IsmChatConfig.chatTheme.chatListCardThemData;
       return Icon(
         iconData,
-        size: IsmChatConfig.chatTheme.chatListCardThemData?.iconSize,
-        color: IsmChatConfig.chatTheme.chatListCardThemData?.subTitleColor ??
+        size: cardTheme?.iconSize,
+        // Match the preview text colour so the icon stays visible in any
+        // host theme (e.g. dark mode).
+        color: cardTheme?.subTitleTextStyle?.color ??
+            cardTheme?.subTitleColor ??
             IsmChatColors.blackColor,
       );
     }

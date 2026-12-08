@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -30,21 +32,29 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Most names the group subtitle lists before "and others".
   static const int maxGroupSubtitleNames = 3;
 
-  /// Group subtitle: "You" first, then members' full names; past
+  /// Group subtitle: "You" first, then members' full names A–Z; past
   /// [maxGroupSubtitleNames] it ends with "and others"
   /// (e.g. "You, Rasika, Mahi and others").
+  ///
+  /// The chat opens with the member preview from the chat list and swaps in
+  /// the full list from conversation details a moment later. Sorting by name
+  /// (not server order) and counting from [membersCount] (the group size,
+  /// known from the start) keep the line from changing when that happens.
   static String groupMembersSubtitle(
     List<UserDetails> members, {
     required String myUserId,
+    int? membersCount,
   }) {
-    // Full name, same source as the rest of the SDK (UserDetails.displayName:
-    // "First Last" from metaData / customMetaData, else member / user name).
-    final names = [
-      if (members.any((m) => m.userId == myUserId)) IsmChatStrings.you,
+    final others = [
       for (final member in members)
         if (member.userId != myUserId) member.displayName,
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final names = [
+      if (members.any((m) => m.userId == myUserId)) IsmChatStrings.you,
+      ...others,
     ];
-    if (names.length <= maxGroupSubtitleNames) return names.join(', ');
+    final total = math.max(names.length, membersCount ?? 0);
+    if (total <= maxGroupSubtitleNames) return names.join(', ');
     return IsmChatStrings.groupMembersAndOthers(
       names.take(maxGroupSubtitleNames).join(', '),
     );
@@ -489,6 +499,8 @@ class _TitleSubTitleWidget extends StatelessWidget {
                                           .communicationConfig
                                           .userConfig
                                           .userId,
+                                      membersCount:
+                                          controller.conversation?.membersCount,
                                     ),
                               style: IsmChatConfig.chatTheme.chatPageHeaderTheme
                                       ?.subtileStyle ??
