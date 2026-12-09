@@ -20,10 +20,12 @@ class IsmChatClearConversationBottomSheet extends StatelessWidget {
                   IsmChatConfirmationRequest(
                     type: IsmChatConfirmationType.clearChatMessages,
                     title: IsmChatStrings.clearAllMessages,
+                    body: IsmChatStrings.clearChatBody,
                     conversation: conversation,
                     actions: [
                       IsmChatConfirmationAction(
                         id: IsmChatConfirmationActionId.clearChat,
+                        isDestructive: true,
                         label: IsmChatStrings.clearChat,
                         onPressed: () => controller.clearAllMessages(
                           conversation.conversationId,
@@ -54,10 +56,12 @@ class IsmChatClearConversationBottomSheet extends StatelessWidget {
                     IsmChatConfirmationRequest(
                       type: IsmChatConfirmationType.deleteGroup,
                       title: IsmChatStrings.deleteThiGroup,
+                      body: IsmChatStrings.deleteGroupBody,
                       conversation: conversation,
                       actions: [
                         IsmChatConfirmationAction(
                           id: IsmChatConfirmationActionId.deleteGroup,
+                          isDestructive: true,
                           label: IsmChatStrings.deleteGroup,
                           onPressed: () => controller.deleteChat(
                             conversation.conversationId,
@@ -86,11 +90,13 @@ class IsmChatClearConversationBottomSheet extends StatelessWidget {
                     await IsmChatConfirmationHelper.present(
                       IsmChatConfirmationRequest(
                         type: IsmChatConfirmationType.deleteChat,
-                        title: '${IsmChatStrings.deleteChat}?',
+                        title: IsmChatStrings.deleteChatTitle,
+                        body: IsmChatStrings.deleteChatBody,
                         conversation: conversation,
                         actions: [
                           IsmChatConfirmationAction(
                             id: IsmChatConfirmationActionId.deleteChat,
+                            isDestructive: true,
                             label: IsmChatStrings.deleteChat,
                             onPressed: () => controller.deleteChat(
                               conversation.conversationId,

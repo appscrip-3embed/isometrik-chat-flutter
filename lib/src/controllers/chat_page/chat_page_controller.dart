@@ -24,6 +24,7 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/blob_io.dart'
     if (dart.library.html) 'package:isometrik_chat_flutter/src/utilities/blob_html.dart';
 import 'package:isometrik_chat_flutter/src/utilities/composer_keyboard.dart';
+import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/utilities/message_frame_cache.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/profile_change.dart';
@@ -64,6 +65,7 @@ part './mixins/media_operations.dart';
 part './mixins/message_management.dart';
 part './mixins/block_unblock.dart';
 part './mixins/other_operations.dart';
+part './mixins/message_search.dart';
 
 /// Controller for managing the chat page (individual conversation view).
 ///
@@ -145,6 +147,7 @@ class IsmChatPageController extends GetxController
         IsmChatPageMessageManagementMixin,
         IsmChatPageBlockUnblockMixin,
         IsmChatPageOtherOperationsMixin,
+        IsmChatPageMessageSearchMixin,
         GetTickerProviderStateMixin {
   /// Creates a new instance of [IsmChatPageController].
   ///

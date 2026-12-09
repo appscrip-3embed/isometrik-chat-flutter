@@ -8,6 +8,7 @@ import 'package:isometrik_chat_flutter/src/res/theme/chat_textfiled_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/contact_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/group_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/media_theme.dart';
+import 'package:isometrik_chat_flutter/src/res/theme/plain_text_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/profile_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/storage_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/thread_theme.dart';
@@ -113,6 +114,23 @@ class IsmChatThemeResolver {
       contactInfo(
         context,
         custom: IsmChatConfig.chatTheme.chatPageTheme?.contactInfoTheme,
+      );
+
+  static IsmChatPlainTextTheme plainText(
+    BuildContext context, {
+    IsmChatPlainTextTheme? custom,
+    Brightness? mode,
+  }) {
+    if (custom != null) return custom;
+    return brightness(context, mode) == Brightness.dark
+        ? IsmChatPlainTextTheme.dark()
+        : IsmChatPlainTextTheme.light();
+  }
+
+  static IsmChatPlainTextTheme plainTextFromConfig(BuildContext context) =>
+      plainText(
+        context,
+        custom: IsmChatConfig.chatTheme.chatPageTheme?.plainTextTheme,
       );
 
   static IsmChatGroupInfoTheme groupInfo(
@@ -221,6 +239,12 @@ class IsmChatThemeResolver {
           defaults.emojiBoardCategoryIconColor,
       emojiBoardActionIconColor: custom.emojiBoardActionIconColor ??
           defaults.emojiBoardActionIconColor,
+      cameraColor: custom.cameraColor ??
+          custom.attchmentColor ??
+          defaults.cameraColor,
+      borderRadius: custom.borderRadius ?? defaults.borderRadius,
+      borderWidth: custom.borderWidth ?? defaults.borderWidth,
+      contentPadding: custom.contentPadding ?? defaults.contentPadding,
     );
   }
 
@@ -231,7 +255,7 @@ class IsmChatThemeResolver {
         custom: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme,
       );
 
-  /// Message search bar ([IsmChatSearchMessgae]).
+  /// Message search bar ([IsmChatMessageSearchHeader]).
   /// Uses [IsmChatPageTheme.searchTextFiledTheme] when set, else composer theme.
   static IsmChatTextFiledTheme searchTextFieldFromConfig(
           BuildContext context) =>

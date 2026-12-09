@@ -25,6 +25,7 @@ class IsmChatInputField extends StatelessWidget {
     this.borderRadius,
     this.isShowBorderColor = false,
     this.onTapOutside,
+    this.border,
     super.key,
   });
   final FocusNode? focusNode;
@@ -50,6 +51,10 @@ class IsmChatInputField extends StatelessWidget {
   final double? borderRadius;
   final TapRegionCallback? onTapOutside;
 
+  /// Border for every state. When set, it replaces the
+  /// [isShowBorderColor] / [borderColor] / [borderRadius] outline.
+  final InputBorder? border;
+
   @override
   Widget build(BuildContext context) => Padding(
         padding: padding ?? IsmChatDimens.edgeInsets10_4,
@@ -73,77 +78,83 @@ class IsmChatInputField extends StatelessWidget {
             isCollapsed: true,
             filled: true,
             fillColor: fillColor ?? IsmChatConfig.chatTheme.backgroundColor,
-            border: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
-            disabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius:
-                  BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
-              borderSide: BorderSide(
-                color: isShowBorderColor
-                    ? borderColor ??
-                        IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                            ?.borderColor ??
-                        IsmChatConfig.chatTheme.primaryColor!
-                    : IsmChatColors.transparent,
-              ),
-            ),
+            border: border ??
+                OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
+            errorBorder: border ??
+                OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
+            disabledBorder: border ??
+                OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
+            focusedErrorBorder: border ??
+                OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
+            enabledBorder: border ??
+                OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
+            focusedBorder: border ??
+                OutlineInputBorder(
+                  borderRadius:
+                      BorderRadius.circular(borderRadius ?? IsmChatDimens.ten),
+                  borderSide: BorderSide(
+                    color: isShowBorderColor
+                        ? borderColor ??
+                            IsmChatConfig.chatTheme.chatPageTheme
+                                ?.textFiledTheme?.borderColor ??
+                            IsmChatConfig.chatTheme.primaryColor!
+                        : IsmChatColors.transparent,
+                  ),
+                ),
             suffixIcon: suffixIcon,
           ),
           onChanged: onChanged,

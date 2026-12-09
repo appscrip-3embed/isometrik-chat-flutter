@@ -57,6 +57,17 @@ Path: `ios` > `Runner` > `info.plist`
 </dict>
 ```
 
+**Inline attachment gallery (optional).** With
+`AttachmentConfig(showInlineGallery: true)` the SDK lists the photo library
+itself (it needs `NSPhotoLibraryUsageDescription`, above). To let the SDK
+offer "Manage" for limited access instead of iOS showing its own prompt on
+every launch, also add:
+
+```xml
+<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+<true/>
+```
+
 ---
 
 ### Make these changes in `podfile`

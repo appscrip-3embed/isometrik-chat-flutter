@@ -253,10 +253,11 @@ class IsmChatConversationsRepository {
   Future<IsmChatResponseModel?> leaveConversation(
     String conversationId, {
     bool isLoading = false,
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
   }) async {
     try {
       final response = await _apiWrapper.delete(
-        '${IsmChatAPI.leaveConversation}?conversationId=$conversationId',
+        '${IsmChatAPI.leaveConversation}?conversationId=$conversationId&removalAction=${mode.removalAction}',
         payload: null,
         headers: IsmChatUtility.tokenCommonHeader(),
         showLoader: isLoading,

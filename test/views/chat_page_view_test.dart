@@ -40,7 +40,7 @@ void main() {
 
   chatTestWidgets('attachment sheet opens from message field', (tester, ctx) async {
     await mountChatPageForUi(tester, ctx);
-    final attachFinder = find.byIcon(Icons.attach_file_rounded);
+    final attachFinder = find.byKey(const Key('ism-attach-button'));
     if (attachFinder.evaluate().isEmpty) {
       return;
     }

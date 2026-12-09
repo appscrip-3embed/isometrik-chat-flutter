@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/focus_reaction_bar.dart';
+
 /// Resolved label / icon / row colors for [IsmChatFocusMenu] items.
 class _FocusMenuItemStyle {
   const _FocusMenuItemStyle({
@@ -79,6 +81,7 @@ class IsmChatFocusMenu extends StatelessWidget {
     this.blur,
     this.blurBackgroundColor,
     this.anchorRect,
+    this.preview,
   }) : canReact = IsmChatProperties.chatPageProperties.features
             .contains(IsmChatFeature.reaction);
 
@@ -86,12 +89,36 @@ class IsmChatFocusMenu extends StatelessWidget {
   /// coordinates. Mobile only: the preview opens in place when it fits.
   final Rect? anchorRect;
 
+  /// Mobile only: drawn in place of the message bubble, for surfaces that do
+  /// not render messages as bubbles (e.g. thread rows). Not interactive —
+  /// taps on it dismiss the menu like taps on the backdrop.
+  final Widget? preview;
+
   final double? blur;
   final Color? blurBackgroundColor;
   final IsmChatMessageModel message;
   final Animation<double> animation;
   final bool canReact;
   final IsmChatPageController pageController;
+
+  /// Shuttle for the bubble [Hero] between the chat list and this menu.
+  ///
+  /// The flight is painted in the navigator overlay, outside any [Material],
+  /// so a bubble that does not wrap itself in one (file bubbles, custom
+  /// `messageBuilder` bubbles) would draw its [Text] with Flutter's fallback
+  /// style: a yellow double underline. Set on both Heros so push and pop are
+  /// covered.
+  static Widget heroFlightShuttleBuilder(
+    BuildContext flightContext,
+    Animation<double> animation,
+    HeroFlightDirection flightDirection,
+    BuildContext fromHeroContext,
+    BuildContext toHeroContext,
+  ) =>
+      Material(
+        type: MaterialType.transparency,
+        child: (toHeroContext.widget as Hero).child,
+      );
 
   int? _messageReversedIndexForGridPreview() {
     final allMessages = pageController.messages
@@ -256,6 +283,7 @@ class IsmChatFocusMenu extends StatelessWidget {
                 // as 0; use viewPadding (same pattern as EmojiBoard) so Delete
                 // stays above the system navigation bar.
                 final padding = MediaQuery.paddingOf(context);
+                final overlayStyle = IsmChatFocusOverlayStyle.of(context);
                 final insets = EdgeInsets.only(
                   left: padding.left,
                   top: padding.top + IsmChatDimens.eight,
@@ -266,15 +294,10 @@ class IsmChatFocusMenu extends StatelessWidget {
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    BackdropFilter(
-                      filter: ImageFilter.blur(
-                        sigmaX: blur ?? 4,
-                        sigmaY: blur ?? 4,
-                      ),
-                      child: Container(
-                        color: (blurBackgroundColor ?? Colors.black)
-                            .applyIsmOpacity(0.5),
-                      ),
+                    _FocusBarrier(
+                      sigma: blur ?? overlayStyle.barrierBlur,
+                      color: blurBackgroundColor?.applyIsmOpacity(0.5) ??
+                          overlayStyle.barrier,
                     ),
                     Padding(
                       padding: insets,
@@ -294,7 +317,11 @@ class IsmChatFocusMenu extends StatelessWidget {
                                 alignment: message.sentByMe
                                     ? Alignment.bottomRight
                                     : Alignment.bottomLeft,
-                                child: ReactionGrid(message),
+                                child: IsmChatFocusReactionBar(
+                                  message: message,
+                                  pageController: pageController,
+                                  animation: animation,
+                                ),
                               ),
                             ),
                           LayoutId(
@@ -304,19 +331,22 @@ class IsmChatFocusMenu extends StatelessWidget {
                             child: SingleChildScrollView(
                               primary: false,
                               physics: const NeverScrollableScrollPhysics(),
-                              child: Hero(
-                                tag: message,
-                                child: IsmChatProperties
-                                        .chatPageProperties.messageBuilder
-                                        ?.call(context, message,
-                                            message.customType!, false) ??
-                                    MessageBubble(
-                                      message: message,
-                                      showMessageInCenter: false,
-                                      index:
-                                          _messageReversedIndexForGridPreview(),
-                                    ),
-                              ),
+                              child: preview != null
+                                  ? IgnorePointer(child: preview)
+                                  : Hero(
+                                    tag: message,
+                                    flightShuttleBuilder: heroFlightShuttleBuilder,
+                                    child: IsmChatProperties
+                                            .chatPageProperties.messageBuilder
+                                            ?.call(context, message,
+                                                message.customType!, false) ??
+                                        MessageBubble(
+                                          message: message,
+                                          showMessageInCenter: false,
+                                          index:
+                                              _messageReversedIndexForGridPreview(),
+                                        ),
+                                  ),
                             ),
                           ),
                           LayoutId(
@@ -326,7 +356,7 @@ class IsmChatFocusMenu extends StatelessWidget {
                               alignment: message.sentByMe
                                   ? Alignment.topRight
                                   : Alignment.topLeft,
-                              child: _buildMobileMenu(),
+                              child: _buildMobileMenu(context, overlayStyle),
                             ),
                           ),
                         ],
@@ -339,88 +369,184 @@ class IsmChatFocusMenu extends StatelessWidget {
           ),
         );
 
-  Widget _buildMobileMenu() => Container(
-        width: IsmChatDimens.oneHundredSeventy,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(IsmChatDimens.sixteen),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: GetBuilder<IsmChatPageController>(
-          tag: IsmChat.i.chatPageTag,
-          builder: (controller) {
-            final menuItems = message.focusMenuList;
-            final menuRadius = BorderRadius.circular(IsmChatDimens.sixteen);
-            return ListView.builder(
-              padding: EdgeInsets.zero,
-              itemCount: menuItems.length,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemBuilder: (context, index) {
-                var item = menuItems[index];
-                final itemStyle = _focusMenuItemStyle(context, item);
-                return IsmChatTapHandler(
-                  onTap: () async {
-                    // Menu route context is disposed after pop — never use it
-                    // for follow-up UI. Dismiss first, then run the action on
-                    // the app navigator context.
-                    if (!context.mounted) {
-                      return;
-                    }
-                    Navigator.of(context).pop();
-                    controller.closeOverlay();
-                    await WidgetsBinding.instance.endOfFrame;
-                    final safeContext =
-                        IsmChatConfig.kNavigatorKey.currentContext ??
-                            IsmChatConfig.context;
-                    if (!safeContext.mounted) {
-                      return;
-                    }
-                    try {
-                      await controller.onMenuItemSelected(
-                        item,
-                        message,
-                        safeContext,
-                      );
-                    } catch (e, st) {
-                      IsmChatLog.error('Focus menu action failed: $e', st);
-                    }
-                  },
-                  child: Container(
-                    height: IsmChatDimens.forty,
-                    padding: IsmChatDimens.edgeInsets16_0,
-                    decoration: BoxDecoration(
-                      color: itemStyle.backgroundColor,
-                      borderRadius: _focusMenuItemBorderRadius(
-                        index,
-                        menuItems.length,
-                        menuRadius,
+  /// WhatsApp order for the main group; anything not listed keeps its
+  /// relative order before Delete.
+  static const _menuPrimaryOrder = [
+    IsmChatFocusMenuType.reply,
+    IsmChatFocusMenuType.replyInThread,
+    IsmChatFocusMenuType.forward,
+    IsmChatFocusMenuType.copy,
+    IsmChatFocusMenuType.edit,
+    IsmChatFocusMenuType.info,
+    IsmChatFocusMenuType.save,
+    IsmChatFocusMenuType.delete,
+  ];
+
+  /// Shown under a divider, like WhatsApp's "More…" section. Empty since
+  /// Select moved into Forward / Delete.
+  static const _menuSecondary = <IsmChatFocusMenuType>[];
+
+  Widget _buildMobileMenu(
+    BuildContext context,
+    IsmChatFocusOverlayStyle style,
+  ) {
+    final focusedTheme =
+        IsmChatConfig.chatTheme.chatPageTheme?.messgaeFocusedTheme;
+    final width = focusedTheme?.width ??
+        math.min(250.0, MediaQuery.sizeOf(context).width - 32);
+    return IsmChatFrostedSurface(
+      color: IsmChatFocusOverlayStyle.frosted(
+        style.menuBackground,
+        isCustom: style.isMenuBackgroundCustom,
+      ),
+      borderRadius: style.menuRadius,
+      shadow: style.shadow,
+      child: SizedBox(
+        width: width,
+        child: Material(
+          type: MaterialType.transparency,
+          child: GetBuilder<IsmChatPageController>(
+            tag: IsmChat.i.chatPageTag,
+            builder: (controller) {
+              final items = message.focusMenuList;
+              int rank(IsmChatFocusMenuType item) {
+                final index = _menuPrimaryOrder.indexOf(item);
+                return index == -1 ? _menuPrimaryOrder.length - 1 : index;
+              }
+
+              final primary = items
+                  .where((item) => !_menuSecondary.contains(item))
+                  .toList()
+                ..sort((a, b) {
+                  final byRank = rank(a).compareTo(rank(b));
+                  return byRank != 0
+                      ? byRank
+                      : items.indexOf(a).compareTo(items.indexOf(b));
+                });
+              final secondary =
+                  items.where((item) => _menuSecondary.contains(item)).toList();
+
+              Widget row(IsmChatFocusMenuType item) => _FocusMenuRow(
+                    label: message.focusMenuLabel(item),
+                    icon: item.icon,
+                    color: item == IsmChatFocusMenuType.delete
+                        ? style.destructive
+                        : null,
+                    style: style,
+                    height: focusedTheme?.hight ?? 46,
+                    iconSize: focusedTheme?.iconSize ?? 22,
+                    onTap: () => _onMobileItemTap(context, controller, item),
+                  );
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ...primary.map(row),
+                    if (primary.isNotEmpty && secondary.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        child: Divider(
+                          height: 0.5,
+                          thickness: 0.5,
+                          color: style.divider,
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            message.focusMenuLabel(item),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            softWrap: false,
-                            style: IsmChatStyles.w400Black12.copyWith(
-                              color: itemStyle.labelColor,
-                            ),
-                          ),
-                        ),
-                        IsmChatDimens.boxWidth8,
-                        Icon(
-                          item.icon,
-                          color: itemStyle.iconColor,
-                        ),
-                      ],
+                    ...secondary.map(row),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onMobileItemTap(
+    BuildContext context,
+    IsmChatPageController controller,
+    IsmChatFocusMenuType item,
+  ) async {
+    // Menu route context is disposed after pop — never use it for follow-up
+    // UI. Dismiss first, then run the action on the app navigator context.
+    if (!context.mounted) {
+      return;
+    }
+    Navigator.of(context).pop();
+    controller.closeOverlay();
+    await WidgetsBinding.instance.endOfFrame;
+    final safeContext =
+        IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;
+    if (!safeContext.mounted) {
+      return;
+    }
+    try {
+      await controller.onMenuItemSelected(
+        item,
+        message,
+        safeContext,
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Focus menu action failed: $e', st);
+    }
+  }
+}
+
+/// One row of the mobile context menu: leading icon, then the label.
+class _FocusMenuRow extends StatelessWidget {
+  const _FocusMenuRow({
+    required this.label,
+    required this.icon,
+    required this.style,
+    required this.height,
+    required this.iconSize,
+    required this.onTap,
+    this.color,
+  });
+
+  final String label;
+  final IconData icon;
+  final IsmChatFocusOverlayStyle style;
+  final double height;
+  final double iconSize;
+  final VoidCallback onTap;
+
+  /// Overrides both label and icon color (e.g. destructive Delete).
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: style.pressed,
+        hoverColor: style.pressed,
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Row(
+              children: [
+                Icon(icon, size: iconSize, color: color ?? style.icon),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    style: style.labelStyle.copyWith(
+                      color: color ?? style.label,
                     ),
                   ),
-                );
-              },
-            );
-          },
+                ),
+              ],
+            ),
+          ),
         ),
       );
 }
@@ -547,13 +673,31 @@ class _FocusAnimationBuilder extends StatelessWidget {
   final Alignment alignment;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: animation,
-        builder: (context, widget) => ScaleTransition(
-          scale: animation,
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: animation.drive(Tween<double>(begin: .85, end: 1)),
           alignment: alignment,
-          child: widget!,
+          child: child,
         ),
-        child: child,
       );
+}
+
+/// Dim scrim behind the focused message. Blur is only applied when the host
+/// sets a positive sigma, so the default matches SDK popups.
+class _FocusBarrier extends StatelessWidget {
+  const _FocusBarrier({required this.sigma, required this.color});
+
+  final double sigma;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scrim = ColoredBox(color: color);
+    if (sigma <= 0) return scrim;
+    return BackdropFilter(
+      filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+      child: scrim,
+    );
+  }
 }

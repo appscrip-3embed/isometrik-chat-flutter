@@ -165,6 +165,16 @@ typedef MessageSenderInfoBuilder = Widget? Function(
   IsmChatConversationModel?,
 );
 
+/// Host actions (calls, pay, …) for a user's profile sheet and Contact Info.
+///
+/// [UserDetails] is the profiled user; the conversation is the chat it was
+/// opened from (a group for the profile sheet).
+typedef UserProfileActionsBuilder = List<IsmChatProfileAction> Function(
+  BuildContext,
+  UserDetails,
+  IsmChatConversationModel?,
+);
+
 /// Builds the center/system UI for a `conversationCreated` message.
 ///
 /// Return `null` to fall back to the SDK default widget.

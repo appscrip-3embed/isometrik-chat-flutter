@@ -268,6 +268,26 @@ class IsmChatStorageQuotaController extends GetxController {
     _selectionMode.value = _selectedMediaIds.isNotEmpty;
   }
 
+  /// Whether every currently visible row is selected (`false` when the list
+  /// is empty). Drives the select-all / deselect-all toggle.
+  bool get areAllVisibleSelected {
+    final visible = visibleMedia;
+    return visible.isNotEmpty &&
+        visible.every((e) => _selectedMediaIds.contains(e.mediaId));
+  }
+
+  /// Deselects every currently visible row but stays in selection mode, so
+  /// the user can pick again (rows hidden by the type filter keep their
+  /// selection). Use [clearSelection] to leave selection mode.
+  void deselectAllVisible() {
+    _selectedMediaIds.removeAll(visibleMedia.map((e) => e.mediaId));
+  }
+
+  /// Selects all visible rows, or deselects them when all are already
+  /// selected.
+  void toggleSelectAllVisible() =>
+      areAllVisibleSelected ? deselectAllVisible() : selectAllVisible();
+
   /// Clears the selection and leaves selection mode.
   void clearSelection() {
     _selectedMediaIds.clear();
@@ -371,6 +391,25 @@ class IsmChatStorageQuotaController extends GetxController {
       unawaited(loadUsage());
     }
     clearSelection();
+    unawaited(_refillAfterDelete());
+  }
+
+  /// Re-syncs the list with the server after a delete. Paging is scroll-driven,
+  /// so without this a delete that empties the loaded rows (e.g. select-all →
+  /// delete on the first page) shows the empty state even though more media
+  /// exists server-side — there is nothing left to scroll to trigger
+  /// [loadMore].
+  ///
+  /// - Nothing visible left → re-fetch the first page (server-authoritative;
+  ///   the in-screen spinner shows instead of a false "no media" state).
+  /// - Rows remain but fewer than a page, with more on the server → backfill
+  ///   the next page (cursor already pulled back), keeping scroll position.
+  Future<void> _refillAfterDelete() async {
+    if (visibleMedia.isEmpty) {
+      await loadMedia(reset: true);
+    } else if (_hasMore.value && _media.length < pageLimit) {
+      await loadMore();
+    }
   }
 
   /// Updates the cached [usage] from server-reported figures (e.g. the

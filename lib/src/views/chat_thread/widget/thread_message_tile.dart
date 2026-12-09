@@ -25,13 +25,22 @@ class IsmChatThreadMessageTile extends StatelessWidget {
     required this.message,
     this.isRoot = false,
     super.key,
-  });
+  }) : _interactive = true;
+
+  /// Copy of a row shown in the long-press focus menu: same layout, but it
+  /// does not open the menu again.
+  const IsmChatThreadMessageTile._preview({
+    required this.message,
+    required this.isRoot,
+  }) : _interactive = false;
 
   /// The reply (or, with [isRoot], the thread's root message).
   final IsmChatMessageModel message;
 
   /// Renders the root variant: card background and border.
   final bool isRoot;
+
+  final bool _interactive;
 
   /// Whether taps on this row should open media / files (not nested-reply).
   static bool usesMediaTapBehavior(IsmChatMessageModel message) =>
@@ -102,7 +111,11 @@ class IsmChatThreadMessageTile extends StatelessWidget {
     final theme = IsmChatThemeResolver.threadFromConfig(context);
     final bubbleType = message.threadPanelBubbleType;
     final label = threadPreviewLabel(message, bubbleType);
-    final body = message.body.trim();
+    // A Plain Text body is the code block itself, drawn by the bubble (or
+    // summarized by [label]); only its caption is shown as text.
+    final body = bubbleType == IsmChatCustomMessageType.plainText
+        ? message.plainTextCaption
+        : message.body.trim();
     // Media / location / contact replies reuse the channel's own widgets, so a
     // photo in a thread looks like a photo in the chat (and an in-flight
     // upload shows the same progress state).
@@ -223,7 +236,9 @@ class IsmChatThreadMessageTile extends StatelessWidget {
       ],
     );
 
-    final wrapped = _wrapWithFocusMenu(context, message, content);
+    final wrapped = _interactive
+        ? _wrapWithFocusMenu(context, message, content, isRoot: isRoot)
+        : content;
 
     if (!isRoot) {
       return Padding(
@@ -275,26 +290,37 @@ class IsmChatThreadMessageTile extends StatelessWidget {
   static Widget _wrapWithFocusMenu(
     BuildContext context,
     IsmChatMessageModel message,
-    Widget child,
-  ) {
+    Widget child, {
+    required bool isRoot,
+  }) {
     if (!IsmChatUtility.chatPageControllerRegistered) return child;
     if (message.customType == IsmChatCustomMessageType.deletedForEveryone) {
       return child;
     }
-    return GestureDetector(
-      onLongPress: () => unawaited(openFocusMenu(context, message)),
-      onSecondaryTap:
-          kIsWeb ? () => unawaited(openFocusMenu(context, message)) : null,
-      behavior: HitTestBehavior.translucent,
-      child: child,
+    void open() => unawaited(openFocusMenu(context, message, isRoot: isRoot));
+    // Image / video / file / plain-text widgets inside the row run their own
+    // long-press (it wins the gesture arena); the scope sends it back here so
+    // the menu still previews the whole row, not just that widget.
+    return IsmChatThreadRowScope(
+      onLongPress: open,
+      child: GestureDetector(
+        onLongPress: open,
+        onSecondaryTap: kIsWeb ? open : null,
+        behavior: HitTestBehavior.translucent,
+        child: child,
+      ),
     );
   }
 
   /// Delegates to [IsmChatPageController] focus-menu / reaction flows.
+  ///
+  /// On mobile the menu shows this thread row (not a chat bubble) above the
+  /// menu; pass [isRoot] for the thread's root message so it keeps its card.
   static Future<void> openFocusMenu(
     BuildContext context,
-    IsmChatMessageModel message,
-  ) async {
+    IsmChatMessageModel message, {
+    bool isRoot = false,
+  }) async {
     if (!IsmChatUtility.chatPageControllerRegistered) return;
     final controller = IsmChatUtility.chatPageController;
     if (!(controller.conversation?.isChattingAllowed ?? false)) {
@@ -312,20 +338,90 @@ class IsmChatThreadMessageTile extends StatelessWidget {
       }
       return;
     }
-    await controller.onMessageLongPress(context, message);
+    await controller.onMessageLongPress(
+      context,
+      message,
+      preview: _focusPreview(context, message, isRoot: isRoot),
+    );
   }
+
+  /// The row as it sits in the thread panel, lifted onto a rounded card in
+  /// the panel's background so it reads against the menu's dimmed backdrop.
+  /// Same width as the row it was opened from, so it opens in place.
+  static Widget _focusPreview(
+    BuildContext context,
+    IsmChatMessageModel message, {
+    required bool isRoot,
+  }) {
+    final box = context.findRenderObject();
+    final width = box is RenderBox && box.hasSize ? box.size.width : null;
+    // Inset from the screen edges so the card reads as lifted, not as a
+    // full-width strip.
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: IsmChatDimens.twelve),
+        child: Material(
+          color: _panelBackground(context),
+          borderRadius: BorderRadius.circular(IsmChatDimens.twelve),
+          clipBehavior: Clip.antiAlias,
+          child: IsmChatThreadMessageTile._preview(
+            message: message,
+            isRoot: isRoot,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Background of the thread panel (same rule as [IsmChatThreadView]).
+  static Color _panelBackground(BuildContext context) {
+    final theme = IsmChatThemeResolver.threadFromConfig(context);
+    return IsmChatConfig.chatTheme.threadTheme != null
+        ? theme.scaffoldBackgroundColor
+        : IsmChatConfig.chatTheme.chatListTheme?.backGroundColor ??
+            theme.scaffoldBackgroundColor;
+  }
+}
+
+/// Marks a thread-panel row so a long-press from a message widget inside it
+/// (image, video, file, plain text — they handle long-press themselves) opens
+/// the row's focus menu, previewing the whole row instead of that widget.
+///
+/// Read by [IsmChatPageController.onMessageLongPress]; SDK-internal.
+class IsmChatThreadRowScope extends InheritedWidget {
+  const IsmChatThreadRowScope({
+    required this.onLongPress,
+    required super.child,
+    super.key,
+  });
+
+  /// Opens the focus menu for the enclosing thread row.
+  final VoidCallback onLongPress;
+
+  /// The nearest thread row around [context], if any. Does not register a
+  /// dependency (only read from gesture callbacks).
+  static IsmChatThreadRowScope? maybeOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<IsmChatThreadRowScope>();
+
+  @override
+  bool updateShouldNotify(IsmChatThreadRowScope oldWidget) => false;
 }
 
 /// Caption under the bubble in the thread panel.
 ///
-/// File messages already show the name on [IsmChatFileMessage]; only show
-/// text here when the user added a [IsmChatMetaData.caption].
+/// File messages already show the name on [IsmChatFileMessage], and a Plain
+/// Text body is the block in the bubble; for both, only show text here when
+/// the user added a [IsmChatMetaData.caption].
 String _threadBubbleAttachmentCaption(
   IsmChatMessageModel message,
   IsmChatCustomMessageType? bubbleType,
 ) {
   if (bubbleType == IsmChatCustomMessageType.file) {
     return message.metaData?.caption?.trim() ?? '';
+  }
+  if (bubbleType == IsmChatCustomMessageType.plainText) {
+    return message.plainTextCaption;
   }
   return message.attachmentDisplayCaption;
 }

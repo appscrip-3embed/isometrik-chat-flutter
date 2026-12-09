@@ -47,13 +47,15 @@ class IsmChatCreateConversationView extends StatelessWidget {
                 ),
               IsmChatUserListSearchBar(
                 controller: controller.userSearchNameController,
-                height: IsmChatDimens.fortyEight,
-                padding: EdgeInsets.fromLTRB(
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                ),
+                height: IsmChatConfig.chatTheme.searchBarTheme?.height ??
+                    IsmChatDimens.fortyEight,
+                padding: IsmChatConfig.chatTheme.searchBarTheme?.padding ??
+                    EdgeInsets.fromLTRB(
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                    ),
                 onChanged: (value) => _onCreateConversationSearchChanged(
                   controller,
                   value,
@@ -202,7 +204,10 @@ class IsmChatCreateConversationView extends StatelessWidget {
                             await IsmChatContextWidget.showDialogContext(
                               content: IsmChatAlertDialogBox(
                                 cancelLabel: IsmChatStrings.okay,
-                                title: IsmChatStrings.createGroupAlert,
+                                title: IsmChatStrings.createGroupAlertTitle,
+                                body: IsmChatStrings.createGroupAlert,
+                                tone: IsmChatDialogTone.info,
+                                icon: Icons.group_add_outlined,
                               ),
                             );
                             return;

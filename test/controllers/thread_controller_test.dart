@@ -367,6 +367,29 @@ void main() {
       expect(controller.root?.replyCount, 12);
       expect(controller.replyCount, 12);
     });
+
+    test('a full first page lowers a stale badge to the server count',
+        () async {
+      // Replies were removed elsewhere (e.g. storage screen): the cached root
+      // still says 30, the server now has 21.
+      stubThread(
+        List.generate(
+          IsmChatThreadController.pageLimit,
+          (i) => threadReplyJson(messageId: 'r$i', sentAt: 2000 + i),
+        ),
+      );
+      api.on(
+        'GET',
+        '/chat/messages/count',
+        FakeResponse.json(const {'messagesCount': 21}),
+      );
+      await controller.openThread(root: threadRoot(replyCount: 30));
+      await pumpEventQueue();
+
+      expect(controller.hasMore, isTrue);
+      expect(controller.root?.replyCount, 21);
+      expect(controller.replyCount, 21);
+    });
   });
 
   group('sendReply', () {
@@ -720,6 +743,32 @@ void main() {
       db = await openTestDatabase();
     });
 
+    test('replies removed elsewhere lower the badge on open and in the cache',
+        () async {
+      // Root cached with 3 replies; two media replies were deleted from the
+      // storage screen, so the server thread now holds one.
+      final root = threadRoot(messageId: 'root-1', replyCount: 3);
+      await db.saveConversation(
+        conversation: directConversation(messages: {'1000': root}),
+      );
+      stubThread([
+        threadReplyJson(messageId: 'r1', threadRootId: 'root-1', sentAt: 2000),
+      ]);
+
+      await controller.openThread(
+        root: root,
+        conversation: directConversation(),
+      );
+      await pumpEventQueue();
+
+      expect(controller.root?.replyCount, 1);
+      expect(controller.replyCount, 1);
+      final stored = await db.getConversation(kDirectConversationId);
+      final storedRoot = stored?.messages?.values
+          .firstWhere((e) => e.messageId == 'root-1');
+      expect(storedRoot?.replyCount, 1);
+    });
+
     test('an own reply persists the root badge so a reload keeps it', () async {
       final root = threadRoot(messageId: 'root-1', replyCount: 0);
       await db.saveConversation(
@@ -1041,7 +1090,16 @@ void main() {
 
     test('syncOpenThreadFromChannel merges reactions without clobbering badge',
         () async {
-      stubThread([]);
+      stubThread(
+        List.generate(
+          5,
+          (i) => threadReplyJson(
+            messageId: 'r$i',
+            threadRootId: 'root-1',
+            sentAt: 2000 + i,
+          ),
+        ),
+      );
       final panelRoot = threadRoot(replyCount: 5, messageId: 'root-1');
       await controller.openThread(root: panelRoot);
       final channelRoot = threadRoot(

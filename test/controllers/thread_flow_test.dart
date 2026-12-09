@@ -658,6 +658,45 @@ void main() {
   });
 
   group('focus menu', () {
+    chatTestWidgets('left (not deleted) group hides Reply and Reply in thread',
+        (tester, ctx) async {
+      await tester.runAsync(() => seedConversation(ctx));
+      IsmChatConfig.threadsEnabled = true;
+      addTearDown(() => IsmChatConfig.threadsEnabled = false);
+      final root = threadRoot().copyWith(conversationId: kGroupConversationId);
+
+      ctx.page
+        ..isActionAllowed = false
+        ..conversation = groupConversation();
+      expect(root.focusMenuList, contains(IsmChatFocusMenuType.reply));
+      expect(root.focusMenuList, contains(IsmChatFocusMenuType.replyInThread));
+
+      ctx.page.conversation = groupConversation().copyWith(
+        usersOwnDetails: IsmChatUserOwnDetails(
+          memberId: kMeId,
+          isAdmin: false,
+          isDeleted: false,
+          hasLeft: true,
+        ),
+      );
+      expect(root.isInReadOnlyGroupChat, isTrue);
+      expect(root.focusMenuList, isNot(contains(IsmChatFocusMenuType.reply)));
+      expect(
+        root.focusMenuList,
+        isNot(contains(IsmChatFocusMenuType.replyInThread)),
+      );
+
+      // Swipe / programmatic reply is a no-op too.
+      ctx.page.onReplyTap(root);
+      expect(ctx.page.isreplying, isFalse);
+
+      // Removed by admin (details API flag) behaves the same.
+      ctx.page
+        ..conversation = groupConversation()
+        ..isActionAllowed = true;
+      expect(root.focusMenuList, isNot(contains(IsmChatFocusMenuType.reply)));
+    }, setUpApi: (api) => api.registerSendDefaults());
+
     chatTestWidgets('"Reply in thread" appears only while threads are on',
         (tester, ctx) async {
       await tester.runAsync(() => seedConversation(ctx));

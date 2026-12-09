@@ -243,8 +243,23 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       enableScrollWhenRefreshCompleted: true,
       // Don't reserve footer space when the list is shorter than the screen.
       hideFooterWhenNotFull: true,
+      // SmartRefresher treats AlwaysScrollableScrollPhysics as "bouncing" on
+      // iOS/macOS and then allows unlimited overscroll at both ends, so rows
+      // could be dragged/flung off screen on top of clamping physics. Pin the
+      // limits to its non-bouncing values so every platform clamps alike:
+      // header pull is capped, no overscroll past the bottom, flings stop at
+      // the edges.
+      maxOverScrollExtent: 60,
+      maxUnderScrollExtent: 0,
+      topHitBoundary: 0,
+      bottomHitBoundary: 0,
       child: IsmChatPullToRefresh(
-        header: const RefreshHeader(),
+        // Without a host refreshHeader, don't hold an empty gap above the
+        // list while the refresh call runs; a host header keeps its space.
+        header: RefreshHeader(
+          holdSpaceWhileRefreshing:
+              IsmChatProperties.conversationProperties.refreshHeader != null,
+        ),
         footer: const RefreshFooter(),
         physics: const AlwaysScrollableScrollPhysics(
           parent: ClampingScrollPhysics(),

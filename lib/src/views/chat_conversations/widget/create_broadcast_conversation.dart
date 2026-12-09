@@ -41,13 +41,15 @@ class IsmChatCreateBroadCastView extends StatelessWidget {
             children: [
               IsmChatUserListSearchBar(
                 controller: controller.userSearchNameController,
-                height: IsmChatDimens.fortyEight,
-                padding: EdgeInsets.fromLTRB(
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                  IsmChatDimens.ten,
-                ),
+                height: IsmChatConfig.chatTheme.searchBarTheme?.height ??
+                    IsmChatDimens.fortyEight,
+                padding: IsmChatConfig.chatTheme.searchBarTheme?.padding ??
+                    EdgeInsets.fromLTRB(
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                      IsmChatDimens.ten,
+                    ),
                 onChanged: (value) =>
                     _onBroadcastSearchChanged(controller, value),
                 onClear: () => _onBroadcastSearchClear(controller),
@@ -277,8 +279,11 @@ class IsmChatCreateBroadCastView extends StatelessWidget {
                           } else {
                             await IsmChatContextWidget.showDialogContext(
                               content: IsmChatAlertDialogBox(
-                                title: IsmChatStrings.broadcastAlert,
-                                cancelLabel: 'Okay',
+                                title: IsmChatStrings.createGroupAlertTitle,
+                                body: IsmChatStrings.broadcastAlert,
+                                tone: IsmChatDialogTone.info,
+                                icon: Icons.campaign_outlined,
+                                cancelLabel: IsmChatStrings.okay,
                               ),
                             );
                           }

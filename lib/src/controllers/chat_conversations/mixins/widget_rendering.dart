@@ -73,6 +73,8 @@ mixin IsmChatConversationsWidgetRenderingMixin on GetxController {
           fromMessagePage: true,
         );
       case IsRenderChatPageScreen.messageSearchView:
+        // Host apps may still set this screen; the SDK itself searches in-chat.
+        // ignore: deprecated_member_use_from_same_package
         return const IsmChatSearchMessgae();
       case IsRenderChatPageScreen.boradcastChatMessagePage:
         return const IsmChatBoradcastMessagePage();

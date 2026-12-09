@@ -191,13 +191,16 @@ class _IsmChatConverstaionInfoViewState
     }
   }
 
+  /// Back to the chat with in-chat search open (WhatsApp style).
   void _openSearch(BuildContext context) {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
     if (IsmChatResponsive.isWeb(context)) {
       IsmChatUtility.conversationController.isRenderChatPageaScreen =
-          IsRenderChatPageScreen.messageSearchView;
+          IsRenderChatPageScreen.none;
     } else {
-      IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+      Navigator.of(context).maybePop();
     }
+    IsmChatUtility.chatPageController.startMessageSearch();
   }
 
   void _onAddMembers(BuildContext context, IsmChatPageController controller) {
@@ -217,52 +220,20 @@ class _IsmChatConverstaionInfoViewState
     }
   }
 
-  /// Admin → admin dialog for others; non-admin → profile; self → no tap.
+  /// Others → profile sheet (Message / Info, plus Make / Dismiss admin and
+  /// Remove from group when you are an admin); self → no tap.
   VoidCallback? _onMemberTap(
     IsmChatPageController controller,
     UserDetails member,
   ) =>
-      member.isAdmin
-          ? (controller.conversation?.usersOwnDetails?.isAdmin ?? false) &&
-                  controller.conversation?.usersOwnDetails?.memberId !=
-                      member.userId
-              ? () {
-                  IsmChatContextWidget.showDialogContext(
-                    content: IsmChatGroupAdminDialog(
-                        user: member,
-                        isAdmin: true,
-                        groupName:
-                            controller.conversation?.conversationTitle ?? ''),
-                  );
-                }
-              : IsmChatConfig.communicationConfig.userConfig.userId ==
-                      member.userId
-                  ? null
-                  : () async {
-                      await controller.showUserDetails(
-                        member,
-                        fromMessagePage: false,
-                      );
-                    }
-          : controller.conversation?.usersOwnDetails?.isAdmin ?? false
-              ? () {
-                  IsmChatContextWidget.showDialogContext(
-                    content: IsmChatGroupAdminDialog(
-                      user: member,
-                      groupName:
-                          controller.conversation?.conversationTitle ?? '',
-                    ),
-                  );
-                }
-              : IsmChatConfig.communicationConfig.userConfig.userId ==
-                      member.userId
-                  ? null
-                  : () async {
-                      await controller.showUserDetails(
-                        member,
-                        fromMessagePage: false,
-                      );
-                    };
+      IsmChatConfig.communicationConfig.userConfig.userId == member.userId ||
+              controller.conversation?.usersOwnDetails?.memberId ==
+                  member.userId
+          ? null
+          : () => controller.showUserProfileSheet(
+                member,
+                fromGroupInfo: true,
+              );
 
   Future<void> _onClearDirectChat(IsmChatPageController controller) async {
     final conv = controller.conversation;
@@ -270,10 +241,12 @@ class _IsmChatConverstaionInfoViewState
       IsmChatConfirmationRequest(
         type: IsmChatConfirmationType.clearChatMessages,
         title: IsmChatStrings.clearAllMessages,
+        body: IsmChatStrings.clearChatBody,
         conversation: conv,
         actions: [
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.clearChat,
+            isDestructive: true,
             label: IsmChatStrings.clearChat,
             onPressed: () => controller.clearAllMessages(
               conv?.conversationId ?? '',
@@ -292,11 +265,13 @@ class _IsmChatConverstaionInfoViewState
     await IsmChatConfirmationHelper.present(
       IsmChatConfirmationRequest(
         type: IsmChatConfirmationType.deleteChat,
-        title: '${IsmChatStrings.deleteChat}?',
+        title: IsmChatStrings.deleteChatTitle,
+        body: IsmChatStrings.deleteChatBody,
         conversation: conv,
         actions: [
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.deleteChat,
+            isDestructive: true,
             label: IsmChatStrings.deleteChat,
             onPressed: () => IsmChatUtility.conversationController.deleteChat(
               conv?.conversationId ?? '',
@@ -671,6 +646,23 @@ class _IsmChatConverstaionInfoViewState
                                           ),
                                 ),
                               ),
+                              if (IsmChatProperties.chatPageProperties.features
+                                      .contains(
+                                          IsmChatFeature.chageWallpaper) &&
+                                  (controller.conversation?.conversationId
+                                          ?.isNotEmpty ??
+                                      false))
+                                IsmChatSettingsTile(
+                                  // App override: IsmChatConversationInfoAssets.wallpaperIcon
+                                  leading: IsmChatProperties
+                                      .conversationInfoAssets.wallpaperIcon,
+                                  icon: Icons.wallpaper_outlined,
+                                  title: IsmChatStrings.wallpaper,
+                                  titleStyle: groupTheme.sectionTitleTextStyle,
+                                  showChevron: true,
+                                  chevronColor: groupTheme.actionIconColor,
+                                  onTap: controller.addWallpaper,
+                                ),
                             ],
                           ),
                           if (isGroup) ...[

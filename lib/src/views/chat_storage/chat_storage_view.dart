@@ -119,7 +119,9 @@ class _IsmChatStorageViewState extends State<IsmChatStorageView> {
   }
 
   PreferredSizeWidget _appBar(BuildContext context, bool selectionMode) {
+    final hasVisibleMedia = _controller.visibleMedia.isNotEmpty;
     if (selectionMode) {
+      final allSelected = _controller.areAllVisibleSelected;
       return IsmChatAppBar(
         leading: _appBarIconButton(
           icon: _props.closeIcon ?? Icons.close,
@@ -133,11 +135,16 @@ class _IsmChatStorageViewState extends State<IsmChatStorageView> {
           style: _headerTitleStyle,
         ),
         action: [
-          _appBarIconButton(
-            icon: _props.selectAllIcon ?? Icons.done_all,
-            tooltip: _props.resolveSelectAllTooltip(),
-            onPressed: _controller.selectAllVisible,
-          ),
+          if (hasVisibleMedia)
+            _appBarIconButton(
+              icon: allSelected
+                  ? (_props.deselectAllIcon ?? Icons.remove_done)
+                  : (_props.selectAllIcon ?? Icons.done_all),
+              tooltip: allSelected
+                  ? _props.resolveDeselectAllTooltip()
+                  : _props.resolveSelectAllTooltip(),
+              onPressed: _controller.toggleSelectAllVisible,
+            ),
         ],
       );
     }
@@ -148,6 +155,12 @@ class _IsmChatStorageViewState extends State<IsmChatStorageView> {
         style: _headerTitleStyle,
       ),
       action: [
+        if (hasVisibleMedia)
+          _appBarIconButton(
+            icon: _props.selectAllIcon ?? Icons.done_all,
+            tooltip: _props.resolveSelectAllTooltip(),
+            onPressed: _controller.selectAllVisible,
+          ),
         _appBarIconButton(
           icon: sortBySize
               ? (_props.sortByDateIcon ?? Icons.schedule)

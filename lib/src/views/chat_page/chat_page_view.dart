@@ -1,10 +1,11 @@
 import 'dart:async';
 
-import 'package:custom_will_pop_scope/custom_will_pop_scope.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_controller.dart'
+    show IsmChatInlineGallery;
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
 
 /// Main chat page view widget that displays the conversation interface.
 ///
@@ -371,21 +372,58 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
     if (IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController;
       if (controller.isMessageSeleted) {
-        // Deselect messages and prevent navigation
-        controller.isMessageSeleted = false;
-        controller.selectedMessage.clear();
+        // Leave selection mode and prevent navigation
+        controller.exitMessageSelection();
         return false;
       } else {
         // Perform cleanup and navigate back
         IsmChatRoute.goBack();
-        controller.closeOverlay();
-        final updateMessage = await controller.updateLastMessage();
-        IsmChatProperties.chatPageProperties.header?.onBackTap
-            ?.call(updateMessage);
+        await _cleanUpAfterLeavingChat();
         return true;
       }
     }
     return false;
+  }
+
+  /// Saves the chat-list row and notifies the host once the chat is popped.
+  Future<void> _cleanUpAfterLeavingChat() async {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    final controller = IsmChatUtility.chatPageController..closeOverlay();
+    final updateMessage = await controller.updateLastMessage();
+    IsmChatProperties.chatPageProperties.header?.onBackTap?.call(updateMessage);
+  }
+
+  /// iOS: the route's own edge swipe pops the chat (see
+  /// [_IsmChatPageView.canSwipeBack]) and the page follows the finger, like
+  /// WhatsApp. The pop has already happened when this runs, so only clean up.
+  ///
+  /// Android: system back stays vetoed and is handled here: it closes an open
+  /// emoji / attachment panel first, then leaves the chat.
+  void _onPopInvoked(bool didPop, Object? _) {
+    if (didPop) {
+      // SDK code (header back, leave / delete chat) pops with goBack and does
+      // its own cleanup; only the user's back swipe still needs it.
+      final swiped = mounted &&
+          (Navigator.maybeOf(context)?.userGestureInProgress ?? false);
+      if (swiped) unawaited(_cleanUpAfterLeavingChat());
+      return;
+    }
+    // Back while searching closes the search, not the chat (any platform:
+    // canSwipeBack is off while searching).
+    if (IsmChatUtility.chatPageControllerRegistered &&
+        IsmChatUtility.chatPageController.isInMessageSearch) {
+      IsmChatUtility.chatPageController.closeMessageSearch();
+      return;
+    }
+    if (!GetPlatform.isAndroid) return;
+    // An expanded inline gallery collapses to the attachment panel first.
+    if (IsmChatInlineGallery.handleBack()) return;
+    if (IsmChatUtility.chatPageControllerRegistered &&
+        IsmChatUtility.chatPageController.isComposerPanelOpen) {
+      IsmChatUtility.chatPageController.closeComposerPanels();
+      return;
+    }
+    if (IsmChat.i.chatPageTag == null) unawaited(navigateBack());
   }
 
   @override
@@ -403,27 +441,9 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
       hasChatPageAbove: _hasChatPageAbove,
     );
 
-    return CustomWillPopScope(
-      onWillPop: () async {
-        if (!GetPlatform.isAndroid) return false;
-        // Back closes an open emoji / attachment panel first (WhatsApp).
-        if (IsmChatUtility.chatPageControllerRegistered &&
-            IsmChatUtility.chatPageController.isComposerPanelOpen) {
-          IsmChatUtility.chatPageController.closeComposerPanels();
-          return false;
-        }
-        return IsmChat.i.chatPageTag == null ? await navigateBack() : false;
-      },
-      child: GetPlatform.isIOS
-          ? _SwipeGestureDetector(
-              onSwipeRight: IsmChat.i.chatPageTag == null ? navigateBack : null,
-              child: _IsmChatPageView(
-                attachMessagesScrollController: attachMessagesScrollController,
-              ),
-            )
-          : _IsmChatPageView(
-              attachMessagesScrollController: attachMessagesScrollController,
-            ),
+    return _IsmChatPageView(
+      attachMessagesScrollController: attachMessagesScrollController,
+      onPopInvoked: _onPopInvoked,
     );
   }
 }
@@ -438,13 +458,28 @@ class _IsmChatPageViewState extends State<IsmChatPageView>
 /// - Emoji board
 /// - Scroll-to-bottom button
 class _IsmChatPageView extends StatelessWidget {
-  const _IsmChatPageView({required this.attachMessagesScrollController});
+  const _IsmChatPageView({
+    required this.attachMessagesScrollController,
+    required this.onPopInvoked,
+  });
 
   /// Only the top-most chat page should own the shared
   /// [IsmChatPageController.messagesScrollController]. A chat page with
   /// another chat page above it passes `false`; popups and non-chat pages
   /// keep `true` so the reverse list does not recreate its [ScrollPosition].
   final bool attachMessagesScrollController;
+
+  final PopInvokedWithResultCallback<Object?> onPopInvoked;
+
+  /// Whether the iOS edge swipe may pop the chat. The route's own gesture
+  /// drags the page with the finger, so no custom swipe detector is used.
+  /// Off while messages are selected, while in-chat search is open, and for
+  /// tagged (embedded) chat pages.
+  static bool canSwipeBack(IsmChatPageController controller) =>
+      GetPlatform.isIOS &&
+      IsmChat.i.chatPageTag == null &&
+      !controller.isMessageSeleted &&
+      !controller.isInMessageSearch;
 
   Widget _defaultComposer() => Container(
         padding: IsmChatConfig
@@ -489,7 +524,10 @@ class _IsmChatPageView extends StatelessWidget {
           final showsWebOverlay = IsmChatResponsive.isWeb(context) &&
               (controller.webMedia.isNotEmpty || controller.isCameraView);
 
-          return DecoratedBox(
+          return PopScope<Object?>(
+            canPop: canSwipeBack(controller),
+            onPopInvokedWithResult: onPopInvoked,
+            child: DecoratedBox(
             decoration: IsmChatWallpaper.decoration(controller),
             child: Scaffold(
               drawerEnableOpenDragGesture: false,
@@ -500,78 +538,11 @@ class _IsmChatPageView extends StatelessWidget {
               // The chat makes room for the keyboard itself
               // (IsmChatComposerPanelLayout): panels sit behind it.
               resizeToAvoidBottomInset: showsWebOverlay,
-              // App bar: Shows selection mode or normal header
-              appBar: controller.isMessageSeleted
-                  ? AppBar(
-                      systemOverlayStyle: IsmChatConfig.chatTheme
-                              .chatPageHeaderTheme?.systemUiOverlayStyle ??
-                          SystemUiOverlayStyle(
-                            statusBarBrightness: Brightness.dark,
-                            statusBarIconBrightness: Brightness.light,
-                            statusBarColor:
-                                IsmChatConfig.chatTheme.primaryColor ??
-                                    IsmChatColors.primaryColorLight,
-                          ),
-                      leading: IsmChatTapHandler(
-                        onTap: () async {
-                          controller.isMessageSeleted = false;
-                          controller.selectedMessage.clear();
-                        },
-                        child: Icon(
-                          IsmChatResponsive.isWeb(context)
-                              ? Icons.close_rounded
-                              : Icons.arrow_back_rounded,
-                        ),
-                      ),
-                      titleSpacing: IsmChatDimens.four,
-                      title: Text(
-                        '${controller.selectedMessage.length} Messages',
-                        style: IsmChatConfig
-                                .chatTheme.chatPageHeaderTheme?.titleStyle ??
-                            IsmChatStyles.w600White18,
-                      ),
-                      backgroundColor: IsmChatConfig
-                              .chatTheme.chatPageHeaderTheme?.backgroundColor ??
-                          IsmChatConfig.chatTheme.primaryColor,
-                      iconTheme: IconThemeData(
-                          color: IsmChatConfig
-                                  .chatTheme.chatPageHeaderTheme?.iconColor ??
-                              IsmChatColors.whiteColor),
-                      actions: [
-                        // Delete button for selected messages
-                        IconButton(
-                          onPressed: () async {
-                            // Convert selected messages to map format
-                            var selectedMessage =
-                                <String, IsmChatMessageModel>{};
-                            for (var i = 0;
-                                i < controller.selectedMessage.length;
-                                i++) {
-                              final message = controller.selectedMessage[i];
-                              final messageId = message.messageId ?? '';
-                              final stableKey = messageId.isNotEmpty
-                                  ? messageId
-                                  : message.key;
-                              // Add index suffix to prevent key collisions for media
-                              // groups where multiple messages can share same timestamp key.
-                              selectedMessage['${stableKey}_$i'] = message;
-                            }
-                            final allSelectedFromMe =
-                                controller.isAllMessagesFromMe();
-                            controller.showDialogForDeleteMultipleMessage(
-                              allSelectedFromMe,
-                              selectedMessage,
-                            );
-                          },
-                          icon: Icon(
-                            Icons.delete_rounded,
-                            color: IsmChatConfig
-                                    .chatTheme.chatPageHeaderTheme?.iconColor ??
-                                IsmChatColors.whiteColor,
-                          ),
-                        ),
-                      ],
-                    )
+              // App bar: in-chat search, else the chat header (which shows
+              // a close button instead of its actions while selecting).
+              appBar: controller.isInMessageSearch
+                  // Typed so the nested conditional stays a PreferredSizeWidget.
+                  ? const IsmChatMessageSearchHeader() as PreferredSizeWidget
                   : IsmChatPageHeader(
                       // Handle profile tap: Use custom callback, or navigate to conversation info
                       onTap: IsmChatProperties
@@ -669,10 +640,18 @@ class _IsmChatPageView extends StatelessWidget {
                                                                     .handleMessagesScrollNotification,
                                                             child: ListView
                                                                 .builder(
+                                                              // In-chat search: the list stays put while
+                                                              // the keyboard and match bar come up.
                                                               physics:
-                                                                  const AlwaysScrollableScrollPhysics(
+                                                                  _KeepContentOnResizePhysics(
+                                                                isActive: () =>
+                                                                    controller
+                                                                        .isInMessageSearch,
                                                                 parent:
-                                                                    ClampingScrollPhysics(),
+                                                                    const AlwaysScrollableScrollPhysics(
+                                                                  parent:
+                                                                      ClampingScrollPhysics(),
+                                                                ),
                                                               ),
                                                               // Shared controller must only attach to the
                                                               // top-most chat page. Chat pages underneath
@@ -765,21 +744,27 @@ class _IsmChatPageView extends StatelessWidget {
                                             ),
                                           ),
                                   ),
+                                  // Multi-select (WhatsApp): action pill
+                                  // instead of the composer.
+                                  if (controller.isMessageSeleted) ...[
+                                    const IsmChatMessageSelectionBar(),
+                                  ]
+                                  // In-chat search: match bar instead of the
+                                  // composer (and its restriction banners).
+                                  else if (controller.isInMessageSearch) ...[
+                                    const IsmChatMessageSearchNavBar(),
+                                  ]
                                   // Message input restrictions and input field
-                                  if (controller.conversation?.isGroup == true &&
-                                      (controller.isActionAllowed == true ||
-                                          controller.conversation
-                                                  ?.hasCurrentUserLeftGroup ==
-                                              true ||
-                                          controller.conversation
-                                                  ?.isLastMessageCurrentUserRemovedFromGroup ==
-                                              true)) ...[
-                                    _MessageNotAllowedWidget(
-                                      showMessage: controller.conversation
-                                                  ?.isCurrentUserRemovedFromGroup ==
-                                              true
-                                          ? IsmChatStrings.removeGroupMessage
-                                          : IsmChatStrings.leftGroupMessage,
+                                  else if (IsmChatMessageNotAllowedBanner
+                                      .isOutOfGroup(
+                                    controller.conversation,
+                                    isActionAllowed:
+                                        controller.isActionAllowed,
+                                  )) ...[
+                                    IsmChatMessageNotAllowedBanner(
+                                      showMessage: IsmChatMessageNotAllowedBanner
+                                          .outOfGroupMessage(
+                                              controller.conversation),
                                     )
                                   ] else if (IsmChatProperties
                                               .chatPageProperties
@@ -795,7 +780,7 @@ class _IsmChatPageView extends StatelessWidget {
                                                   controller.conversation) ==
                                           true)) ...[
                                     // Custom message restriction from properties
-                                    _MessageNotAllowedWidget(
+                                    IsmChatMessageNotAllowedBanner(
                                       showMessage: IsmChatProperties
                                               .chatPageProperties
                                               .messageAllowedConfig
@@ -816,7 +801,7 @@ class _IsmChatPageView extends StatelessWidget {
                                           ?.isOpponentDetailsEmpty ==
                                       true) ...[
                                     // Opponent user has been deleted
-                                    _MessageNotAllowedWidget(
+                                    IsmChatMessageNotAllowedBanner(
                                       showMessage:
                                           IsmChatStrings.userDeleteMessage,
                                     )
@@ -831,7 +816,8 @@ class _IsmChatPageView extends StatelessWidget {
                             ),
                             // Scroll to bottom button (shown when there are unread messages)
                             Obx(
-                              () => !controller.showDownSideButton
+                              () => !controller.showDownSideButton ||
+                                      controller.isInMessageSearch
                                   ? IsmChatDimens.box0
                                   : Positioned(
                                       // Sit above the compose bar + send button (right-aligned).
@@ -873,6 +859,7 @@ class _IsmChatPageView extends StatelessWidget {
                           ),
                         ),
             ).withUnfocusGestureDetctor(context),
+          ),
           );
         },
       );
@@ -930,102 +917,49 @@ class _MessagesTapArea extends StatelessWidget {
       );
 }
 
-/// Widget that displays a message when message input is not allowed.
+/// Keeps the reversed message list visually still while its viewport
+/// resizes at the bottom (keyboard, composer <-> search match bar) and
+/// [isActive] returns true.
 ///
-/// This widget is shown in various scenarios:
-/// - User was removed from a group
-/// - Opponent user has been deleted
-/// - Custom message restrictions are configured
+/// The list is reversed, so a shorter viewport would pull the content up
+/// with the keyboard. The offset moves by the size change instead, so rows
+/// keep their place on screen; when there is not enough history to absorb
+/// it, the offset is clamped (the list then moves only by the rest).
 ///
-/// The [showMessage] parameter contains the text to display.
-/// The [messageWidget] parameter is optional and allows customizing the message widget.
-class _MessageNotAllowedWidget extends StatelessWidget {
-  const _MessageNotAllowedWidget({
-    required this.showMessage,
-    this.messageWidget,
-  });
+/// [isActive] is read during layout, so toggling it needs no rebuild and the
+/// scroll position (and its type chain) never changes.
+class _KeepContentOnResizePhysics extends ScrollPhysics {
+  const _KeepContentOnResizePhysics({required this.isActive, super.parent});
 
-  /// The message text to display when message input is not allowed.
-  final String showMessage;
-
-  /// Optional custom widget to display instead of the default text message.
-  final Widget? messageWidget;
+  final bool Function() isActive;
 
   @override
-  Widget build(BuildContext context) => Container(
-        color: IsmChatConfig.chatTheme.backgroundColor,
-        width: double.maxFinite,
-        child: SafeArea(
-          child: Center(
-            child: SizedBox(
-              width: IsmChatDimens.percentWidth(.9),
-              child: messageWidget ??
-                  Text(
-                    showMessage,
-                    style: IsmChatResponsive.isWeb(context)
-                        ? IsmChatStyles.w600Black20
-                        : IsmChatStyles.w600Black12,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                  ),
-            ),
-          ),
-        ),
+  _KeepContentOnResizePhysics applyTo(ScrollPhysics? ancestor) =>
+      _KeepContentOnResizePhysics(
+        isActive: isActive,
+        parent: buildParent(ancestor),
       );
-}
-
-/// Custom gesture detector that requires a deliberate swipe gesture to trigger navigation.
-///
-/// This widget prevents accidental navigation by requiring both:
-/// - A minimum drag distance (100 pixels)
-/// - A minimum velocity (300 pixels per second)
-///
-/// This ensures only intentional swipe gestures trigger the back navigation.
-class _SwipeGestureDetector extends StatefulWidget {
-  const _SwipeGestureDetector({
-    required this.child,
-    this.onSwipeRight,
-  });
-
-  final Widget child;
-  final VoidCallback? onSwipeRight;
 
   @override
-  State<_SwipeGestureDetector> createState() => _SwipeGestureDetectorState();
-}
-
-class _SwipeGestureDetectorState extends State<_SwipeGestureDetector> {
-  double _dragDistance = 0.0;
-  static const double _minDragDistance = 100.0;
-  static const double _minVelocity = 300.0;
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.onSwipeRight == null) {
-      return widget.child;
+  double adjustPositionForNewDimensions({
+    required ScrollMetrics oldPosition,
+    required ScrollMetrics newPosition,
+    required bool isScrolling,
+    required double velocity,
+  }) {
+    final shrink =
+        oldPosition.viewportDimension - newPosition.viewportDimension;
+    if (!isActive() || shrink.abs() < 0.5) {
+      return super.adjustPositionForNewDimensions(
+        oldPosition: oldPosition,
+        newPosition: newPosition,
+        isScrolling: isScrolling,
+        velocity: velocity,
+      );
     }
-
-    return GestureDetector(
-      onHorizontalDragStart: (_) {
-        _dragDistance = 0.0;
-      },
-      onHorizontalDragUpdate: (details) {
-        // Only track rightward swipes (positive dx)
-        if (details.delta.dx > 0) {
-          _dragDistance += details.delta.dx;
-        }
-      },
-      onHorizontalDragEnd: (details) {
-        final velocity = details.velocity.pixelsPerSecond.dx;
-        // Require both minimum distance and velocity for a deliberate swipe
-        if (_dragDistance >= _minDragDistance && velocity >= _minVelocity) {
-          widget.onSwipeRight?.call();
-        }
-        _dragDistance = 0.0;
-      },
-      child: widget.child,
-    );
+    return (newPosition.pixels + shrink)
+        .clamp(newPosition.minScrollExtent, newPosition.maxScrollExtent)
+        .toDouble();
   }
 }
 

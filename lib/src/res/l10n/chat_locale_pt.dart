@@ -33,7 +33,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'boradcastMessge': 'Mensagens de transmissão',
   'newBroadCast': 'Nova transmissão',
   'clearChat': 'Limpar conversa',
-  'clearAllMessages': 'Limpar todas as mensagens?',
+  'clearAllMessages': 'Limpar esta conversa?',
   'chatClearedSuccessfully': 'Conversa limpa com sucesso!',
   'wallpaper': 'Papel de parede',
   'hintText': 'Digite sua mensagem…',
@@ -51,22 +51,19 @@ const Map<String, String> kIsmChatLocalePt = {
   'changeGroupPhoto': 'Alterar foto do grupo',
   'deleteAllMessage': 'Excluir todas as mensagens?',
   'deleteThiGroup': 'Excluir este grupo?',
-  'enterNewGroupTitle': 'Digite o novo título do grupo',
+  'enterNewGroupTitle': 'Editar nome do grupo',
   'chooseNewGroupProfile': 'Escolher nova foto do grupo',
   'cancel': 'Cancelar',
-  'doWantBlckUser': 'Deseja bloquear este usuário?',
-  'doWantUnBlckUser': 'Deseja desbloquear este usuário?',
+  'doWantBlckUser': 'Bloquear este contato?',
+  'doWantUnBlckUser': 'Desbloquear este contato?',
   'youBlockUser': 'Você bloqueou este usuário.',
   'youareBlocked': 'Você está bloqueado.',
-  'cannotBlock': 'Ação não permitida; o usuário já bloqueou você',
-  'cannotBlockWhenAlreadyBlocked':
-      'Você já está bloqueado e não pode bloquear este usuário.',
+  'cannotBlock': 'Você não pode enviar mensagens para este contato',
+  'cannotBlockWhenAlreadyBlocked': 'Você não pode bloquear este contato agora',
   'broadcastAlert': 'Selecione pelo menos duas pessoas',
-  'micePermission': 'Permita o acesso ao microfone para enviar áudio.',
-  'micePermissionBlock':
-      'O navegador desativou o acesso ao microfone; permita-o para enviar áudio.',
-  'cameraPermissionBlock':
-      'O navegador desativou o acesso à câmera; permita-o para enviar foto e vídeo.',
+  'micePermission': 'Acesso ao microfone necessário',
+  'micePermissionBlock': 'O acesso ao microfone está desativado',
+  'cameraPermissionBlock': 'O acesso à câmera está desativado',
   'contactsPermissionBlockedTitle': 'Permissão de Contatos',
   'contactsPermissionBlockedMessage':
       'O acesso aos contatos está desativado. Permita Contatos em Ajustes para compartilhar um contato.',
@@ -98,8 +95,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'youUnpinnedConversation': 'Você desafixou esta conversa',
   'deleteChat': 'Excluir conversa',
   'deleteGroup': 'Excluir grupo',
-  'createGroupAlert':
-      'Selecione pelo menos um usuário e adicione o nome do grupo',
+  'createGroupAlert': 'Adicione um nome de grupo e pelo menos um membro para continuar.',
   'youCreatedGroup': 'Você criou o grupo',
   'admin': 'Admin',
   'add': 'Adicionar',
@@ -107,7 +103,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'participants': 'participantes',
   'exitGroup': 'Sair do grupo',
   'leaveGroup': 'Sair do grupo',
-  'leaveAndDeleteForMe': 'Sair e excluir para mim',
+  'leaveAndDeleteForMe': 'Sair e apagar conversa',
   'youLeftTheGroup': 'Você saiu do grupo',
   'memberLeftTheGroup': '{name} saiu do grupo',
   'addedMembersToGroup': '{initiator} adicionou {members} ao grupo.',
@@ -125,15 +121,15 @@ const Map<String, String> kIsmChatLocalePt = {
   'muteNotifications': 'Silenciar notificações',
   'edit': 'Editar',
   'areYouSure': 'Tem certeza?',
-  'assignAdmin': 'Atribuir admin do grupo',
+  'assignAdmin': 'Escolher novo admin',
   'exit': 'Sair mesmo assim',
   'tapInfo': 'Toque para mais informações',
   'removeReaction': 'Toque para remover a reação',
-  'alreadyAddedReaction': 'Você já adicionou uma reação',
+  'alreadyAddedReaction': 'Você já reagiu com este emoji',
   'remove': 'Remover',
-  'youAreOnlyAdmin':
-      'Você é o único admin do grupo. Nomeie um admin ou uma pessoa será escolhida aleatoriamente.',
+  'youAreOnlyAdmin': 'Escolha um novo admin antes de sair, ou um membro será escolhido automaticamente.',
   'contactInfo': 'Info do contato',
+  'info': 'Info',
   'userInfo': 'Info do usuário',
   'loremIpsum':
       'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod',
@@ -157,7 +153,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'noConversationFound': 'Nenhuma conversa encontrada',
   'noResultsFound': 'Nenhum resultado encontrado',
   'forwarded': 'Encaminhada',
-  'logoutMessage': 'Tem certeza de que deseja sair?',
+  'logoutMessage': 'Você precisará entrar novamente para ver suas conversas.',
   'removeGroupMessage': 'Você foi removido do grupo…!',
   'leftGroupMessage':
       'Você saiu deste grupo. Pode ver mensagens antigas, mas não pode mais enviar.',
@@ -185,7 +181,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'addToContact': 'Adicionar aos contatos',
   'noContact': 'Nenhum contato encontrado…!',
   'downloadingMedia': 'Baixando mídia…',
-  'thisPhoneNumberNotonChat': 'Este número não está no chat',
+  'thisPhoneNumberNotonChat': 'Este número ainda não está no chat',
   'location': 'Localização',
   'image': 'Imagem',
   'audio': 'Áudio',
@@ -194,6 +190,10 @@ const Map<String, String> kIsmChatLocalePt = {
   'contact': 'Contato',
   'addCaption': 'Adicionar uma legenda…',
   'sentContact': 'Enviou um contato',
+  'plainText': 'Texto simples',
+  'plainTextLineSingular': 'linha',
+  'plainTextLinePlural': 'linhas',
+  'plainTextCopied': 'Texto copiado',
   'sentLocation': 'Enviou uma localização',
   'sentImage': 'Enviou uma imagem',
   'imagesAndVideos': 'Imagens e vídeos',
@@ -209,7 +209,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'sentAudio': 'Enviou um áudio',
   'messageInfo': 'Info da mensagem',
   'inviteToChat': 'Convidar para',
-  'youCanNotSend': 'Você não pode enviar mídia com mais de 20 MB.',
+  'youCanNotSend': 'Arquivos acima de 20 MB não podem ser enviados',
   'maxPickerAttachmentsReached': 'Você pode selecionar até 5 anexos por vez.',
   'aboutMe': 'Sobre',
   'defaultString': 'Padrão',
@@ -219,8 +219,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'messageYourself': 'Mensagem para você',
   'messageYourselfAction': 'Mensagem para você',
   'selfChatYouSuffix': '(Você)',
-  'exitGroupBody':
-      'Escolha manter este chat na sua lista ou removê-lo deste dispositivo. Os outros membros são sempre notificados quando você sai.',
+  'exitGroupBody': 'Os outros membros serão avisados. Você pode manter esta conversa ou apagá-la deste dispositivo.',
   'focusMenuInfo': 'Info',
   'focusMenuCopy': 'Copiar',
   'focusMenuSelectMessage': 'Selecionar mensagem',
@@ -278,6 +277,13 @@ const Map<String, String> kIsmChatLocalePt = {
   'searchMessagesHint': 'Pesquisar mensagens',
   'searchMessagesEmptyHint':
       'Escreva uma palavra para a encontrar nesta conversa',
+  'groupMembersAndOthers': '{names} e outros',
+  'searchMatchesCount': '{current} de {total} resultados',
+  'searchNoResults': 'Sem resultados',
+  'searching': 'A pesquisar…',
+  'searchOlderMatch': 'Resultado anterior',
+  'searchNewerMatch': 'Resultado seguinte',
+  'closeSearch': 'Fechar pesquisa',
   'searchParticipantsHint': 'Pesquisar por nome ou e-mail',
   'sms': 'SMS',
   'call': 'Ligar',
@@ -285,7 +291,7 @@ const Map<String, String> kIsmChatLocalePt = {
   'makeAdmin': 'Tornar administrador',
   'revokeAdmin': 'Remover como administrador',
   'removeFromGroup': 'Remover do grupo',
-  'removeFromGroupConfirm': 'Remover "{name}" de {group}?',
+  'removeFromGroupConfirm': 'Remover {name} de {group}?',
   'sendLocation': 'Enviar localização',
   'sendCurrentLocation': 'Enviar a sua localização atual',
   'nearbyPlaces': 'Locais próximos',
@@ -298,4 +304,78 @@ const Map<String, String> kIsmChatLocalePt = {
   'groupLabel': 'Grupo',
   'contactsToSend': 'Enviar contactos',
   'forwardTo': 'Reencaminhar para',
+
+  // ---- Popups / confirmations ----
+  'gotIt': 'Entendi',
+  'tryAgain': 'Tentar novamente',
+  'errorTitle': 'Algo deu errado',
+  'clearChatBody':
+      'Todas as mensagens desta conversa serão apagadas para você. Isso não pode ser desfeito.',
+  'deleteChatTitle': 'Apagar esta conversa?',
+  'deleteChatBody':
+      'Esta conversa e suas mídias serão removidas da sua lista. Isso não pode ser desfeito.',
+  'deleteGroupBody':
+      'Este grupo e suas mídias serão removidos das suas conversas.',
+  'deleteMessageOwnBody': 'Escolha para quem esta mensagem será apagada.',
+  'deleteMessageFromUser': 'Apagar mensagem de {name}?',
+  'deleteMessageOtherBody':
+      'Ela será apagada só para você. Os outros ainda poderão vê-la.',
+  'messagesSelected': '{count} selecionada(s)',
+  'deleteNMessages': 'Apagar {count} mensagens?',
+  'blockUserBody':
+      'Este contato não poderá enviar mensagens para você. Você pode desbloquear quando quiser.',
+  'unblockUserBody':
+      'Este contato poderá enviar mensagens para você novamente.',
+  'youBlockedContactTitle': 'Você bloqueou este contato',
+  'youBlockedContactBody': 'Desbloqueie para enviar uma mensagem.',
+  'cannotMessageBody':
+      'Este contato não está disponível para conversar agora.',
+  'onlyAdminTitle': 'Você é o único admin',
+  'exitGroupTitle': 'Sair de {group}?',
+  'removeFromGroupBody':
+      'Este membro não poderá ver nem enviar novas mensagens neste grupo.',
+  'makeAdminConfirm': 'Tornar {name} admin?',
+  'makeAdminBody':
+      'Admins podem adicionar ou remover membros e editar as informações do grupo.',
+  'makeAdminAction': 'Tornar admin',
+  'revokeAdminConfirm': 'Remover {name} como admin?',
+  'revokeAdminBody': 'Este membro continuará no grupo como membro comum.',
+  'revokeAdminAction': 'Remover',
+  'adminRoleUpdateFailed':
+      'Não foi possível atualizar a função de admin. Tente novamente.',
+  'makeAdminFailed':
+      'Não foi possível tornar {name} admin. Tente novamente.',
+  'revokeAdminFailed':
+      'Não foi possível remover {name} como admin. Tente novamente.',
+  'makeAdminSuccess': '{name} agora é admin',
+  'revokeAdminSuccess': '{name} não é mais admin',
+  'micePermissionBody':
+      'Permita o acesso ao microfone quando o navegador pedir para enviar mensagens de voz.',
+  'micePermissionBlockBody':
+      'Ative o acesso ao microfone nas configurações do navegador para enviar mensagens de voz.',
+  'cameraPermissionBlockBody':
+      'Ative o acesso à câmera nas configurações do navegador para enviar fotos e vídeos.',
+  'storageFullTitle': 'Armazenamento cheio',
+  'storageFullBody':
+      'Seu armazenamento de mídia está cheio. Apague alguns arquivos para enviar novas mídias. Mensagens de texto não são afetadas.',
+  'manageStorage': 'Gerenciar armazenamento',
+  'fileTooLargeTitle': 'Arquivo muito grande',
+  'fileTooLargeBody':
+      'Este arquivo passa do limite de {limit}. Escolha um arquivo menor ou envie em partes.',
+  'fileTooLargeBodyNoLimit':
+      'Este arquivo passa do limite de envio. Escolha um arquivo menor ou envie em partes.',
+  'voiceRecordingUnsupported':
+      'A gravação de voz não é compatível com este dispositivo',
+  'logoutTitle': 'Sair da conta?',
+  'createGroupAlertTitle': 'Quase lá',
+  'albums': 'Álbuns',
+  'galleryManageAccess': 'Gerenciar',
+  'galleryLimitedAccess': 'Você deu acesso só a algumas fotos',
+  'gallerySelectedCount': '{count} selecionado(s)',
+  'galleryAlbumItems': '{count} itens',
+  'galleryEmpty': 'Nenhuma foto ou vídeo',
+  'galleryClose': 'Fechar galeria',
+  'galleryBack': 'Voltar',
+  'gallerySend': 'Enviar',
+  'gallerySelect': 'Selecionar',
 };

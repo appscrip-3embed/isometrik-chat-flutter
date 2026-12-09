@@ -22,6 +22,8 @@ import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:image_picker_android/image_picker_android.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/blob_io.dart'
@@ -41,6 +43,20 @@ class IsmChatUtility {
   /// Reuse one picker — iOS native layer rejects overlapping pick requests.
   static final ImagePicker _imagePicker = ImagePicker();
   static bool _pickMediaInFlight = false;
+
+  /// Below Android 16 image_picker_android defaults to the legacy
+  /// `ACTION_GET_CONTENT` picker for [ImagePicker.pickMultipleMedia], launched
+  /// with type `*/*` and no working mime filter, so users could pick documents
+  /// and audio from the gallery button. The system Photo Picker (backported
+  /// via Play services; androidx falls back to `ACTION_OPEN_DOCUMENT` with
+  /// `image/*` + `video/*`) restricts selection to images and videos.
+  static void _useAndroidPhotoPicker() {
+    if (kIsWeb || !Platform.isAndroid) return;
+    final platform = ImagePickerPlatform.instance;
+    if (platform is ImagePickerAndroid) {
+      platform.useAndroidPhotoPicker = true;
+    }
+  }
 
   static void hideKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 
@@ -206,6 +222,9 @@ class IsmChatUtility {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
         title: IsmChatStrings.micePermissionBlock,
+        body: IsmChatStrings.micePermissionBlockBody,
+        tone: IsmChatDialogTone.warning,
+        icon: Icons.mic_off_outlined,
         cancelLabel: IsmChatStrings.okay,
       ),
     );
@@ -220,15 +239,14 @@ class IsmChatUtility {
     if (IsmChatContextWidget.tryDialogContext() == null) {
       return;
     }
-    final headline = title ?? message;
-    final body = title != null ? message : null;
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
-        title: headline,
-        content: body == null ? null : Text(body),
+        title: title ?? IsmChatStrings.errorTitle,
+        body: message,
+        tone: IsmChatDialogTone.warning,
         cancelLabel: IsmChatStrings.okay,
         onCancel: onCancel,
-        actionLabels: onRetry == null ? null : [IsmChatStrings.threadRetry],
+        actionLabels: onRetry == null ? null : [IsmChatStrings.tryAgain],
         callbackActions: onRetry == null ? null : [onRetry],
       ),
     );
@@ -503,6 +521,7 @@ class IsmChatUtility {
     }
     _pickMediaInFlight = true;
     try {
+      _useAndroidPhotoPicker();
       List<XFile?> result;
 
       if (isVideoAndImage) {
@@ -727,8 +746,9 @@ class IsmChatUtility {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
         title: title,
-        content: Text(message),
-        contentTextStyle: IsmChatStyles.w400Grey14,
+        body: message,
+        tone: IsmChatDialogTone.info,
+        icon: Icons.lock_outline_rounded,
         cancelLabel: IsmChatStrings.cancel,
         actionLabels: [IsmChatStrings.openSettings],
         callbackActions: [

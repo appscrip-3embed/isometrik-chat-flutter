@@ -117,11 +117,22 @@ class _IsmChatPullToRefreshState extends State<IsmChatPullToRefresh> {
 const double _kIndicatorHeight = 60;
 
 class RefreshHeader extends StatelessWidget {
-  const RefreshHeader({super.key});
+  const RefreshHeader({super.key, this.holdSpaceWhileRefreshing = true});
+
+  /// Whether the list stays pushed down by the indicator height while the
+  /// refresh call runs.
+  ///
+  /// When `false` the header reserves no layout space: the spinner still
+  /// follows the finger while pulling, but once the refresh fires the list
+  /// springs straight back and the call runs without leaving an empty gap
+  /// above the first row.
+  final bool holdSpaceWhileRefreshing;
 
   @override
   Widget build(BuildContext context) => CustomHeader(
-        height: _kIndicatorHeight,
+        // Only the layout extent changes; the indicator box itself stays
+        // [_kIndicatorHeight] tall, so it still slides in during the pull.
+        height: holdSpaceWhileRefreshing ? _kIndicatorHeight : 0,
         completeDuration: const Duration(milliseconds: 300),
         builder: (_, mode) {
           switch (mode) {

@@ -96,15 +96,25 @@ class IsmChatInfoHeader extends StatelessWidget {
 class IsmChatInfoAction extends StatelessWidget {
   const IsmChatInfoAction({
     super.key,
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.label,
     required this.onTap,
     this.color,
     this.backgroundColor,
     this.labelStyle,
-  });
+    this.borderRadius,
+  }) : assert(
+          icon != null || iconWidget != null,
+          'Provide icon or iconWidget',
+        );
 
-  final IconData icon;
+  /// SDK Material icon. Ignored when [iconWidget] is set.
+  final IconData? icon;
+
+  /// Any widget (host [Icon], SVG, …); takes the action colour and size via
+  /// [IconTheme] unless it sets its own.
+  final Widget? iconWidget;
   final String label;
   final VoidCallback onTap;
 
@@ -114,6 +124,9 @@ class IsmChatInfoAction extends StatelessWidget {
   /// Null → [IsmChatDesignTokens.surface].
   final Color? backgroundColor;
   final TextStyle? labelStyle;
+
+  /// Null → [IsmChatDesignTokens.cardRadius].
+  final double? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -125,7 +138,9 @@ class IsmChatInfoAction extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: backgroundColor ?? tokens.surface,
-        borderRadius: BorderRadius.circular(IsmChatDesignTokens.cardRadius),
+        borderRadius: BorderRadius.circular(
+          borderRadius ?? IsmChatDesignTokens.cardRadius,
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -134,7 +149,10 @@ class IsmChatInfoAction extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, color: foreground, size: 22),
+                IconTheme.merge(
+                  data: IconThemeData(color: foreground, size: 22),
+                  child: iconWidget ?? Icon(icon),
+                ),
                 const SizedBox(height: 6),
                 Text(
                   label,

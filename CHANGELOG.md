@@ -2,25 +2,37 @@
 
 ### Added
 
-- **Error and analytics events (`onEvent`).** New optional
-  `IsmChat.i.initialize(onEvent: ...)` / `IsmChatConfig.onEvent` receives an
-  `IsmChatSdkEvent` for:
-  - every REST call (`api_result` with path-only endpoint, method, status,
-    duration and error type `timeout` / `socket` / `http_4xx` / `http_5xx` /
-    `exception`)
-  - repository failures (`repo_error` with the operation name, deduplicated
-    against `api_result`)
-  - MQTT disconnect, reconnect, subscribe and connect/auth failures
-  - media upload and download failures
-  - a few previously silent internal catches
+- **WhatsApp-style attachment panel with an inline photo gallery.** The
+  mobile attachment panel now has a grab handle and pill-shaped tiles, and
+  closes with a drag down. With `AttachmentConfig(showInlineGallery: true)`
+  (iOS / Android, off by default) recent photos and videos peek under the
+  tiles; dragging or scrolling them up opens a full gallery over the chat
+  with Photos | Albums, numbered multi-select (up to
+  `IsmChatConstants.maxOutboundPickerAttachments`) and a send bar. X, a drag
+  down, a tap on the dimmed chat or Android back returns to the panel; a
+  second back closes it. Picks go through the existing media preview, in
+  chats and threads. Adds the `photo_manager` dependency; host permission
+  setup is in `README_android.md` / `README_ios.md`. Without photo access the
+  panel shows tiles only and the Photos tile keeps using the system picker.
+  `IsmChatAttachmentCardTheme` gained optional gallery colors and styles
+  (`handleColor`, `tileBorderRadius`, `scrimColor`, `galleryBackgroundColor`,
+  `headerTextStyle`, `headerIconColor`, `segment*`, `secondaryTextStyle`,
+  `selection*`, `thumbnailPlaceholderColor`, `durationTextStyle`,
+  `bottomBarColor`); `IsmChatAttachmentBoard` gained optional
+  `onAssetsPicked` / `onClose`; `IsmChatPageController.openInlineGalleryAssets`
+  is new.
 
-  Events never carry headers, bodies, message text, media URLs or raw user
-  ids, and exceptions are passed as a sanitized `IsmChatSdkException`.
-  `chatInvalidate` behaviour is unchanged (non-2xx only).
-  See `docs/ANALYTICS_EVENTS.md`.
-- **Injectable HTTP client.** `IsmChat.i.initialize(httpClient: ...)` /
-  `IsmChatConfig.httpClient` is used for all chat REST calls and is never
-  closed by the SDK.
+- **`IsmChatThemeData.searchBarTheme` (`IsmChatSearchBarTheme`).** One theme
+  for every SDK search field: conversation list (`IsmChatSearchConversation`),
+  user / member pickers (create conversation, broadcast, forward, add
+  participants, public / open lists, broadcast members), global search and
+  GIF / sticker search. Sets `border`, `backgroundColor`, `height`, `padding`,
+  `hintStyle`, `inputStyle`, `searchIconSize`, `iconColor` and `cursorColor`,
+  e.g. `border: InputBorder.none` removes the outline on the picker screens
+  that hosts could not reach before. Null fields keep today's look; values
+  passed to a widget's constructor still win. `IsmChatInputField` gained an
+  optional `border` (all states) so the global search field (Conversations /
+  Messages / People) follows the theme border too.
 
 - **Slack-style message threads (opt-in).** `IsmChatConfig.threadsEnabled`
   (`IsmChat.i.initialize(threadsEnabled: true)` or
@@ -52,12 +64,72 @@
     and retried on reconnect as thread replies (`showInConversation` is now
     preserved when re-sending any queued message, instead of being forced to
     `true`), and still-queued replies are merged back into the panel on reopen.
+- **Select all / deselect all on the Manage Storage screen.** The app bar now
+  has a "Select all" action (no long-press needed), and in selection mode the
+  action toggles to "Deselect all" once every visible row is selected
+  (selection mode stays open so the user can pick again). New:
+  `IsmChatStorageQuotaController.areAllVisibleSelected`,
+  `deselectAllVisible`, `toggleSelectAllVisible`;
+  `IsmChatStorageManagementProperties.deselectAllTooltip` and
+  `deselectAllIcon`.
 
 ### Changed
 
-- Debug request and response logs now mask `licenseKey`, `appSecret`,
-  `userToken`, `userSecret`, `Authorization` and similar keys, and log upload
-  bytes as `<N bytes>`.
+- **Chat header 3-dot menu can be hidden.** New
+  `IsmChatPageHeaderProperties.showMoreMenu` (default `true`, so existing
+  integrations are unchanged). Set `false` to hide the overflow menu (search,
+  wallpaper, block, clear chat, delete group, `popupItems`).
+- **Wallpaper row in contact / group info.** When
+  `IsmChatFeature.chageWallpaper` is enabled, a **Wallpaper** row appears below
+  **Mute notifications** and opens the wallpaper picker. Icon override:
+  `IsmChatConversationInfoAssets.wallpaperIcon`.
+- **Group info participant sheet.** Tapping another participant in group info
+  now opens the same profile sheet as tapping an @mention
+  (`IsmChatUserProfileSheet`: Message, host actions, Info). Group admins also
+  get **Make group admin** / **Dismiss as admin** and **Remove from group**
+  there, in place of the old `IsmChatGroupAdminDialog` (still exported).
+  New: `showUserProfileSheet(..., fromGroupInfo:)`,
+  `IsmChatUserProfileSheet.groupMember`,
+  `IsmChatPageController.confirmToggleGroupAdmin` and
+  `confirmRemoveGroupMember`.
+- **Redesigned SDK popups.** `IsmChatAlertDialogBox` (used by every delete,
+  clear, block, exit-group, remove-member, error and permission popup) is now a
+  rounded card (same background as the long-press message menu) with a
+  centred title and body, and stacked
+  full-width buttons in the host primary colour: the primary action is filled,
+  extra actions are tonal and Cancel is a quiet text button. A short
+  scale-in animation and haptics were added. Existing constructor arguments keep
+  working. New optional arguments: `tone` (`IsmChatDialogTone`), `icon` and `body`.
+  - `IsmChatDialogTheme` gained optional `accentColor`, `destructiveColor`,
+    `warningColor`, `cancelTextStyle`, `buttonRadius` and `showIcon` (icon
+    badge, off by default); unset
+    values follow `IsmChatThemeData.primaryColor` (set `destructiveColor` to
+    opt into red for delete / block / leave popups).
+    Default popup radius is now 20.
+  - `IsmChatConfirmationRequest` gained optional `tone` / `icon`
+    (defaults derived from `type`), and `IsmChatConfirmationAction` gained
+    `isDestructive`, so `chatConfirmationPresenter` UIs can style actions.
+- **WhatsApp-style long-press overlay (mobile).** The reaction picker is now a
+  frosted pill with up to seven quick reactions and a "+" that expands to all
+  of them (your current reaction is highlighted, emojis pop in staggered). The
+  context menu is a wider frosted card with leading outlined icons, larger
+  labels, Delete in red text instead of a red-filled row, and Select under a
+  divider. The backdrop is a lighter blur/dim, and the overlay fades + scales
+  in. Message bubble, actions and web overlay are unchanged.
+  - `IsmChatFocusedMessageTheme` gained optional `menuBackgroundColor`,
+    `menuLabelColor`, `menuIconColor`, `destructiveColor`, `dividerColor`,
+    `menuBorderRadius`, `reactionBarBackgroundColor`, `reactionSelectedColor`,
+    `barrierColor` and `barrierBlur`. Existing `width`, `hight`, `fontSize` and
+    `iconSize` now also apply on mobile. Header popup colors still apply when
+    these are unset.
+- **Friendlier popup copy (EN / FR / PT).** Titles are short questions, bodies
+  explain the consequence, and buttons name the action ("Remove", "Make admin",
+  not "Okay"). Hardcoded English ("Exit …?", "Storage full", "File too large",
+  encoder errors, admin toasts) moved to l10n keys. `okay` now reads "OK".
+- **Make / dismiss group admin now ask for confirmation.** New
+  `IsmChatConfirmationType.makeAdmin`, `.revokeAdmin` and `.removeMember`
+  (plus matching `IsmChatConfirmationActionId`s). **Host apps that `switch` over
+  these enums without a `default` branch must handle the new values.**
 - `IsmChatPageController.sendMessage` accepts an optional `localEcho`; media,
   audio, document, location and contact pipelines now add their local row via
   `addLocalOutgoingRow` and update it via `mutateLocalRow` / `localOutgoingRow`,
@@ -66,6 +138,16 @@
 
 ### Fixed
 
+- **Thread long-press menu shows the thread row, not a chat bubble.**
+  Long-pressing a message in the thread panel now lifts that row (avatar,
+  name, time, body) onto a rounded card in the panel's background above the
+  menu, instead of drawing it as a channel bubble — also when the press lands
+  on an image, video, file or plain-text block inside the row (previously
+  that opened just the media bubble). New optional `preview`
+  parameter on `IsmChatFocusMenu`, `showOverlay` and `onMessageLongPress`
+  replaces the bubble in the mobile overlay.
+- "Manage storage" in the storage-full popup no longer pops the screen behind
+  the dialog (the action popped the route twice).
 - **Keyboard, emoji and attachments share one area** in the chat and thread
   composers, so swapping them no longer moves the composer. On iOS the
   keyboard replaces a panel in place instead of sliding up; Android keeps its

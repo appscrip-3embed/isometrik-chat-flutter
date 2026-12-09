@@ -13,8 +13,9 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 /// (same source as [IsmChatMessageField] / `chatPageTheme.textFiledTheme`).
 /// Pass [height], [border], [backgroundColor], [hintText], [hintStyle],
 /// [inputStyle], or [searchIconSize] to override one piece. Each null value
-/// keeps that default, so hosts can restyle the bar without copying this
-/// widget.
+/// falls back to [IsmChatThemeData.searchBarTheme] (shared with every other
+/// SDK search field), then to the SDK default, so hosts can restyle the bar
+/// without copying this widget.
 ///
 /// The clear icon listens to
 /// [IsmChatConversationsController.searchConversationTEC] because text
@@ -68,22 +69,29 @@ class IsmChatSearchConversation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textFieldTheme = IsmChatThemeResolver.textFieldFromConfig(context);
+    final searchTheme = IsmChatConfig.chatTheme.searchBarTheme;
     final resolvedInputStyle = inputStyle ??
+        searchTheme?.inputStyle ??
         (textFieldTheme.inputTextStyle ?? IsmChatStyles.w400Black18)
             .copyWith(fontSize: IsmChatDimens.forteen);
     final resolvedHintStyle = hintStyle ??
+        searchTheme?.hintStyle ??
         (textFieldTheme.hintTextStyle ?? resolvedInputStyle)
             .copyWith(fontSize: IsmChatDimens.forteen);
     final borderColor = textFieldTheme.borderColor ??
         IsmChatConfig.chatTheme.borderColor ??
         IsmChatColors.greyColor.applyIsmOpacity(.5);
-    final iconColor = resolvedHintStyle.color ?? resolvedInputStyle.color;
-    final resolvedHeight = height ?? 52;
-    final resolvedSearchIconSize = searchIconSize ?? IsmChatDimens.twenty;
+    final iconColor = searchTheme?.iconColor ??
+        resolvedHintStyle.color ??
+        resolvedInputStyle.color;
+    final resolvedHeight = height ?? searchTheme?.height ?? 52;
+    final resolvedSearchIconSize =
+        searchIconSize ?? searchTheme?.searchIconSize ?? IsmChatDimens.twenty;
     final iconSlot = resolvedSearchIconSize * 2 > resolvedHeight
         ? resolvedHeight
         : resolvedSearchIconSize * 2;
     final resolvedBorder = border ??
+        searchTheme?.border ??
         OutlineInputBorder(
           borderRadius: BorderRadius.circular(IsmChatDimens.fifteen),
           borderSide: BorderSide(color: borderColor),
@@ -92,7 +100,7 @@ class IsmChatSearchConversation extends StatelessWidget {
     return GetBuilder<IsmChatConversationsController>(
       tag: IsmChat.i.chatListPageTag,
       builder: (controller) => Padding(
-        padding: IsmChatDimens.edgeInsets10_4,
+        padding: searchTheme?.padding ?? IsmChatDimens.edgeInsets10_4,
         child: SizedBox(
           height: resolvedHeight,
           child: ValueListenableBuilder<TextEditingValue>(
@@ -107,7 +115,9 @@ class IsmChatSearchConversation extends StatelessWidget {
               maxLines: null,
               textAlignVertical: TextAlignVertical.center,
               textInputAction: TextInputAction.search,
-              cursorColor: cursorColor ?? textFieldTheme.cursorColor,
+              cursorColor: cursorColor ??
+                  searchTheme?.cursorColor ??
+                  textFieldTheme.cursorColor,
               style: resolvedInputStyle,
               onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
               onSubmitted: (_) => IsmChatUtility.hideKeyboard(),
@@ -131,7 +141,9 @@ class IsmChatSearchConversation extends StatelessWidget {
                 hintStyle: resolvedHintStyle,
                 isDense: true,
                 filled: true,
-                fillColor: backgroundColor ?? textFieldTheme.backgroundColor,
+                fillColor: backgroundColor ??
+                    searchTheme?.backgroundColor ??
+                    textFieldTheme.backgroundColor,
                 contentPadding: IsmChatDimens.edgeInsets10_0,
                 prefixIcon: Icon(
                   Icons.search_rounded,
@@ -164,7 +176,8 @@ class IsmChatSearchConversation extends StatelessWidget {
                         onPressed: () => _clearSearch(controller),
                         icon: Icon(
                           Icons.close_outlined,
-                          color: resolvedInputStyle.color,
+                          color: searchTheme?.iconColor ??
+                              resolvedInputStyle.color,
                           size: IsmChatDimens.twenty,
                         ),
                       )

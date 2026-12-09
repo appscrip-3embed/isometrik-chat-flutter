@@ -249,6 +249,9 @@ extension BlockStatus on IsmChatConversationModel {
   /// "removed" banner.
   bool get hasCurrentUserLeftGroup {
     if (isGroup != true) return false;
+    // Server flag (only-leave / admin remove) — survives list refresh and
+    // other devices, where [members] may be absent.
+    if (usersOwnDetails?.hasLeft == true) return true;
     final currentUserId =
         IsmChatConfig.communicationConfig.userConfig.userId.trim();
     if (currentUserId.isEmpty) return false;
@@ -258,6 +261,12 @@ extension BlockStatus on IsmChatConversationModel {
 
     return !memberList.any((m) => m.userId.trim() == currentUserId);
   }
+
+  /// True when this is a group the signed-in user has left or was removed
+  /// from (but not deleted): history is visible, sending / replying is not.
+  bool get isCurrentUserOutOfGroup =>
+      isGroup == true &&
+      (hasCurrentUserLeftGroup || isLastMessageCurrentUserRemovedFromGroup);
 
   /// Whether the last system message indicates the current user was removed
   /// or left *this* conversation (matched by [conversationId]).
@@ -555,7 +564,13 @@ extension LastMessageBody on LastMessageDetails {
     switch (customType) {
       case IsmChatCustomMessageType.reply:
         //return 'Replied to $body';
+        if (metaData?.replyMessage?.forMessageType ==
+            IsmChatCustomMessageType.plainText) {
+          return _plainTextPreview;
+        }
         return body;
+      case IsmChatCustomMessageType.plainText:
+        return _plainTextPreview;
       case IsmChatCustomMessageType.image:
         if (isStickerLastMessage) {
           return IsmChatStrings.sticker;
@@ -647,10 +662,18 @@ extension LastMessageBody on LastMessageDetails {
     }
   }
 
+  /// Plain Text (code block) list preview: `Plain Text · 17 lines`.
+  /// The block itself ([body]) is never shown in the list.
+  String get _plainTextPreview =>
+      IsmChatStrings.plainTextListPreview(ismChatPlainTextLineCount(body));
+
   /// Returns an icon widget based on the message custom type.
   Widget get icon {
     IconData? iconData;
     switch (customType) {
+      case IsmChatCustomMessageType.plainText:
+        iconData = Icons.code_rounded;
+        break;
       // case IsmChatCustomMessageType.reply:
       //   iconData = Icons.reply_rounded;
       //   break;
@@ -725,10 +748,14 @@ extension LastMessageBody on LastMessageDetails {
     }
 
     if (iconData != null) {
+      final cardTheme = IsmChatConfig.chatTheme.chatListCardThemData;
       return Icon(
         iconData,
-        size: IsmChatConfig.chatTheme.chatListCardThemData?.iconSize,
-        color: IsmChatConfig.chatTheme.chatListCardThemData?.subTitleColor ??
+        size: cardTheme?.iconSize,
+        // Match the preview text colour so the icon stays visible in any
+        // host theme (e.g. dark mode).
+        color: cardTheme?.subTitleTextStyle?.color ??
+            cardTheme?.subTitleColor ??
             IsmChatColors.blackColor,
       );
     }
@@ -1768,9 +1795,28 @@ extension MentionMessage on IsmChatMessageModel {
       customType != IsmChatCustomMessageType.deletedForEveryone &&
       (messageId ?? '').trim().isNotEmpty;
 
+  /// True when this message is in the open chat and the signed-in user has
+  /// left or been removed from that group, so Reply / Reply in thread are off.
+  ///
+  /// Same signal as the chat page composer banner: the page's
+  /// `isActionAllowed` flag or [IsmChatConversationModel.isCurrentUserOutOfGroup].
+  bool get isInReadOnlyGroupChat {
+    if (!IsmChatUtility.chatPageControllerRegistered) return false;
+    final page = IsmChatUtility.chatPageController;
+    final conversation = page.conversation;
+    if (conversation == null || conversation.isGroup != true) return false;
+    final id = conversationId?.trim() ?? '';
+    if (id.isNotEmpty && id != conversation.conversationId) return false;
+    return page.isActionAllowed || conversation.isCurrentUserOutOfGroup;
+  }
+
   /// Returns a list of focus menu types available for this message.
   List<IsmChatFocusMenuType> get focusMenuList {
-    var menu = [...IsmChatFocusMenuType.values];
+    // Select is not a menu item: Forward / Delete start multi-select
+    // (WhatsApp style, see IsmChatPageController.onMenuItemSelected).
+    var menu = [...IsmChatFocusMenuType.values]
+      // ignore: deprecated_member_use_from_same_package
+      ..remove(IsmChatFocusMenuType.selectMessage);
     if (!sentByMe) {
       menu.remove(IsmChatFocusMenuType.info);
     }
@@ -1797,16 +1843,11 @@ extension MentionMessage on IsmChatMessageModel {
             IsmChatFocusMenuType.info,
             IsmChatFocusMenuType.delete,
             IsmChatFocusMenuType.reply,
-            IsmChatFocusMenuType.selectMessage
           ].contains(e));
     }
     if (!IsmChatProperties.chatPageProperties.features
         .contains(IsmChatFeature.copyMessage)) {
       menu.remove(IsmChatFocusMenuType.copy);
-    }
-    if (!IsmChatProperties.chatPageProperties.features
-        .contains(IsmChatFeature.selectMessage)) {
-      menu.remove(IsmChatFocusMenuType.selectMessage);
     }
     if (!IsmChatProperties.chatPageProperties.features
         .contains(IsmChatFeature.deleteMessage)) {
@@ -1834,6 +1875,13 @@ extension MentionMessage on IsmChatMessageModel {
     if (!(IsmChatProperties.chatPageProperties.canReplayMessage?.call(this) ??
         true)) {
       menu.remove(IsmChatFocusMenuType.reply);
+    }
+
+    // Left / removed from the group (kept in the list): read-only, no replies.
+    if (isInReadOnlyGroupChat) {
+      menu
+        ..remove(IsmChatFocusMenuType.reply)
+        ..remove(IsmChatFocusMenuType.replyInThread);
     }
 
     // Slack-style threads: channel timeline only — not inside [IsmChatThreadView].
@@ -2095,6 +2143,14 @@ extension MentionMessage on IsmChatMessageModel {
     return trimmedBody;
   }
 
+  /// Caption of a Plain Text (code block) message: `metaData.captionMessage`
+  /// only. [body] is the block itself, never a caption.
+  String get plainTextCaption => metaData?.caption?.trim() ?? '';
+
+  /// Number of lines in a Plain Text block ([body]); trailing newlines are
+  /// not counted.
+  int get plainTextLineCount => ismChatPlainTextLineCount(body);
+
   /// Caption shown under a multi-attachment bubble (metadata, else host [body]).
   String get multipleAttachmentCaption {
     final fromMeta = metaData?.caption?.trim() ?? '';
@@ -2292,6 +2348,7 @@ extension MentionMessage on IsmChatMessageModel {
       // Cards that match single-image width.
       customType == IsmChatCustomMessageType.file ||
       customType == IsmChatCustomMessageType.contact ||
+      customType == IsmChatCustomMessageType.plainText ||
       customType == IsmChatCustomMessageType.location ||
       customType == IsmChatCustomMessageType.link ||
       // Text / bulkAction with an embedded URL preview uses [LinkPreviewView].
@@ -2657,6 +2714,7 @@ extension IsmChatMessageMediaExtension on IsmChatMessageModel {
       IsmChatCustomMessageType.multipleAttachments,
       IsmChatCustomMessageType.location,
       IsmChatCustomMessageType.contact,
+      IsmChatCustomMessageType.plainText,
       IsmChatCustomMessageType.link,
     ];
     final type = customType;
@@ -2733,4 +2791,12 @@ extension IsmChatMessageMediaExtension on IsmChatMessageModel {
         return null;
     }
   }
+}
+
+/// Lines in a Plain Text block; CRLF is normalized and trailing blank lines
+/// are not counted. Shared by the bubble and the conversation list preview.
+int ismChatPlainTextLineCount(String body) {
+  final text = body.replaceAll('\r\n', '\n').trimRight();
+  if (text.isEmpty) return 0;
+  return '\n'.allMatches(text).length + 1;
 }

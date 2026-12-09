@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/widgets/composer_buttons.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/fixtures.dart';
@@ -347,6 +348,74 @@ void main() {
       await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
     });
 
+    const plainTextBlock = 'curl https://example.com \\\n  -X DELETE';
+
+    testWidgets('Plain Text reply without caption shows only the bubble',
+        (tester) async {
+      await putChatPageForThreadTile(api);
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(IsmChatPlainTextMessage), findsOneWidget);
+      // The block lives in the viewer; it must not repeat under the bubble.
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+      await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
+    });
+
+    testWidgets('Plain Text reply with caption shows the caption once',
+        (tester) async {
+      await putChatPageForThreadTile(api);
+      const caption = 'see this';
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+            metaData: IsmChatMetaData(caption: caption),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(caption, findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+      await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
+    });
+
+    testWidgets('Plain Text reply without chat page shows label, not block',
+        (tester) async {
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadMessageTile(
+          message: message(
+            body: plainTextBlock,
+            customType: IsmChatCustomMessageType.plainText,
+            messageType: IsmChatMessageType.reply,
+          ),
+        ),
+      );
+      expect(find.text(IsmChatStrings.plainText), findsOneWidget);
+      expect(
+        find.textContaining('curl', findRichText: true),
+        findsNothing,
+      );
+    });
+
     testWidgets('short text replies do not show Show more', (tester) async {
       await pumpChatHost(
         tester,
@@ -561,6 +630,62 @@ void main() {
       expect(find.text(IsmChatStrings.threadLoadFailed), findsOneWidget);
     });
 
+    testWidgets('left group: banner replaces the composer, like chat page',
+        (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      api.on('GET', '/chat/messages', FakeResponse.json({'messages': []}));
+      Get.put(
+        IsmChatThreadController(
+          IsmChatThreadViewModel(
+            IsmChatThreadRepository(apiWrapper: api.wrapper()),
+          ),
+        ),
+      );
+      final leftGroup = groupConversation().copyWith(
+        usersOwnDetails: IsmChatUserOwnDetails(
+          memberId: kMeId,
+          isAdmin: false,
+          isDeleted: false,
+          hasLeft: true,
+        ),
+      );
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadView(
+          rootMessage: threadRoot(replyCount: 0),
+          conversation: leftGroup,
+        ),
+      );
+      await settle(tester);
+
+      expect(find.byKey(const Key('ism-thread-not-allowed')), findsOneWidget);
+      expect(find.text(IsmChatStrings.leftGroupMessage), findsOneWidget);
+      expect(find.byKey(const Key('ism-thread-composer-field')), findsNothing);
+    });
+
+    testWidgets('active group member still sees the composer', (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      api.on('GET', '/chat/messages', FakeResponse.json({'messages': []}));
+      Get.put(
+        IsmChatThreadController(
+          IsmChatThreadViewModel(
+            IsmChatThreadRepository(apiWrapper: api.wrapper()),
+          ),
+        ),
+      );
+      await pumpChatHost(
+        tester,
+        child: IsmChatThreadView(
+          rootMessage: threadRoot(replyCount: 0),
+          conversation: groupConversation(),
+        ),
+      );
+      await settle(tester);
+
+      expect(find.byKey(const Key('ism-thread-not-allowed')), findsNothing);
+      expect(find.byKey(const Key('ism-thread-composer-field')), findsOneWidget);
+    });
+
     testWidgets('composer sends a thread-only reply', (tester) async {
       await pumpThreadView(tester, replies: [], rootReplyCount: 0);
 
@@ -633,6 +758,27 @@ void main() {
         find.byKey(const Key('ism-thread-attach-button')),
         findsOneWidget,
       );
+    });
+
+    testWidgets('camera hides while typing and mic becomes send',
+        (tester) async {
+      IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+        features: [IsmChatFeature.audioMessage],
+      );
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final camera = find.byKey(const Key('ism-thread-camera-button'));
+      expect(camera, findsOneWidget);
+      expect(find.byType(IsmChatComposerPlusIcon), findsOneWidget);
+      expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('ism-thread-composer-field')),
+        'hello',
+      );
+      await tester.pumpAndSettle();
+      expect(camera, findsNothing);
+      expect(find.byIcon(Icons.mic_rounded), findsNothing);
+      expect(find.byIcon(Icons.send_rounded), findsOneWidget);
     });
 
     testWidgets('shows mic on the composer when audio is enabled', (tester) async {

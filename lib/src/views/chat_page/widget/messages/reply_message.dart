@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -89,7 +90,11 @@ class _ReplyMessage extends StatelessWidget {
             color: Colors.transparent,
             child: IsmChatTapHandler(
               onTap: () {
-                controller.scrollToMessage(message.parentMessageId ?? '');
+                unawaited(
+                  controller.scrollToMessageAndFlash(
+                    message.parentMessageId ?? '',
+                  ),
+                );
               },
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(IsmChatDimens.eight),
@@ -313,6 +318,7 @@ class _ReplyMessage extends StatelessWidget {
       IsmChatCustomMessageType.multipleAttachments =>
         Icons.description_outlined,
       IsmChatCustomMessageType.contact => Icons.contact_page_outlined,
+      IsmChatCustomMessageType.plainText => Icons.code_rounded,
       _ => null,
     };
     if (icon == null) return IsmChatDimens.box0;

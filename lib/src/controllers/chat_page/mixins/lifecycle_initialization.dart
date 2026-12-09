@@ -43,6 +43,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     bool isBroadcasts = false,
   }) async {
     final generation = ++_controller.chatOpenGeneration;
+    // "Show more" expansions last for one visit to a chat.
+    IsmChatExpandedTextStore.clear();
     // Save the previous chat's draft before the shared composer is cleared.
     _controller._detachComposerDraft();
     // Stacked chat routes share this controller. Writing Rx (loading, messages)
@@ -58,6 +60,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         .._hasRecorder = true;
     }
     _controller
+      // Search mode belongs to the chat it was opened in.
+      ..closeMessageSearch()
       ..chatInputController.clear()
       ..isActionAllowed = false
       .._generateReactionList()
@@ -148,6 +152,7 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
   /// Disposes of all resources used by the controller.
   void _dispose() {
     _controller._disposeComposerDraft();
+    IsmChatExpandedTextStore.clear();
     if (_controller.areCamerasInitialized) {
       try {
         _controller._frontCameraController.dispose();
@@ -170,8 +175,10 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller._messagesReloadTimer?.cancel();
     _controller._messagesReloadTimer = null;
     _controller._pendingMessagesReloadId = null;
+    _controller._clearMessageFlash();
     _controller.messagesScrollController.dispose();
     _controller.searchMessageScrollController.dispose();
+    _controller._disposeMessageSearch();
     _controller.attchmentOverlayEntry?.dispose();
     _controller.messageHoldOverlayEntry?.dispose();
     _controller.attchmentOverlayEntry?.dispose();

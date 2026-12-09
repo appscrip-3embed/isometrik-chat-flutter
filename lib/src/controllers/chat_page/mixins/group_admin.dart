@@ -128,7 +128,7 @@ mixin IsmChatGroupAdminMixin on GetxController {
       );
       if (adminResponse?.hasError ?? true) {
         IsmChatUtility.showToast(
-          'Could not remove admin role for ${member.userName}.',
+          IsmChatStrings.revokeAdminFailed(member.userName),
           timeOutInSec: 2,
         );
         return;
@@ -214,10 +214,13 @@ mixin IsmChatGroupAdminMixin on GetxController {
     _commonController.handleSorSelectedMembers(_controller.groupEligibleUser);
   }
 
-  /// Remove members from conversation
-  Future<bool> leaveConversation(String conversationId) async {
-    final response =
-        await _controller.viewModel.leaveConversation(conversationId, true);
+  /// Leaves [conversationId]; [mode] picks the server `removalAction`.
+  Future<bool> leaveConversation(
+    String conversationId, {
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
+  }) async {
+    final response = await _controller.viewModel
+        .leaveConversation(conversationId, true, mode: mode);
 
     if (response?.hasError ?? true) {
       return false;
@@ -268,20 +271,23 @@ mixin IsmChatGroupAdminMixin on GetxController {
   ]) async {
     final apiMemberId = memberId.trim();
     if (apiMemberId.isEmpty) {
-      IsmChatUtility.showToast('Unable to update admin role.', timeOutInSec: 2);
+      IsmChatUtility.showToast(
+        IsmChatStrings.adminRoleUpdateFailed,
+        timeOutInSec: 2,
+      );
       return;
     }
     final response = await _controller.viewModel.makeAdmin(
         memberId: apiMemberId,
         conversationId: _controller.conversation?.conversationId ?? '');
     if (response?.hasError ?? true) {
-      IsmChatUtility.showToast('Could not make $userName an admin.',
+      IsmChatUtility.showToast(IsmChatStrings.makeAdminFailed(userName),
           timeOutInSec: 2);
       return;
     }
     if (updateConversation) {
       _syncMemberAdminLocally(apiMemberId, isAdmin: true);
-      IsmChatUtility.showToast('You made $userName an admin of this group',
+      IsmChatUtility.showToast(IsmChatStrings.makeAdminSuccess(userName),
           timeOutInSec: 2);
       await _refreshConversationDetailsAfterAdminChange();
       await _controller.getMessagesFromAPI(
@@ -296,7 +302,10 @@ mixin IsmChatGroupAdminMixin on GetxController {
   Future<void> removeAdmin(String memberId, String userName) async {
     final apiMemberId = memberId.trim();
     if (apiMemberId.isEmpty) {
-      IsmChatUtility.showToast('Unable to update admin role.', timeOutInSec: 2);
+      IsmChatUtility.showToast(
+        IsmChatStrings.adminRoleUpdateFailed,
+        timeOutInSec: 2,
+      );
       return;
     }
     final response = await _controller.viewModel.removeAdmin(
@@ -305,19 +314,95 @@ mixin IsmChatGroupAdminMixin on GetxController {
     );
 
     if (response?.hasError ?? true) {
-      IsmChatUtility.showToast('Could not remove admin role for $userName.',
+      IsmChatUtility.showToast(IsmChatStrings.revokeAdminFailed(userName),
           timeOutInSec: 2);
       return;
     }
     _syncMemberAdminLocally(apiMemberId, isAdmin: false);
-    IsmChatUtility.showToast(
-        'You removed $userName from being an admin of this group',
+    IsmChatUtility.showToast(IsmChatStrings.revokeAdminSuccess(userName),
         timeOutInSec: 2);
     await _refreshConversationDetailsAfterAdminChange();
     await _controller.getMessagesFromAPI(
       lastMessageTimestamp: _controller.messages.isNotEmpty
           ? _controller.messages.last.sentAt
           : _controller.conversation?.lastMessageSentAt,
+    );
+  }
+
+  /// Asks for confirmation, then dismisses [member] as admin (when
+  /// [isAdmin], defaulting to [UserDetails.isAdmin]) or makes them one.
+  ///
+  /// Shared by the group-info member sheet ([IsmChatUserProfileSheet]) and
+  /// [IsmChatGroupAdminDialog].
+  Future<void> confirmToggleGroupAdmin(
+    UserDetails member, {
+    bool? isAdmin,
+  }) async {
+    final memberIsAdmin = isAdmin ?? member.isAdmin;
+    final displayName = member.userName.capitalizeFirst ?? member.userName;
+    final memberId = member.conversationMemberIdForApi;
+    await IsmChatConfirmationHelper.present(
+      memberIsAdmin
+          ? IsmChatConfirmationRequest(
+              type: IsmChatConfirmationType.revokeAdmin,
+              title: IsmChatStrings.revokeAdminConfirm(displayName),
+              body: IsmChatStrings.revokeAdminBody,
+              conversation: _controller.conversation,
+              actions: [
+                IsmChatConfirmationAction(
+                  id: IsmChatConfirmationActionId.revokeAdmin,
+                  label: IsmChatStrings.revokeAdminAction,
+                  isDestructive: true,
+                  onPressed: () => removeAdmin(memberId, member.userName),
+                ),
+              ],
+            )
+          : IsmChatConfirmationRequest(
+              type: IsmChatConfirmationType.makeAdmin,
+              title: IsmChatStrings.makeAdminConfirm(displayName),
+              body: IsmChatStrings.makeAdminBody,
+              conversation: _controller.conversation,
+              actions: [
+                IsmChatConfirmationAction(
+                  id: IsmChatConfirmationActionId.makeAdmin,
+                  label: IsmChatStrings.makeAdminAction,
+                  onPressed: () => makeAdmin(memberId, member.userName),
+                ),
+              ],
+            ),
+    );
+  }
+
+  /// Asks for confirmation, then removes [member] from the current group.
+  ///
+  /// [groupName] defaults to the conversation title.
+  Future<void> confirmRemoveGroupMember(
+    UserDetails member, {
+    String? groupName,
+  }) async {
+    final displayName = member.userName.capitalizeFirst ?? member.userName;
+    final group =
+        (groupName ?? _controller.conversation?.conversationTitle ?? '').trim();
+    await IsmChatConfirmationHelper.present(
+      IsmChatConfirmationRequest(
+        type: IsmChatConfirmationType.removeMember,
+        title: group.isEmpty
+            ? IsmChatStrings.removeFromGroup
+            : IsmChatStrings.removeFromGroupConfirm(
+                name: displayName,
+                group: group,
+              ),
+        body: IsmChatStrings.removeFromGroupBody,
+        conversation: _controller.conversation,
+        actions: [
+          IsmChatConfirmationAction(
+            id: IsmChatConfirmationActionId.removeMember,
+            label: IsmChatStrings.remove,
+            isDestructive: true,
+            onPressed: () => removeMember(member.conversationMemberIdForApi),
+          ),
+        ],
+      ),
     );
   }
 }

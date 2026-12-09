@@ -201,6 +201,7 @@ class IsmChatStrings {
   static String get remove => IsmChatL10n.get('remove');
   static String get youAreOnlyAdmin => IsmChatL10n.get('youAreOnlyAdmin');
   static String get contactInfo => IsmChatL10n.get('contactInfo');
+  static String get info => IsmChatL10n.get('info');
   static String get userInfo => IsmChatL10n.get('userInfo');
   static String get loremIpsum => IsmChatL10n.get('loremIpsum');
   static String get demoDate => IsmChatL10n.get('demoDate');
@@ -265,6 +266,23 @@ class IsmChatStrings {
   static String get contactLabel => IsmChatL10n.get('contact');
   static String get addCaption => IsmChatL10n.get('addCaption');
   static String get sentContact => IsmChatL10n.get('sentContact');
+
+  /// Title of a Plain Text (code block) message, its bubble and viewer.
+  static String get plainText => IsmChatL10n.get('plainText');
+  static String get plainTextLineSingular =>
+      IsmChatL10n.get('plainTextLineSingular');
+  static String get plainTextLinePlural =>
+      IsmChatL10n.get('plainTextLinePlural');
+
+  /// `17 lines` / `1 line`, localized. Plain Text bubble subtitle.
+  static String plainTextLineCount(int count) =>
+      '$count ${count == 1 ? plainTextLineSingular : plainTextLinePlural}';
+
+  /// `Plain Text · 17 lines`, conversation list preview; just `Plain Text`
+  /// when the block is empty.
+  static String plainTextListPreview(int count) =>
+      count > 0 ? '$plainText · ${plainTextLineCount(count)}' : plainText;
+  static String get plainTextCopied => IsmChatL10n.get('plainTextCopied');
   static String get sentLocation => IsmChatL10n.get('sentLocation');
   static String get sentImage => IsmChatL10n.get('sentImage');
   static String get imagesAndVideos => IsmChatL10n.get('imagesAndVideos');
@@ -387,6 +405,20 @@ class IsmChatStrings {
   static String get searchMessagesHint => IsmChatL10n.get('searchMessagesHint');
   static String get searchMessagesEmptyHint =>
       IsmChatL10n.get('searchMessagesEmptyHint');
+  /// In-chat search match bar: "2 of 5 matches" ([total] may be "20+").
+  /// Chat header subtitle for a large group, e.g. "You, Rasika, Mahi and
+  /// others".
+  static String groupMembersAndOthers(String names) =>
+      IsmChatL10n.get('groupMembersAndOthers').replaceAll('{names}', names);
+  static String searchMatchesCount(int current, String total) =>
+      IsmChatL10n.get('searchMatchesCount')
+          .replaceAll('{current}', '$current')
+          .replaceAll('{total}', total);
+  static String get searchNoResults => IsmChatL10n.get('searchNoResults');
+  static String get searching => IsmChatL10n.get('searching');
+  static String get searchOlderMatch => IsmChatL10n.get('searchOlderMatch');
+  static String get searchNewerMatch => IsmChatL10n.get('searchNewerMatch');
+  static String get closeSearch => IsmChatL10n.get('closeSearch');
   static String get searchParticipantsHint =>
       IsmChatL10n.get('searchParticipantsHint');
   static String get sms => IsmChatL10n.get('sms');
@@ -418,4 +450,86 @@ class IsmChatStrings {
   static String get groupLabel => IsmChatL10n.get('groupLabel');
   static String get contactsToSend => IsmChatL10n.get('contactsToSend');
   static String get forwardTo => IsmChatL10n.get('forwardTo');
+
+  // ---- Popups / confirmations ----
+  static String get gotIt => IsmChatL10n.get('gotIt');
+  static String get tryAgain => IsmChatL10n.get('tryAgain');
+  static String get errorTitle => IsmChatL10n.get('errorTitle');
+  static String get clearChatBody => IsmChatL10n.get('clearChatBody');
+  static String get deleteChatTitle => IsmChatL10n.get('deleteChatTitle');
+  static String get deleteChatBody => IsmChatL10n.get('deleteChatBody');
+  static String get deleteGroupBody => IsmChatL10n.get('deleteGroupBody');
+  static String get deleteMessageOwnBody =>
+      IsmChatL10n.get('deleteMessageOwnBody');
+  static String get deleteMessageOtherBody =>
+      IsmChatL10n.get('deleteMessageOtherBody');
+  static String get blockUserBody => IsmChatL10n.get('blockUserBody');
+  static String get unblockUserBody => IsmChatL10n.get('unblockUserBody');
+  static String get youBlockedContactTitle =>
+      IsmChatL10n.get('youBlockedContactTitle');
+  static String get youBlockedContactBody =>
+      IsmChatL10n.get('youBlockedContactBody');
+  static String get cannotMessageBody => IsmChatL10n.get('cannotMessageBody');
+  static String get onlyAdminTitle => IsmChatL10n.get('onlyAdminTitle');
+  static String get removeFromGroupBody =>
+      IsmChatL10n.get('removeFromGroupBody');
+  static String get makeAdminBody => IsmChatL10n.get('makeAdminBody');
+  static String get makeAdminAction => IsmChatL10n.get('makeAdminAction');
+  static String get revokeAdminBody => IsmChatL10n.get('revokeAdminBody');
+  static String get revokeAdminAction => IsmChatL10n.get('revokeAdminAction');
+  static String get adminRoleUpdateFailed =>
+      IsmChatL10n.get('adminRoleUpdateFailed');
+  static String get micePermissionBody => IsmChatL10n.get('micePermissionBody');
+  static String get micePermissionBlockBody =>
+      IsmChatL10n.get('micePermissionBlockBody');
+  static String get cameraPermissionBlockBody =>
+      IsmChatL10n.get('cameraPermissionBlockBody');
+  static String get storageFullTitle => IsmChatL10n.get('storageFullTitle');
+  static String get storageFullBody => IsmChatL10n.get('storageFullBody');
+  static String get manageStorage => IsmChatL10n.get('manageStorage');
+  static String get fileTooLargeTitle => IsmChatL10n.get('fileTooLargeTitle');
+  static String get voiceRecordingUnsupported =>
+      IsmChatL10n.get('voiceRecordingUnsupported');
+  static String get logoutTitle => IsmChatL10n.get('logoutTitle');
+  static String get createGroupAlertTitle =>
+      IsmChatL10n.get('createGroupAlertTitle');
+  static String deleteMessageFromUser(String name) =>
+      IsmChatL10n.get('deleteMessageFromUser').replaceAll('{name}', name);
+  static String deleteNMessages(int count) =>
+      IsmChatL10n.get('deleteNMessages').replaceAll('{count}', '$count');
+  static String nSelected(int count) =>
+      IsmChatL10n.get('messagesSelected').replaceAll('{count}', '$count');
+  static String exitGroupTitle(String group) =>
+      IsmChatL10n.get('exitGroupTitle').replaceAll('{group}', group);
+  static String makeAdminConfirm(String name) =>
+      IsmChatL10n.get('makeAdminConfirm').replaceAll('{name}', name);
+  static String revokeAdminConfirm(String name) =>
+      IsmChatL10n.get('revokeAdminConfirm').replaceAll('{name}', name);
+  static String makeAdminFailed(String name) =>
+      IsmChatL10n.get('makeAdminFailed').replaceAll('{name}', name);
+  static String revokeAdminFailed(String name) =>
+      IsmChatL10n.get('revokeAdminFailed').replaceAll('{name}', name);
+  static String makeAdminSuccess(String name) =>
+      IsmChatL10n.get('makeAdminSuccess').replaceAll('{name}', name);
+  static String revokeAdminSuccess(String name) =>
+      IsmChatL10n.get('revokeAdminSuccess').replaceAll('{name}', name);
+  /// "File too large" body; [limit] is a formatted size, null → generic copy.
+  static String fileTooLargeBody(String? limit) => limit == null
+      ? IsmChatL10n.get('fileTooLargeBodyNoLimit')
+      : IsmChatL10n.get('fileTooLargeBody').replaceAll('{limit}', limit);
+  // Inline attachment gallery (AttachmentConfig.showInlineGallery).
+  static String get albums => IsmChatL10n.get('albums');
+  static String get galleryManageAccess =>
+      IsmChatL10n.get('galleryManageAccess');
+  static String get galleryLimitedAccess =>
+      IsmChatL10n.get('galleryLimitedAccess');
+  static String get galleryEmpty => IsmChatL10n.get('galleryEmpty');
+  static String get galleryClose => IsmChatL10n.get('galleryClose');
+  static String get galleryBack => IsmChatL10n.get('galleryBack');
+  static String get gallerySend => IsmChatL10n.get('gallerySend');
+  static String get gallerySelect => IsmChatL10n.get('gallerySelect');
+  static String gallerySelectedCount(int count) =>
+      IsmChatL10n.get('gallerySelectedCount').replaceAll('{count}', '$count');
+  static String galleryAlbumItems(int count) =>
+      IsmChatL10n.get('galleryAlbumItems').replaceAll('{count}', '$count');
 }

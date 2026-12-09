@@ -687,7 +687,9 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         // the current user still has access to this conversation. We explicitly
         // clear the "removed" state so the UI banner/input restriction does not
         // remain stuck after the user is added back.
-        _controller.isActionAllowed = false;
+        // Only-leave users still get 200 with `usersOwnDetails.hasLeft`.
+        _controller.isActionAllowed =
+            responeData.usersOwnDetails?.hasLeft == true;
         final messageMap = {
           for (var message in _controller.messages) message.key: message,
         };

@@ -7,14 +7,16 @@ import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/blob_io.dart'
     if (dart.library.html) 'package:isometrik_chat_flutter/src/utilities/blob_html.dart';
+import 'package:isometrik_chat_flutter/src/widgets/composer_buttons.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 /// Composer at the bottom of the thread panel.
 ///
-/// Visual parity with [IsmChatMessageField]: chat text-field theme, mobile
-/// emoji prefix, web emoji/attach chips, voice-note chrome, and mic/send.
+/// Visual parity with [IsmChatMessageField]: chat text-field theme, WhatsApp
+/// mobile layout ([+] field·emoji [camera] mic/send), web emoji/attach chips,
+/// voice-note chrome, and [IsmChatPageProperties.composerIcons].
 /// The emoji / GIF panel lives in [IsmChatThreadView] below this widget
 /// ([IsmChatComposerEmojiBoard]), matching the channel layout.
 class IsmChatThreadComposer extends StatelessWidget {
@@ -24,18 +26,32 @@ class IsmChatThreadComposer extends StatelessWidget {
 
   IsmChatThreadProperties get _props => IsmChatProperties.threadProperties;
 
-  /// Composer colors/icons follow [IsmChatMessageField] via
-  /// [IsmChatPageTheme.textFiledTheme] (same paths as the channel composer).
-  IsmChatTextFiledTheme? get _textFiledTheme =>
-      IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme;
-
   @override
   Widget build(BuildContext context) {
     final threadTheme = IsmChatThemeResolver.threadFromConfig(context);
-    // Recording timer only — matches [IsmChatMessageField] (resolved defaults).
+    // Same resolved composer theme as [IsmChatMessageField].
     final textFieldTheme = IsmChatThemeResolver.textFieldFromConfig(context);
+    final fieldRadius =
+        BorderRadius.circular(textFieldTheme.borderRadius ?? _M.borderRadius);
+    final hostField = IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme;
+    final noBorder = OutlineInputBorder(
+      borderRadius: fieldRadius,
+      borderSide: const BorderSide(color: Colors.transparent),
+    );
     return Obx(
-      () => Column(
+      () {
+        final isWeb = IsmChatResponsive.isWeb(context);
+        final isRecording = controller.isEnableRecordingAudio;
+        final showAttachButton = !isWeb &&
+            _props.showAttachments &&
+            !controller.isEditing &&
+            IsmChatProperties.chatPageProperties.attachments.isNotEmpty;
+        final showCameraButton = !isWeb &&
+            _props.showAttachments &&
+            !controller.isEditing &&
+            IsmChatProperties.chatPageProperties.attachments
+                .contains(IsmChatAttachmentType.camera);
+        return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -53,15 +69,22 @@ class IsmChatThreadComposer extends StatelessWidget {
             ),
             IsmChatDimens.boxHeight4,
           ],
-          Row(
+          Padding(
+            padding: isWeb || isRecording
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(vertical: _M.barVerticalPadding),
+            child: Row(
             mainAxisSize: MainAxisSize.max,
-            crossAxisAlignment: CrossAxisAlignment.center,
+            // Buttons sit on the last line while the field grows.
+            crossAxisAlignment: isWeb || isRecording
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.end,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (controller.isEnableRecordingAudio) ...[
+              if (isRecording) ...[
                 Expanded(child: _recordingBar(context, textFieldTheme)),
               ] else ...[
-                if (IsmChatResponsive.isWeb(context)) ...[
+                if (isWeb) ...[
                   if (_props.isEmojiEnabled) ...[
                     Container(
                       margin: IsmChatDimens.edgeInsetsBottom4,
@@ -89,21 +112,35 @@ class IsmChatThreadComposer extends StatelessWidget {
                     ),
                     IsmChatDimens.boxWidth2,
                   ],
-                ],
+                ] else if (showAttachButton)
+                  // Part of the field for onTapOutside: otherwise pressing it
+                  // hides the keyboard before the tap opens the panel, and
+                  // the composer dips.
+                  TextFieldTapRegion(
+                    child: _ThreadAttachmentIcon(textFieldTheme.attchmentColor),
+                  )
+                else if (!isWeb)
+                  const SizedBox(width: _M.leadingPaddingWithoutAttach),
                 Expanded(
                   child: Container(
-                    margin: IsmChatDimens.edgeInsets4.copyWith(
-                      bottom: controller.replyTo != null
-                          ? IsmChatDimens.twelve
-                          : IsmChatDimens.eight,
-                    ),
+                    margin: isWeb
+                        ? IsmChatDimens.edgeInsets4.copyWith(
+                            bottom: controller.replyTo != null
+                                ? IsmChatDimens.twelve
+                                : IsmChatDimens.eight,
+                          )
+                        : const EdgeInsets.symmetric(
+                            vertical: _M.fieldVerticalInset,
+                          ),
                     decoration: BoxDecoration(
+                      // Width 0 = hairline (one device pixel).
                       border: Border.all(
-                        color: _textFiledTheme?.borderColor ??
-                            IsmChatConfig.chatTheme.primaryColor!,
+                        color:
+                            textFieldTheme.borderColor ?? _M.lightBorderColor,
+                        width: textFieldTheme.borderWidth ?? 0,
                       ),
-                      borderRadius: BorderRadius.circular(IsmChatDimens.twenty),
-                      color: _textFiledTheme?.backgroundColor ??
+                      borderRadius: fieldRadius,
+                      color: textFieldTheme.backgroundColor ??
                           IsmChatConfig.chatTheme.backgroundColor,
                     ),
                     child: Column(
@@ -124,6 +161,7 @@ class IsmChatThreadComposer extends StatelessWidget {
                             onDismiss: controller.clearReplyTo,
                           ),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                         Expanded(
                           child: TextField(
@@ -133,56 +171,60 @@ class IsmChatThreadComposer extends StatelessWidget {
                             minLines: 1,
                             maxLines: 4,
                             textCapitalization: TextCapitalization.sentences,
-                            style: _textFiledTheme?.inputTextStyle,
-                            cursorColor: _textFiledTheme?.cursorColor ??
+                            // Mobile: WhatsApp 16/20 unless the host set a
+                            // style (search bars keep the shared default).
+                            style: isWeb
+                                ? textFieldTheme.inputTextStyle
+                                : hostField?.inputTextStyle ??
+                                    _composerText(textFieldTheme.inputTextStyle),
+                            textAlignVertical:
+                                isWeb ? null : TextAlignVertical.center,
+                            // Host value, else host primary.
+                            cursorColor: IsmChatConfig.chatTheme.chatPageTheme
+                                    ?.textFiledTheme?.cursorColor ??
                                 IsmChatConfig.chatTheme.primaryColor,
                             onSubmitted: (_) => _sendText(),
                             onTap: controller.onReplyFieldTap,
                             onTapOutside: (_) => IsmChatUtility.hideKeyboard(),
                             onChanged: controller.handleComposerTextChanged,
                             decoration: InputDecoration(
-                              hintText: _props.composerHintText ??
-                                  IsmChatStrings.threadReplyHint,
-                              hintStyle: _textFiledTheme?.hintTextStyle ??
-                                  IsmChatStyles.w400Black12,
-                              fillColor: _textFiledTheme?.backgroundColor ??
+                              // Empty by default, like the chat composer.
+                              hintText: _props.composerHintText,
+                              // A long hint must not make the field taller.
+                              hintMaxLines: 1,
+                              hintStyle: isWeb
+                                  ? textFieldTheme.hintTextStyle ??
+                                      IsmChatStyles.w400Black12
+                                  : hostField?.hintTextStyle ??
+                                      _composerText(
+                                        textFieldTheme.hintTextStyle,
+                                      ),
+                              fillColor: textFieldTheme.backgroundColor ??
                                   IsmChatConfig.chatTheme.backgroundColor,
-                              contentPadding: IsmChatResponsive.isWeb(context)
+                              isDense: !isWeb,
+                              contentPadding: isWeb
                                   ? IsmChatDimens.edgeInsets12
-                                  : IsmChatDimens.edgeInsets8,
-                              prefixIcon: IsmChatResponsive.isWeb(context)
+                                  : textFieldTheme.contentPadding ??
+                                      _M.contentPadding,
+                              // One line = the 32 field (and mic/send).
+                              constraints: isWeb
                                   ? null
-                                  : (_props.isEmojiEnabled
-                                      ? _ThreadEmojiButton(
-                                          controller: controller,
-                                          color: _textFiledTheme?.emojiColor,
-                                        )
-                                      : null),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.circular(IsmChatDimens.twenty),
-                                borderSide: const BorderSide(
-                                  color: Colors.transparent,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.circular(IsmChatDimens.twenty),
-                                borderSide: const BorderSide(
-                                  color: Colors.transparent,
-                                ),
-                              ),
+                                  : const BoxConstraints(
+                                      minHeight: _M.fieldHeight,
+                                    ),
+                              enabledBorder: noBorder,
+                              focusedBorder: noBorder,
                             ),
                           ),
                         ),
-                        if (_props.showAttachments &&
-                            !controller.isEditing &&
-                            !IsmChatResponsive.isWeb(context))
-                          // Part of the field for onTapOutside: otherwise
-                          // pressing it hides the keyboard before the tap
-                          // opens the panel, and the composer dips.
-                          const TextFieldTapRegion(
-                            child: _ThreadAttachmentIcon(),
+                        if (!isWeb && _props.isEmojiEnabled)
+                          // Same tap region reason as the attach button.
+                          TextFieldTapRegion(
+                            child: _ThreadEmojiButton(
+                              controller: controller,
+                              color: textFieldTheme.emojiColor,
+                              inField: true,
+                            ),
                           ),
                           ],
                         ),
@@ -190,14 +232,50 @@ class IsmChatThreadComposer extends StatelessWidget {
                     ),
                   ),
                 ),
-                _ThreadMicOrSendButton(
-                  controller: controller,
-                  audioEnabled:
-                      _props.isAudioMessageEnabled && !controller.isEditing,
-                ),
-                IsmChatDimens.boxWidth4,
+                if (showCameraButton)
+                  // WhatsApp hides the camera while there is text.
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: controller.replyController,
+                    builder: (context, value, _) => AnimatedSwitcher(
+                      duration: IsmChatConfig.animationDuration,
+                      transitionBuilder: (child, animation) => SizeTransition(
+                        sizeFactor: animation,
+                        axis: Axis.horizontal,
+                        child: FadeTransition(opacity: animation, child: child),
+                      ),
+                      child: value.text.trim().isEmpty
+                          ? Row(
+                              key: const ValueKey('ism-thread-camera-visible'),
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(width: _M.cameraLeadingGap),
+                                _ThreadCameraButton(
+                                  controller: controller,
+                                  color: textFieldTheme.cameraColor,
+                                ),
+                                const SizedBox(width: _M.cameraTrailingGap),
+                              ],
+                            )
+                          : const SizedBox(
+                              key: ValueKey('ism-thread-camera-hidden'),
+                              width: _M.fieldToSendGap,
+                            ),
+                    ),
+                  )
+                else if (!isWeb)
+                  const SizedBox(width: _M.fieldToSendGap),
               ],
+              _ThreadMicOrSendButton(
+                controller: controller,
+                audioEnabled:
+                    _props.isAudioMessageEnabled && !controller.isEditing,
+              ),
+              if (isWeb)
+                IsmChatDimens.boxWidth4
+              else
+                const SizedBox(width: _M.trailingPadding),
             ],
+          ),
           ),
           if (_props.showAlsoSendToChannel) ...[
             IsmChatDimens.boxHeight4,
@@ -233,7 +311,8 @@ class IsmChatThreadComposer extends StatelessWidget {
             ),
           ],
         ],
-      ),
+      );
+      },
     );
   }
 
@@ -291,17 +370,29 @@ class _ThreadEmojiButton extends StatelessWidget {
   const _ThreadEmojiButton({
     required this.controller,
     this.color,
+    this.inField = false,
   });
 
   final IsmChatThreadController controller;
   final Color? color;
 
+  /// Mobile: flush right inside the field, WhatsApp size. Web: chip button.
+  final bool inField;
+
+  void _onPressed() {
+    final conv = controller.conversation;
+    if (!(conv?.isChattingAllowed == true)) {
+      if (IsmChatUtility.chatPageControllerRegistered) {
+        IsmChatUtility.chatPageController.showDialogCheckBlockUnBlock();
+      }
+      return;
+    }
+    controller.toggleEmojiBoard();
+  }
+
   @override
-  Widget build(BuildContext context) => Obx(
-        () => IconButton(
-          key: const Key('ism-thread-emoji-button'),
-          color: color ?? IsmChatConfig.chatTheme.primaryColor,
-          icon: AnimatedSwitcher(
+  Widget build(BuildContext context) => Obx(() {
+        final icon = AnimatedSwitcher(
             duration: IsmChatConfig.animationDuration,
             transitionBuilder: (child, animation) => ScaleTransition(
               scale: animation,
@@ -309,47 +400,60 @@ class _ThreadEmojiButton extends StatelessWidget {
             ),
             child: controller.showEmojiBoard
                 // Fixed keys: the icon only animates when it changes.
-                ? const Icon(
-                    Icons.keyboard_rounded,
-                    key: ValueKey('ism-thread-emoji-keyboard-icon'),
+                ? KeyedSubtree(
+                    key: const ValueKey('ism-thread-emoji-keyboard-icon'),
+                    child: _icons.keyboardIcon,
                   )
-                : IsmChatProperties.chatPageProperties.emojiIcon ??
-                    const Icon(
-                      Icons.emoji_emotions_rounded,
-                      key: ValueKey('ism-thread-emoji-smile-icon'),
+                : KeyedSubtree(
+                    key: const ValueKey('ism-thread-emoji-smile-icon'),
+                    child: _icons.emojiIcon(
+                      IsmChatProperties.chatPageProperties.emojiIcon,
                     ),
-          ),
-          onPressed: () {
-            final conv = controller.conversation;
-            if (!(conv?.isChattingAllowed == true)) {
-              if (IsmChatUtility.chatPageControllerRegistered) {
-                IsmChatUtility.chatPageController.showDialogCheckBlockUnBlock();
-              }
-              return;
-            }
-            controller.toggleEmojiBoard();
-          },
-        ),
-      );
+                  ),
+        );
+        if (inField) {
+          return IsmChatComposerIconButton(
+            key: const Key('ism-thread-emoji-button'),
+            onTap: _onPressed,
+            width: _M.emojiWidth,
+            height: _M.fieldHeight,
+            iconSize: _M.emojiIconSize,
+            color: color ?? IsmChatConfig.chatTheme.primaryColor,
+            semanticLabel: 'Emoji',
+            icon: icon,
+          );
+        }
+        return IconButton(
+          key: const Key('ism-thread-emoji-button'),
+          color: color ?? IsmChatConfig.chatTheme.primaryColor,
+          icon: icon,
+          onPressed: _onPressed,
+        );
+      });
 }
 
-/// Mobile attach control — same [IsmChatTextFiledTheme.attchmentColor] path
-/// as [IsmChatMessageField]. Opens the inline attachment panel; while it is
-/// open the icon becomes a keyboard that brings the keyboard back.
+/// Mobile attach control left of the field — same
+/// [IsmChatTextFiledTheme.attchmentColor] path as [IsmChatMessageField].
+/// Opens the inline attachment panel; while it is open the icon becomes a
+/// keyboard that brings the keyboard back.
 class _ThreadAttachmentIcon extends StatelessWidget {
-  const _ThreadAttachmentIcon();
+  const _ThreadAttachmentIcon(this.color);
+
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final threadController = Get.find<IsmChatThreadController>();
     return Obx(
-      () => IconButton(
+      () => IsmChatComposerIconButton(
         key: const Key('ism-thread-attach-button'),
-        onPressed: () =>
+        onTap: () =>
             unawaited(threadController.onAttachmentButtonPressed(context)),
-        color: IsmChatConfig.chatTheme.chatPageTheme?.textFiledTheme
-                ?.attchmentColor ??
-            IsmChatConfig.chatTheme.primaryColor,
+        width: _M.attachWidth,
+        height: _M.rowHeight,
+        iconSize: _M.attachIconSize,
+        color: color ?? IsmChatConfig.chatTheme.primaryColor,
+        semanticLabel: 'Attach',
         icon: AnimatedSwitcher(
           duration: IsmChatConfig.animationDuration,
           transitionBuilder: (child, animation) => ScaleTransition(
@@ -357,13 +461,13 @@ class _ThreadAttachmentIcon extends StatelessWidget {
             child: child,
           ),
           child: threadController.showAttachmentBoard
-              ? const Icon(
-                  Icons.keyboard_rounded,
-                  key: ValueKey('ism-thread-attach-keyboard-icon'),
+              ? KeyedSubtree(
+                  key: const ValueKey('ism-thread-attach-keyboard-icon'),
+                  child: _icons.keyboardIcon,
                 )
-              : const Icon(
-                  Icons.attach_file_rounded,
-                  key: ValueKey('ism-thread-attach-clip-icon'),
+              : KeyedSubtree(
+                  key: const ValueKey('ism-thread-attach-clip-icon'),
+                  child: _icons.attachmentIcon,
                 ),
         ),
       ),
@@ -386,9 +490,44 @@ class _ThreadWebAttachButton extends StatelessWidget {
           );
         },
         color: IsmChatColors.whiteColor,
-        icon: const Icon(Icons.attach_file_rounded),
+        icon: _icons.attachment ?? const Icon(Icons.attach_file_rounded),
       );
 }
+
+/// Mobile camera shortcut between the field and the mic. The composer hides
+/// it while the reply field has text.
+class _ThreadCameraButton extends StatelessWidget {
+  const _ThreadCameraButton({
+    required this.controller,
+    this.color,
+  });
+
+  final IsmChatThreadController controller;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => IsmChatComposerIconButton(
+        key: const Key('ism-thread-camera-button'),
+        onTap: () => unawaited(controller.onCameraButtonPressed(context)),
+        width: _M.cameraWidth,
+        height: _M.rowHeight,
+        iconSize: _M.cameraIconSize,
+        color: color ?? IsmChatConfig.chatTheme.primaryColor,
+        semanticLabel: 'Camera',
+        icon: _icons.cameraIcon,
+      );
+}
+
+IsmChatComposerIcons get _icons =>
+    IsmChatProperties.chatPageProperties.composerIcons;
+
+/// SDK composer text at WhatsApp's 16 on a 20 line.
+TextStyle _composerText(TextStyle? base) => (base ?? const TextStyle()).copyWith(
+      fontSize: _M.inputFontSize,
+      height: _M.inputLineHeight,
+    );
+
+typedef _M = IsmChatComposerMetrics;
 
 class _ThreadMicOrSendButton extends StatelessWidget {
   const _ThreadMicOrSendButton({
@@ -406,50 +545,57 @@ class _ThreadMicOrSendButton extends StatelessWidget {
         sendTheme?.backgroundColor ?? IsmChatConfig.chatTheme.primaryColor;
     final iconColor = sendTheme?.iconColor ?? IsmChatColors.whiteColor;
 
-    return Obx(
-      () => Container(
+    return Obx(() {
+      final onTap =
+          controller.isSending ? null : () => unawaited(_onPressed(context));
+      final icon = controller.isSending
+          ? SizedBox(
+              height: IsmChatDimens.twenty,
+              width: IsmChatDimens.twenty,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: iconColor,
+              ),
+            )
+          : AnimatedSwitcher(
+              duration: IsmChatConfig.animationDuration,
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: animation,
+                child: child,
+              ),
+              child: controller.showComposerSendButton || !audioEnabled
+                  ? KeyedSubtree(
+                      key: const ValueKey('send'),
+                      child: _icons.sendIcon,
+                    )
+                  : KeyedSubtree(
+                      key: const ValueKey('mic'),
+                      child: _icons.micIcon,
+                    ),
+            );
+      if (!IsmChatResponsive.isWeb(context)) {
+        // WhatsApp: 32 circle, centred in the 44 row.
+        return IsmChatComposerRoundButton(
+          key: const Key('ism-thread-send-button'),
+          onTap: onTap,
+          backgroundColor: bg,
+          iconColor: iconColor,
+          semanticLabel: controller.showComposerSendButton || !audioEnabled
+              ? 'Send'
+              : 'Voice message',
+          child: icon,
+        );
+      }
+      return Container(
         decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
         child: IconButton(
           key: const Key('ism-thread-send-button'),
-          onPressed: controller.isSending
-              ? null
-              : () => unawaited(_onPressed(context)),
-          icon: controller.isSending
-              ? SizedBox(
-                  height: IsmChatDimens.twenty,
-                  width: IsmChatDimens.twenty,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: iconColor,
-                  ),
-                )
-              : AnimatedSwitcher(
-                  duration: IsmChatConfig.animationDuration,
-                  transitionBuilder: (child, animation) => ScaleTransition(
-                    scale: animation,
-                    child: child,
-                  ),
-                  child: controller.showComposerSendButton
-                      ? Icon(
-                          Icons.send_rounded,
-                          key: const ValueKey('send'),
-                          color: iconColor,
-                        )
-                      : audioEnabled
-                          ? Icon(
-                              Icons.mic_rounded,
-                              key: const ValueKey('mic'),
-                              color: iconColor,
-                            )
-                          : Icon(
-                              Icons.send_rounded,
-                              key: const ValueKey('send-fallback'),
-                              color: iconColor,
-                            ),
-                ),
+          color: iconColor,
+          onPressed: onTap,
+          icon: icon,
         ),
-      ),
-    );
+      );
+    });
   }
 
   Future<void> _onPressed(BuildContext context) async {
@@ -500,6 +646,9 @@ class _ThreadMicOrSendButton extends StatelessWidget {
           Get.dialog(
             IsmChatAlertDialogBox(
               title: IsmChatStrings.micePermission,
+              body: IsmChatStrings.micePermissionBody,
+              tone: IsmChatDialogTone.warning,
+              icon: Icons.mic_none_rounded,
               cancelLabel: IsmChatStrings.okay,
             ),
           ),
@@ -510,6 +659,9 @@ class _ThreadMicOrSendButton extends StatelessWidget {
         await Get.dialog(
           IsmChatAlertDialogBox(
             title: IsmChatStrings.micePermissionBlock,
+            body: IsmChatStrings.micePermissionBlockBody,
+            tone: IsmChatDialogTone.warning,
+            icon: Icons.mic_off_outlined,
             cancelLabel: IsmChatStrings.okay,
           ),
         );
