@@ -374,34 +374,46 @@ mixin IsmChatPageSendMessageMediaMixin {
             _controller.conversationController.userDetails?.userName ??
             '';
     final outgoingAttachments = <Map<String, dynamic>>[];
-    for (var i = 0; i < mediaList.length; i++) {
-      final map = await _uploadPickedMediaAttachment(
-        conversationId: conversationId,
-        media: mediaList[i],
-        local: localAttachments[i],
+    // One progress for the whole album, sized up front so it does not jump
+    // back as each file starts.
+    final upload = IsmChatUploads.begin(sentAt)
+      ..expect(
+        localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
       );
-      if (map == null) {
-        _markUploadFailed(sentAt);
-        return;
+    try {
+      for (var i = 0; i < mediaList.length; i++) {
+        final map = await _uploadPickedMediaAttachment(
+          conversationId: conversationId,
+          media: mediaList[i],
+          local: localAttachments[i],
+          upload: upload,
+        );
+        if (map == null || upload.isCancelled) {
+          _markUploadFailed(sentAt);
+          return;
+        }
+        outgoingAttachments.add(map);
+        final uploadedAttachment = _attachmentFromOutgoingMap(
+          map,
+          fallback: localAttachments[i],
+        );
+        _replaceMultipleAttachment(
+          sentAt: sentAt,
+          index: i,
+          attachment: uploadedAttachment,
+        );
+        // Persist CDN URLs into the pending row so reconnect retry skips
+        // attachments that already uploaded and only re-uploads the rest.
+        await _persistPendingMultipleAttachment(
+          conversationId: conversationId,
+          sentAt: sentAt,
+          index: i,
+          attachment: uploadedAttachment,
+        );
       }
-      outgoingAttachments.add(map);
-      final uploadedAttachment = _attachmentFromOutgoingMap(
-        map,
-        fallback: localAttachments[i],
-      );
-      _replaceMultipleAttachment(
-        sentAt: sentAt,
-        index: i,
-        attachment: uploadedAttachment,
-      );
-      // Persist CDN URLs into the pending row so reconnect retry skips
-      // attachments that already uploaded and only re-uploads the rest.
-      await _persistPendingMultipleAttachment(
-        conversationId: conversationId,
-        sentAt: sentAt,
-        index: i,
-        attachment: uploadedAttachment,
-      );
+    } finally {
+      // The files are up; posting the message can no longer be cancelled.
+      IsmChatUploads.end(upload);
     }
 
     await _controller.sendMessage(
@@ -512,10 +524,12 @@ mixin IsmChatPageSendMessageMediaMixin {
     required String conversationId,
     required WebMediaModel media,
     required AttachmentModel local,
+    IsmChatUpload? upload,
   }) async {
     try {
-      final bytes = await _bytesForOutgoingMedia(media);
-      if (bytes.isEmpty) {
+      final body = await _uploadBodyForOutgoingMedia(media) ??
+          await _uploadBodyFromStoredAttachment(local);
+      if (body == null) {
         return null;
       }
       final mediaType = local.attachmentType ?? IsmChatMediaType.image;
@@ -532,7 +546,8 @@ mixin IsmChatPageSendMessageMediaMixin {
           mediaExtension: local.extension ?? '',
           userIdentifier:
               IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
-          bytes: bytes,
+          body: body,
+          upload: upload,
         );
       } else {
         final outcome =
@@ -541,7 +556,8 @@ mixin IsmChatPageSendMessageMediaMixin {
           nameWithExtension: nameWithExtension,
           mediaType: mediaType.value,
           mediaId: mediaId,
-          bytes: bytes,
+          body: body,
+          upload: upload,
           isLoading: false,
           conversationType: _messagePresignConversationType,
         );
@@ -581,6 +597,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             userIdentifier:
                 IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
             bytes: thumbnailBytes,
+            upload: upload,
           );
           thumbnailUrlPath = thumbPresigned?.mediaUrl ?? mediaUrlPath;
         } else {
@@ -591,6 +608,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             mediaType: IsmChatMediaType.image.value,
             mediaId: mediaId,
             bytes: thumbnailBytes,
+            upload: upload,
             isLoading: false,
             isUpdateThumbnail: true,
             conversationType: _messagePresignConversationType,
@@ -855,15 +873,11 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (videoMessage == null) {
       return;
     }
-    var bytes = await _bytesForOutgoingMedia(webMediaModel);
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
-      final attachment = videoMessage.attachments?.firstOrNull;
-      bytes = await IsmChatPendingMediaStore.bytesFromSource(
-        source: attachment?.mediaUrl,
-        stored: attachment?.bytes,
-      );
-    }
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+    final body = await _uploadBodyForOutgoingMedia(webMediaModel) ??
+        await _uploadBodyFromStoredAttachment(
+          videoMessage.attachments?.firstOrNull,
+        );
+    if (body == null) {
       _markUploadFailed(sentAt);
       return;
     }
@@ -879,7 +893,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             '';
     await _controller.ismPostMediaUrl(
       imageAndFile: false,
-      bytes: bytes,
+      body: body,
       createdAt: sentAt,
       ismChatChatMessageModel: videoMessage,
       mediaId: mediaId,
@@ -1041,15 +1055,11 @@ mixin IsmChatPageSendMessageMediaMixin {
     }
     // Same as Multiple/video: picker bytes or disk. Fall back to the durable
     // pending path when goBack() cleared the gallery URI.
-    var bytes = await _bytesForOutgoingMedia(webMediaModel);
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
-      final attachment = imageMessage.attachments?.firstOrNull;
-      bytes = await IsmChatPendingMediaStore.bytesFromSource(
-        source: attachment?.mediaUrl,
-        stored: attachment?.bytes,
-      );
-    }
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+    final body = await _uploadBodyForOutgoingMedia(webMediaModel) ??
+        await _uploadBodyFromStoredAttachment(
+          imageMessage.attachments?.firstOrNull,
+        );
+    if (body == null) {
       _markUploadFailed(sentAt);
       return;
     }
@@ -1060,7 +1070,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             _controller.conversationController.userDetails?.userName ??
             '';
     await _controller.ismPostMediaUrl(
-      bytes: bytes,
+      body: body,
       createdAt: sentAt,
       ismChatChatMessageModel: imageMessage,
       mediaId: mediaId,
@@ -1287,9 +1297,11 @@ mixin IsmChatPageSendMessageMediaMixin {
     required String nameWithExtension,
     required int createdAt,
     required int mediaType,
-    required Uint8List bytes,
     required bool? imageAndFile,
     required String mediaId,
+    Uint8List? bytes,
+    // The file to upload, read while it uploads; takes the place of [bytes].
+    IsmChatUploadBody? body,
     String? thumbnailNameWithExtension,
     String? thumbnailMediaId,
     int? thumbanilMediaType,
@@ -1299,6 +1311,10 @@ mixin IsmChatPageSendMessageMediaMixin {
     // (`{mediaId}-thumb.jpg`), the same shape web uses for thumbnailUrl.
     bool skipThumbnail = false,
   }) async {
+    // Progress and cancel for the bubble. Owned here unless a caller that
+    // uploads more for this message started it.
+    final ownsUpload = IsmChatUploads.of(createdAt) == null;
+    final upload = IsmChatUploads.begin(createdAt);
     try {
       PresignedUrlModel? presignedUrlModel;
       SameNameUploadOutcome? mainMediaOutcome;
@@ -1311,6 +1327,8 @@ mixin IsmChatPageSendMessageMediaMixin {
           userIdentifier:
               IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
           bytes: bytes,
+          body: body,
+          upload: upload,
         );
       } else {
         final outcome =
@@ -1320,6 +1338,8 @@ mixin IsmChatPageSendMessageMediaMixin {
           mediaType: mediaType,
           mediaId: mediaId,
           bytes: bytes,
+          body: body,
+          upload: upload,
           isLoading: isLoading,
           conversationType: _messagePresignConversationType,
         );
@@ -1369,6 +1389,7 @@ mixin IsmChatPageSendMessageMediaMixin {
                 IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
             // Thumbnail upload must use the thumbnail bytes, not the original file bytes.
             bytes: thumbnailBytes ?? Uint8List(0),
+            upload: upload,
           );
         } else {
           final thumbOutcome = await _controller.commonController
@@ -1379,6 +1400,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             mediaId: thumbnailMediaId ?? '',
             isLoading: isLoading,
             bytes: thumbnailBytes ?? Uint8List(0),
+            upload: upload,
             isUpdateThumbnail: true,
             conversationType: _messagePresignConversationType,
           );
@@ -1393,6 +1415,13 @@ mixin IsmChatPageSendMessageMediaMixin {
             : thumbPresignModel?.thumbnailUrl ?? '';
         }
       }
+      // Cancelled as the last byte went out: the message is not sent.
+      if (upload.isCancelled) {
+        _markUploadFailed(createdAt);
+        return;
+      }
+      // The files are up; posting the message can no longer be cancelled.
+      if (ownsUpload) IsmChatUploads.end(upload);
       if (mediaUrlPath.isNotEmpty) {
         // PDF uses the page image. Word/Excel and other files without one use
         // the file URL, which is what a PDF sends when the page render is empty.
@@ -1458,6 +1487,8 @@ mixin IsmChatPageSendMessageMediaMixin {
     } catch (e, st) {
       IsmChatLog.error(e, st);
       _markUploadFailed(createdAt);
+    } finally {
+      if (ownsUpload) IsmChatUploads.end(upload);
     }
   }
 
@@ -1935,15 +1966,11 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (visualMessage == null) {
       return;
     }
-    var bytes = await _bytesForOutgoingMedia(webMediaModel);
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
-      final attachment = visualMessage.attachments?.firstOrNull;
-      bytes = await IsmChatPendingMediaStore.bytesFromSource(
-        source: attachment?.mediaUrl,
-        stored: attachment?.bytes,
-      );
-    }
-    if (!IsmChatPendingMediaStore.hasUploadableBytes(bytes)) {
+    final body = await _uploadBodyForOutgoingMedia(webMediaModel) ??
+        await _uploadBodyFromStoredAttachment(
+          visualMessage.attachments?.firstOrNull,
+        );
+    if (body == null) {
       _markUploadFailed(sentAt);
       return;
     }
@@ -1954,7 +1981,7 @@ mixin IsmChatPageSendMessageMediaMixin {
             _controller.conversationController.userDetails?.userName ??
             '';
     await _controller.ismPostMediaUrl(
-      bytes: bytes,
+      body: body,
       createdAt: sentAt,
       ismChatChatMessageModel: visualMessage,
       mediaId: mediaId,
@@ -1967,6 +1994,10 @@ mixin IsmChatPageSendMessageMediaMixin {
   }
 
   void _markUploadFailed(int createdAt) {
+    if (IsmChatUploads.of(createdAt)?.isCancelled == true) {
+      unawaited(_discardCancelledUpload(createdAt));
+      return;
+    }
     _clearMessageUploadingState(createdAt);
     _controller.mutateLocalRow(createdAt, (current) {
       current
@@ -1974,6 +2005,32 @@ mixin IsmChatPageSendMessageMediaMixin {
         ..messageId = '';
       return true;
     });
+  }
+
+  /// The user cancelled this message's upload: it goes away like a message
+  /// never sent, from the list and from the unsent queue (a reconnect would
+  /// otherwise upload it again).
+  Future<void> _discardCancelledUpload(int createdAt) async {
+    final row = _controller.localOutgoingRow(createdAt, onlyUnsent: true);
+    if (row == null) return;
+    final wasNewest = _controller.messages.every(
+      (message) => message.sentAt <= createdAt,
+    );
+    _controller.removeLocalOutgoingRow(createdAt);
+    final conversationId =
+        row.conversationId ?? _controller.conversation?.conversationId ?? '';
+    if (conversationId.isEmpty || _controller.isBroadcast) return;
+    await IsmChatConfig.dbWrapper?.removePendingMessage(
+      conversationId,
+      {'$createdAt': row},
+    );
+    // It was the chat-list preview: show the newest message left instead.
+    final previous = _controller.messages.lastOrNull;
+    if (wasNewest &&
+        previous != null &&
+        previous.customType != IsmChatCustomMessageType.conversationCreated) {
+      _controller.updateLastMessagOnCurrentTime(previous);
+    }
   }
 }
 
@@ -2017,53 +2074,65 @@ VideoQuality _mapVideoCompressionQuality(
   }
 }
 
-/// Bytes uploaded for one picked file. Videos reuse the same compression
-/// path as a single video send. Images fall back to the file on disk when
-/// the picker did not keep bytes in memory.
-Future<Uint8List> _bytesForOutgoingMedia(WebMediaModel webMediaModel) async {
-  if (webMediaModel.isVideo) {
-    return _compressedOrRawVideoBytes(webMediaModel);
+/// What to upload for [webMediaModel] without reading a file into memory:
+/// the compressed copy of a video (when compression is on), the bytes the
+/// picker already holds, else the picked file itself. Null when none is
+/// readable.
+Future<IsmChatUploadBody?> _uploadBodyForOutgoingMedia(
+  WebMediaModel webMediaModel,
+) async {
+  if (webMediaModel.isVideo && !kIsWeb && _isMobileLayout) {
+    final compressed = await IsmChatUploadBody.file(
+      await _compressedVideoPath(webMediaModel),
+    );
+    if (compressed != null) return compressed;
   }
   final cached = webMediaModel.platformFile.bytes;
   if (cached != null && cached.isNotEmpty) {
-    return cached;
+    return IsmChatUploadBody.bytes(cached);
   }
-  final path = webMediaModel.platformFile.path;
-  if (!kIsWeb && path != null && path.isNotEmpty) {
-    return File(path).readAsBytes();
-  }
-  return cached ?? Uint8List(0);
+  return IsmChatUploadBody.file(webMediaModel.platformFile.path);
 }
 
-Future<Uint8List> _compressedOrRawVideoBytes(
-    WebMediaModel webMediaModel) async {
-  if (IsmChatResponsive.isMobile(
-          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context) &
-      !kIsWeb) {
-    final compressionQuality = _resolveVideoCompressionQuality();
-    if (compressionQuality != null) {
-      // MediaCodec / AVFoundation failures and low storage throw here; send
-      // the original instead of leaving the bubble stuck on "uploading".
-      try {
-        final mediaInfo = await VideoCompress.compressVideo(
-          webMediaModel.platformFile.path ?? '',
-          quality: compressionQuality,
-          deleteOrigin: false,
-        );
-        if (mediaInfo != null) {
-          final compressed = await mediaInfo.file?.readAsBytes();
-          if (compressed != null && compressed.isNotEmpty) {
-            return compressed;
-          }
-        }
-      } catch (e, st) {
-        IsmChatLog.error('Video compression failed, sending original: $e', st);
-      }
-    }
-    return (await _readVideoBytes(webMediaModel)) ?? Uint8List(0);
-  }
-  return webMediaModel.platformFile.bytes ?? Uint8List(0);
+/// The durable copy kept for an unsent attachment (streamed), else its
+/// stored bytes.
+Future<IsmChatUploadBody?> _uploadBodyFromStoredAttachment(
+  AttachmentModel? attachment,
+) async {
+  final fromFile = await IsmChatUploadBody.file(attachment?.mediaUrl);
+  if (fromFile != null) return fromFile;
+  final bytes = await IsmChatPendingMediaStore.bytesFromSource(
+    source: attachment?.mediaUrl,
+    stored: attachment?.bytes,
+  );
+  return IsmChatPendingMediaStore.hasUploadableBytes(bytes)
+      ? IsmChatUploadBody.bytes(bytes)
+      : null;
 }
+
+bool get _isMobileLayout => IsmChatResponsive.isMobile(
+      IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+    );
+
+/// The compressed copy of the picked video, or null when compression is
+/// off or fails (the original is sent then).
+Future<String?> _compressedVideoPath(WebMediaModel webMediaModel) async {
+  final compressionQuality = _resolveVideoCompressionQuality();
+  if (compressionQuality == null) return null;
+  // MediaCodec / AVFoundation failures and low storage throw here.
+  try {
+    final mediaInfo = await VideoCompress.compressVideo(
+      webMediaModel.platformFile.path ?? '',
+      quality: compressionQuality,
+      deleteOrigin: false,
+    );
+    return mediaInfo?.file?.path ?? mediaInfo?.path;
+  } catch (e, st) {
+    IsmChatLog.error('Video compression failed, sending original: $e', st);
+    return null;
+  }
+}
+
 
 /// `mimeType` stored on each attachment. Web reads this next to `mediaType`
 /// (0 image, 1 video, 2 audio, 3 doc). Reuse this instead of sending the
@@ -2127,14 +2196,3 @@ String mimeTypeForAttachmentExtension(
   }
 }
 
-Future<Uint8List?> _readVideoBytes(WebMediaModel webMediaModel) async {
-  final cachedBytes = webMediaModel.platformFile.bytes;
-  if (cachedBytes != null && cachedBytes.isNotEmpty) {
-    return cachedBytes;
-  }
-  final path = webMediaModel.platformFile.path;
-  if (path != null && path.isNotEmpty) {
-    return File(path).readAsBytes();
-  }
-  return cachedBytes;
-}

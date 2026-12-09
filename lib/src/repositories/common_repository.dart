@@ -13,17 +13,20 @@ class IsmChatCommonRepository {
 
   final IsmChatApiWrapper _apiWrapper;
 
+  /// Uploads [body] (or [bytes]) to [presignedUrl], streamed; [upload]
+  /// receives progress and can cancel it.
   Future<IsmChatResponseModel?> updatePresignedUrl({
     String? presignedUrl,
     Uint8List? bytes,
     bool isLoading = false,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
   }) async {
     try {
-      var response = await _apiWrapper.put(
+      var response = await _apiWrapper.upload(
         presignedUrl ?? '',
-        payload: bytes,
-        headers: {},
-        forAwsUpload: true,
+        body ?? IsmChatUploadBody.bytes(bytes ?? Uint8List(0)),
+        upload: upload,
         showLoader: isLoading,
       );
       if (response.hasError) {

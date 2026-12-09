@@ -29,6 +29,26 @@ class IsmChatMediaGridMessage extends StatefulWidget {
 }
 
 class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
+  /// A tile's own upload ring. An album has one, below the grid, so its
+  /// tiles keep a plain spinner.
+  Widget _uploadIndicator(IsmChatMessageModel message) {
+    final spinner = SizedBox(
+      width: 30,
+      height: 30,
+      child: IsmChatUtility.circularProgressBar(
+        IsmChatColors.blackColor,
+        IsmChatColors.whiteColor,
+      ),
+    );
+    if (widget.gridHostMessage != null) return spinner;
+    return IsmChatUploadIndicator(
+      sentAt: message.sentAt,
+      size: 36,
+      background: null,
+      fallback: spinner,
+    );
+  }
+
   /// Tracks expand/collapse state for long captions (show more / show less).
   late final ValueNotifier<bool> _isExpandedNotifier;
 
@@ -249,14 +269,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Center(
-                              child: SizedBox(
-                                width: 30,
-                                height: 30,
-                                child: IsmChatUtility.circularProgressBar(
-                                  IsmChatColors.blackColor,
-                                  IsmChatColors.whiteColor,
-                                ),
-                              ),
+                              child: _uploadIndicator(message),
                             ),
                           ),
                       ],

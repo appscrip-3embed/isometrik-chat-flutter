@@ -80,7 +80,10 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
         ..isCoverationApiDetails = true
         ..canCallCurrentApi = false
         ..isMessagesLoading = true
-        ..resetOlderMessagesPaging();
+        ..resetOlderMessagesPaging()
+        .._resetUnreadDivider(
+          _controller.conversationController.currentConversation,
+        );
       // Reset previous chat data before loading another conversation to avoid
       // cross-chat message leakage when controller is reused (e.g. web/tab).
       // Without this, old messages can flash/show in a newly opened chat.
@@ -152,6 +155,17 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
   /// Set once [_dispose] has run: both [onClose] and [dispose] call it, and
   /// disposing a controller, scroll controller or overlay entry twice throws.
   bool _resourcesDisposed = false;
+
+  /// Remembers what was unread as [conversation] opens, before it is marked
+  /// read, for the divider.
+  void _resetUnreadDivider(IsmChatConversationModel? conversation) {
+    _controller
+      ..unreadAtOpen = conversation?.unreadMessagesCount ?? 0
+      .._unreadThroughMessageId =
+          conversation?.lastMessageDetails?.messageId.trim() ?? ''
+      .._unreadDividerKey = null
+      .._unreadDividerPlaced = false;
+  }
 
   void _clearPerChatCaches() {
     _controller

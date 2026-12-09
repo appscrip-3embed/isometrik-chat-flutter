@@ -188,16 +188,21 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                     )
                   : null,
             ),
-            if (message.isUploading == true &&
-                !_MessageMediaImage.hasDisplayableMedia(message))
+            if (message.isUploading == true)
               Center(
-                child: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: IsmChatUtility.circularProgressBar(
-                    IsmChatColors.blackColor,
-                    IsmChatColors.whiteColor,
-                  ),
+                child: IsmChatUploadIndicator(
+                  sentAt: message.sentAt,
+                  // Until bytes move: a spinner only while there is no preview.
+                  fallback: _MessageMediaImage.hasDisplayableMedia(message)
+                      ? const SizedBox.shrink()
+                      : SizedBox(
+                          width: 30,
+                          height: 30,
+                          child: IsmChatUtility.circularProgressBar(
+                            IsmChatColors.blackColor,
+                            IsmChatColors.whiteColor,
+                          ),
+                        ),
                 ),
               ),
           ],

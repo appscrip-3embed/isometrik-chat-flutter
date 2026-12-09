@@ -120,6 +120,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     _controller.messages = _controller.commonController
         .sortMessages(filterMessages(merged));
     _controller._messagesReplacedFromDb++;
+    _placeUnreadDivider();
     IsmChatThreadController.instance?.syncReactionsFromCache(safeMessages.values);
     IsmChatThreadController.instance
         ?.syncOpenThreadFromChannel(_controller.messages);
@@ -138,7 +139,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     }
   }
 
-  /// A save landed while Hive was being read, so that snapshot may be missing
+  /// A save landed while the local DB was being read, so that snapshot may miss
   /// rows. Dropping it used to leave the list empty after chat open (it is
   /// cleared first), showing "No messages" with nothing to retry. Re-read
   /// now; after a few tries fall back to a debounced reload.
@@ -178,6 +179,92 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         unawaited(getMessagesFromDB(id));
       },
     );
+  }
+
+  /// Places the "N unread messages" divider above the oldest of the
+  /// [IsmChatPageController.unreadAtOpen] newest incoming messages, once the
+  /// list holds the chat's last message as of opening. Fixed from then on,
+  /// so messages arriving later do not move it; long unread runs scroll to it.
+  void _placeUnreadDivider() {
+    if (_controller._unreadDividerPlaced) return;
+    final unread = _controller.unreadAtOpen;
+    final messages = _controller.messages;
+    if (unread <= 0) {
+      _controller._unreadDividerPlaced = true;
+      return;
+    }
+    final through = _controller._unreadThroughMessageId;
+    if (messages.isEmpty ||
+        (through.isNotEmpty && !messages.any((m) => m.messageId == through))) {
+      return;
+    }
+    IsmChatMessageModel? first;
+    var counted = 0;
+    var rowsBelow = 0;
+    for (var i = messages.length - 1; i >= 0 && counted < unread; i--) {
+      final message = messages[i];
+      if (message.sentByMe ||
+          message.customType == IsmChatCustomMessageType.date ||
+          message.customType == IsmChatCustomMessageType.conversationCreated) {
+        continue;
+      }
+      first = message;
+      rowsBelow = messages.length - 1 - i;
+      counted++;
+    }
+    _controller
+      .._unreadDividerPlaced = true
+      .._unreadDividerKey = first?.listWidgetKey;
+    final firstId = first?.messageId ?? '';
+    // A short run is already on screen at the bottom.
+    if (firstId.isNotEmpty && rowsBelow >= _unreadScrollRows) {
+      unawaited(
+        IsmChatUtility.waitForNextFrame().then(
+          (_) => _controller.scrollToMessage(firstId),
+        ),
+      );
+    }
+  }
+
+  /// Rows below the divider beyond which it is likely off screen.
+  static const int _unreadScrollRows = 8;
+
+  /// Shows new delivered/read ticks on the messages already in the list,
+  /// without reading the whole chat back from the database.
+  ///
+  /// [saved] holds the stored copies by message id; only their receipt
+  /// fields are copied, so every other in-memory detail (thread badges,
+  /// merged call bubbles) stays. Returns false when the list cannot take
+  /// them (still loading, or a message is missing): reload instead.
+  bool applyReceiptsInMemory(
+    String conversationId,
+    Map<String, IsmChatMessageModel> saved,
+  ) {
+    if (saved.isEmpty) return true;
+    // Another chat is open: nothing on screen to patch.
+    if ((_controller.conversation?.conversationId ?? '') != conversationId) {
+      return true;
+    }
+    if (_controller.isMessagesLoading) return false;
+    final next = List<IsmChatMessageModel>.of(_controller.messages);
+    final found = <String>{};
+    for (var i = 0; i < next.length; i++) {
+      final id = next[i].messageId ?? '';
+      final stored = id.isEmpty ? null : saved[id];
+      if (stored == null) continue;
+      found.add(id);
+      next[i] = next[i].copyWith(
+        deliveredTo: stored.deliveredTo,
+        readBy: stored.readBy,
+        deliveredToAll: stored.deliveredToAll,
+        readByAll: stored.readByAll,
+      );
+    }
+    if (found.length < saved.length) return false;
+    _controller.messages = next;
+    _controller._generateIndexedMessageList();
+    update();
+    return true;
   }
 
   List<IsmChatMessageModel> insertEndtoEndMessage(

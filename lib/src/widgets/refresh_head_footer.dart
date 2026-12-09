@@ -1,21 +1,26 @@
-import 'package:flutter/material.dart';
-import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
+import 'dart:async';
 
-/// Pull-to-refresh / load-more wrapper that owns **one** [RefreshController]
-/// per widget instance.
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+
+/// Pull-to-refresh and load-more for a list, on Flutter's [RefreshIndicator].
 ///
-/// Reuse this for any list that needs `SmartRefresher`. Do **not** store a
-/// single [RefreshController] on a GetX controller and pass it into
-/// [SmartRefresher] — `pull_to_refresh` asserts if that controller is bound to
-/// more than one refresher (`_refresherState == null`). That shows up in host
-/// apps that put chat inside a [TabBarView] / [IndexedStack] / bottom nav
-/// (the SDK example does not, so it never hits the race).
+/// - Pulling down past the top calls [onRefresh].
+/// - Scrolling to within [loadMoreExtent] of the end calls [onLoading], one
+///   call at a time. It returns `true` when there is nothing more, which
+///   stops further calls until the next refresh. After a failed load, the
+///   next drag tries again.
+/// - Put a [RefreshFooter] as the list's last item to show the next page
+///   loading.
 ///
-/// [child] must be a [ScrollView] (e.g. [ListView]), not [GetX]/[GetBuilder].
-/// Put reactive builders **above** this widget and pass a fresh [ListView] when
-/// data changes. Wrapping the list in another widget makes [SmartRefresher] nest
-/// scrollables and pull-to-refresh will not fire.
+/// [child] should be the scroll view itself ([ScrollView] or
+/// [SingleChildScrollView]), with always-scrollable physics so a short list
+/// can still be pulled. Anything else, such as an empty state, is made
+/// scrollable at the viewport's height.
+///
+/// Each instance keeps its own state, so the same screen can be shown in
+/// several tabs or routes at once.
 class IsmChatPullToRefresh extends StatefulWidget {
   const IsmChatPullToRefresh({
     super.key,
@@ -27,170 +32,267 @@ class IsmChatPullToRefresh extends StatefulWidget {
     this.header,
     this.footer,
     this.physics = const ClampingScrollPhysics(),
+    this.loadMoreExtent = 200,
   });
 
+  /// The list.
   final Widget child;
+
+  /// Reloads the list.
   final Future<void> Function()? onRefresh;
 
-  /// Return `true` when the server sent no more items (footer shows no-more).
+  /// Loads the next page. Returns `true` when the server has no more items.
   final Future<bool> Function()? onLoading;
+
+  /// Whether pulling down refreshes.
   final bool enablePullDown;
+
+  /// Whether reaching the end loads more.
   final bool enablePullUp;
+
+  /// Shown at the top while refreshing, in place of the platform spinner.
+  /// Defaults to [IsmChatConversationProperties.refreshHeader] when that is
+  /// set.
   final Widget? header;
+
+  /// What [RefreshFooter] shows while the next page loads.
   final Widget? footer;
+
+  /// Physics for a [child] that is not a [ScrollView].
   final ScrollPhysics physics;
+
+  /// How close to the end, in pixels, the next page starts loading.
+  final double loadMoreExtent;
 
   @override
   State<IsmChatPullToRefresh> createState() => _IsmChatPullToRefreshState();
 }
 
-class _IsmChatPullToRefreshState extends State<IsmChatPullToRefresh> {
-  late final RefreshController _refreshController;
+enum _LoadMore { idle, loading, failed, noMore }
 
-  @override
-  void initState() {
-    super.initState();
-    _refreshController = RefreshController(
-      initialRefresh: false,
-      initialLoadStatus: LoadStatus.idle,
-    );
-  }
+class _IsmChatPullToRefreshState extends State<IsmChatPullToRefresh> {
+  /// What [RefreshFooter] shows. Mirrors [_state], but is only changed
+  /// outside of layout.
+  final _footer = ValueNotifier<_LoadMore>(_LoadMore.idle);
+
+  /// Whether a custom [IsmChatPullToRefresh.header] is showing.
+  final _header = ValueNotifier<bool>(false);
+
+  _LoadMore _state = _LoadMore.idle;
+  bool _refreshing = false;
+  bool _draggedSinceFailure = false;
 
   @override
   void dispose() {
-    _refreshController.dispose();
+    _footer.dispose();
+    _header.dispose();
     super.dispose();
   }
 
-  Future<void> _onRefresh() async {
-    try {
-      await widget.onRefresh?.call();
-      if (mounted) {
-        _refreshController.refreshCompleted(resetFooterState: true);
-      }
-    } catch (_) {
-      if (mounted) {
-        _refreshController.refreshFailed();
-      }
+  void _setState(_LoadMore state) {
+    _state = state;
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      // Scroll notifications can arrive during layout; rebuilding the footer
+      // from there is not allowed.
+      scheduler.addPostFrameCallback((_) {
+        if (mounted) _footer.value = _state;
+      });
+    } else {
+      _footer.value = state;
     }
   }
 
-  Future<void> _onLoading() async {
+  Future<void> _onRefresh() async {
+    _refreshing = true;
     try {
-      final noMore = await widget.onLoading?.call() ?? false;
-      if (!mounted) {
-        return;
-      }
-      if (noMore) {
-        _refreshController.loadNoData();
-      } else {
-        _refreshController.loadComplete();
-      }
-    } catch (_) {
-      if (mounted) {
-        _refreshController.loadFailed();
-      }
+      await widget.onRefresh?.call();
+      // A fresh first page: there may be more again.
+      if (mounted && _state != _LoadMore.loading) _setState(_LoadMore.idle);
+    } catch (e, st) {
+      IsmChatLog.error('Pull to refresh failed: $e', st);
+    } finally {
+      _refreshing = false;
     }
+  }
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _draggedSinceFailure = true;
+    }
+    // Only while moving toward the end: scrolling back up from it must not
+    // ask for another page.
+    final towardEnd = switch (notification) {
+      ScrollUpdateNotification(:final scrollDelta) => (scrollDelta ?? 0) > 0,
+      OverscrollNotification(:final overscroll) => overscroll > 0,
+      _ => false,
+    };
+    if (towardEnd) _maybeLoadMore(notification.metrics);
+    return false;
+  }
+
+  void _maybeLoadMore(ScrollMetrics metrics) {
+    if (!widget.enablePullUp || widget.onLoading == null || _refreshing) {
+      return;
+    }
+    switch (_state) {
+      case _LoadMore.loading:
+      case _LoadMore.noMore:
+        return;
+      case _LoadMore.failed:
+        if (!_draggedSinceFailure) return;
+      case _LoadMore.idle:
+        break;
+    }
+    // A list that fits on screen has no end to reach.
+    if (metrics.maxScrollExtent <= 0 ||
+        metrics.extentAfter > widget.loadMoreExtent) {
+      return;
+    }
+    unawaited(_loadMore());
+  }
+
+  Future<void> _loadMore() async {
+    _setState(_LoadMore.loading);
+    _draggedSinceFailure = false;
+    try {
+      final noMore = await widget.onLoading!.call();
+      if (mounted) _setState(noMore ? _LoadMore.noMore : _LoadMore.idle);
+    } catch (e, st) {
+      IsmChatLog.error('Loading more failed: $e', st);
+      if (mounted) _setState(_LoadMore.failed);
+    }
+  }
+
+  void _onHeaderStatus(RefreshIndicatorStatus? status) {
+    _header.value =
+        status == RefreshIndicatorStatus.armed ||
+        status == RefreshIndicatorStatus.snap ||
+        status == RefreshIndicatorStatus.refresh;
   }
 
   @override
-  Widget build(BuildContext context) => SmartRefresher(
-        physics: widget.physics,
-        controller: _refreshController,
-        enablePullDown: widget.enablePullDown,
-        enablePullUp: widget.enablePullUp,
-        header: widget.header,
-        footer: widget.footer,
-        onRefresh: widget.onRefresh != null ? _onRefresh : null,
-        onLoading: widget.onLoading != null ? _onLoading : null,
-        child: widget.child,
+  Widget build(BuildContext context) {
+    final child = widget.child;
+    var list = child is ScrollView || child is SingleChildScrollView
+        ? child
+        : LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: AlwaysScrollableScrollPhysics(parent: widget.physics),
+              child: SizedBox(height: constraints.maxHeight, child: child),
+            ),
+          );
+    list = _LoadMoreScope(
+      notifier: _footer,
+      footer: widget.footer,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: list,
+      ),
+    );
+    if (!widget.enablePullDown || widget.onRefresh == null) return list;
+
+    final header =
+        widget.header ?? IsmChatProperties.conversationProperties.refreshHeader;
+    if (header == null) {
+      return RefreshIndicator.adaptive(
+        onRefresh: _onRefresh,
+        color: IsmChatConfig.chatTheme.primaryColor,
+        child: list,
       );
+    }
+    return Stack(
+      children: [
+        RefreshIndicator.noSpinner(
+          onRefresh: _onRefresh,
+          onStatusChange: _onHeaderStatus,
+          child: list,
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _header,
+              builder: (_, show, _) => show ? header : const SizedBox.shrink(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-/// Height reserved by [RefreshHeader] / [RefreshFooter].
-///
-/// Must match the `height` passed to [CustomHeader] / [CustomFooter]. Every
-/// indicator state renders a box of exactly this height so the sliver never
-/// resizes between idle → loading → complete. A size change there is what made
-/// the last conversation "jump" up with the loader on load-more, and the header
-/// spinner stretch/pop on pull-to-refresh.
+/// Hands the load-more state down to the [RefreshFooter] in the list.
+class _LoadMoreScope extends InheritedNotifier<ValueNotifier<_LoadMore>> {
+  const _LoadMoreScope({
+    required super.notifier,
+    required this.footer,
+    required super.child,
+  });
+
+  final Widget? footer;
+
+  @override
+  bool updateShouldNotify(_LoadMoreScope oldWidget) =>
+      super.updateShouldNotify(oldWidget) || footer != oldWidget.footer;
+}
+
+/// Height of [RefreshHeader] and [RefreshFooter]. The footer keeps it in
+/// every state, so the list does not shift when the spinner appears.
 const double _kIndicatorHeight = 60;
 
+/// A spinner, or [IsmChatConversationProperties.refreshHeader] when set.
+/// Pass it as [IsmChatPullToRefresh.header] to show it in place of the
+/// platform's pull-to-refresh spinner.
 class RefreshHeader extends StatelessWidget {
   const RefreshHeader({super.key});
 
   @override
-  Widget build(BuildContext context) => CustomHeader(
-        height: _kIndicatorHeight,
-        completeDuration: const Duration(milliseconds: 300),
-        builder: (_, mode) {
-          switch (mode) {
-            case RefreshStatus.completed:
-            case RefreshStatus.failed:
-              // Spring back with an empty (same-size) box instead of a
-              // spinner that keeps spinning while the list settles.
-              return const SizedBox(height: _kIndicatorHeight);
-            default:
-              return const _SmartRefreshDialog();
-          }
-        },
-      );
+  Widget build(BuildContext context) => const _LoadingBox();
 }
 
+/// The last item of a list inside [IsmChatPullToRefresh]: a spinner while
+/// the next page loads, [IsmChatConversationProperties.refreshFooter] once
+/// there is nothing more, and empty space otherwise.
 class RefreshFooter extends StatelessWidget {
   const RefreshFooter({super.key});
 
   @override
-  Widget build(BuildContext context) => CustomFooter(
-        height: _kIndicatorHeight,
-        builder: (_, mode) {
-          switch (mode) {
-            case LoadStatus.loading:
-              return const _SmartRefreshDialog();
-            case LoadStatus.failed:
-              return SizedBox(
-                height: _kIndicatorHeight,
-                child: Center(
-                  child: Text(
-                    'Load failed',
-                    style: IsmChatStyles.w400Grey14,
-                  ),
-                ),
-              );
-            case LoadStatus.noMore:
-              // Don't show a "No more data" label at the end of the list.
-              // Host apps can still provide a custom footer if they want one.
-              return IsmChatProperties.conversationProperties.refreshFooter ??
-                  const SizedBox(height: _kIndicatorHeight);
-            case LoadStatus.idle:
-            case LoadStatus.canLoading:
-            default:
-              // Same height as the loading state so the list doesn't shift
-              // when the spinner appears. Short lists don't get extra blank
-              // space because the refresher sets `hideFooterWhenNotFull`.
-              return const SizedBox(height: _kIndicatorHeight);
-          }
-        },
-      );
+  Widget build(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_LoadMoreScope>();
+    return switch (scope?.notifier?.value ?? _LoadMore.idle) {
+      _LoadMore.loading => scope?.footer ?? const _LoadingBox(),
+      _LoadMore.noMore =>
+        IsmChatProperties.conversationProperties.refreshFooter ??
+            const SizedBox(height: _kIndicatorHeight),
+      _LoadMore.idle ||
+      _LoadMore.failed => const SizedBox(height: _kIndicatorHeight),
+    };
+  }
 }
 
-class _SmartRefreshDialog extends StatelessWidget {
-  const _SmartRefreshDialog();
+class _LoadingBox extends StatelessWidget {
+  const _LoadingBox();
 
   @override
-  Widget build(BuildContext context) => StatusBarTransparent(
-        child: SizedBox(
-          height: _kIndicatorHeight,
-          child: Center(
-            child: IsmChatProperties.conversationProperties.refreshHeader ??
-                SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator.adaptive(
-                    strokeWidth: 2.5,
-                    backgroundColor: IsmChatConfig.chatTheme.primaryColor,
-                  ),
-                ),
+  Widget build(BuildContext context) => SizedBox(
+    height: _kIndicatorHeight,
+    child: Center(
+      child:
+          IsmChatProperties.conversationProperties.refreshHeader ??
+          SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator.adaptive(
+              strokeWidth: 2.5,
+              backgroundColor: IsmChatConfig.chatTheme.primaryColor,
+            ),
           ),
-        ),
-      );
+    ),
+  );
 }

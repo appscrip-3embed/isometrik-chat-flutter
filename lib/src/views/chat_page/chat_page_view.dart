@@ -663,92 +663,11 @@ class _IsmChatPageView extends StatelessWidget {
                                                 alignment: Alignment.bottomLeft,
                                                 children: [
                                                   // Messages list or empty state
-                                                  controller.messages.isNotEmpty
-                                                      ? Align(
-                                                          alignment: Alignment
-                                                              .topCenter,
-                                                          child: NotificationListener<
-                                                              ScrollNotification>(
-                                                            onNotification:
-                                                                controller
-                                                                    .handleMessagesScrollNotification,
-                                                            child: ListView
-                                                                .builder(
-                                                              physics:
-                                                                  const AlwaysScrollableScrollPhysics(
-                                                                parent:
-                                                                    ClampingScrollPhysics(),
-                                                              ),
-                                                              // Shared controller must only attach to the
-                                                              // top-most chat page. Chat pages underneath
-                                                              // another chat page keep `null` so
-                                                              // scroll/pagination work after popping back.
-                                                              controller:
-                                                                  attachMessagesScrollController
-                                                                      ? controller
-                                                                          .messagesScrollController
-                                                                      : null,
-                                                              scrollDirection:
-                                                                  Axis.vertical,
-                                                              shrinkWrap: true,
-                                                              keyboardDismissBehavior:
-                                                                  ScrollViewKeyboardDismissBehavior
-                                                                      .onDrag,
-                                                              padding: IsmChatDimens
-                                                                  .edgeInsets4_8,
-                                                              reverse: true,
-                                                              addAutomaticKeepAlives:
-                                                                  true,
-                                                              // Index 0 is the newest message, so every new
-                                                              // message shifts all indices. Without this the
-                                                              // list re-created every built row on each one.
-                                                              findChildIndexCallback:
-                                                                  _messageIndexLookup(
-                                                                controller
-                                                                    .messages,
-                                                              ),
-                                                              itemCount:
-                                                                  controller
-                                                                      .messages
-                                                                      .length,
-                                                              itemBuilder:
-                                                                  (_, index) {
-                                                                if (!controller
-                                                                    .controllerIsRegister) {
-                                                                  return IsmChatDimens
-                                                                      .box0;
-                                                                }
-                                                                final messages =
-                                                                    controller
-                                                                        .messages;
-                                                                final message =
-                                                                    messages[messages
-                                                                            .length -
-                                                                        1 -
-                                                                        index];
-                                                                return IsmChatMessage(
-                                                                  index,
-                                                                  message,
-                                                                  key: ValueKey(
-                                                                    message
-                                                                        .listWidgetKey,
-                                                                  ),
-                                                                );
-                                                              },
-                                                            ),
-                                                          ),
-                                                        )
-                                                      : IsmChatProperties
-                                                              .chatPageProperties
-                                                              .placeholder ??
-                                                          IsmChatEmptyView(
-                                                            icon: const Icon(
-                                                              Icons
-                                                                  .chat_outlined,
-                                                            ),
-                                                            text: IsmChatStrings
-                                                                .noMessages,
-                                                          ),
+                                                  _MessageList(
+                                                    controller: controller,
+                                                    attachScrollController:
+                                                        attachMessagesScrollController,
+                                                  ),
                                                   // Mention user list overlay
                                                   Obx(() => Align(
                                                         alignment:
@@ -978,6 +897,116 @@ class _MessageNotAllowedWidget extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The message list, or the empty state when there are no messages.
+///
+/// Reads [IsmChatPageController.messages] in its own [Obx]: a new message
+/// rebuilds the list, not the whole page (app bar, composer, panels).
+///
+/// A short chat sits at the top of the screen, so the list shrink-wraps while
+/// its messages fit. Once they overflow it takes the full height: a
+/// shrink-wrapping list re-measures itself and its parents on every scroll
+/// frame. The keyed sliver moves between the two viewports, so rows keep
+/// their state (a playing voice note) when the keyboard flips the mode.
+class _MessageList extends StatefulWidget {
+  const _MessageList({
+    required this.controller,
+    required this.attachScrollController,
+  });
+
+  final IsmChatPageController controller;
+
+  /// See [_IsmChatPageView.attachMessagesScrollController].
+  final bool attachScrollController;
+
+  @override
+  State<_MessageList> createState() => _MessageListState();
+}
+
+class _MessageListState extends State<_MessageList> {
+  final _sliverKey = GlobalKey(debugLabel: 'IsmChat messages');
+
+  /// Whether every message fits on screen: the list shrink-wraps.
+  bool _fits = true;
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    final metrics = notification.metrics;
+    // Nested scrollables (link previews, media rows) report their own.
+    if (notification.depth != 0 || metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final fits = metrics.maxScrollExtent <= 0;
+    if (fits != _fits && mounted) setState(() => _fits = fits);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Obx(() {
+        final controller = widget.controller;
+        final messages = controller.messages;
+        if (messages.isEmpty) {
+          // The next messages start short again.
+          _fits = true;
+          return IsmChatProperties.chatPageProperties.placeholder ??
+              IsmChatEmptyView(
+                icon: const Icon(Icons.chat_outlined),
+                text: IsmChatStrings.noMessages,
+              );
+        }
+        return Align(
+          alignment: Alignment.topCenter,
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onMetrics,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: controller.handleMessagesScrollNotification,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
+                // Shared controller must only attach to the top-most chat
+                // page. Chat pages underneath another chat page keep `null`
+                // so scroll/pagination work after popping back.
+                controller: widget.attachScrollController
+                    ? controller.messagesScrollController
+                    : null,
+                shrinkWrap: _fits,
+                reverse: true,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                semanticChildCount: messages.length,
+                slivers: [
+                  SliverPadding(
+                    key: _sliverKey,
+                    padding: IsmChatDimens.edgeInsets4_8,
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (_, index) {
+                          if (!controller.controllerIsRegister) {
+                            return IsmChatDimens.box0;
+                          }
+                          final messages = controller.messages;
+                          final message = messages[messages.length - 1 - index];
+                          return IsmChatMessage(
+                            index,
+                            message,
+                            key: ValueKey(message.listWidgetKey),
+                          );
+                        },
+                        childCount: messages.length,
+                        // Index 0 is the newest message, so every new
+                        // message shifts all indices. Without this the list
+                        // re-created every built row on each one.
+                        findChildIndexCallback: _messageIndexLookup(messages),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      });
 }
 
 /// `findChildIndexCallback` for the reversed message list: maps a row's

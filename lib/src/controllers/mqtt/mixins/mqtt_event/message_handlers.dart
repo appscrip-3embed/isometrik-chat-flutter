@@ -91,27 +91,23 @@ mixin IsmChatMqttEventMessageHandlersMixin {
           // carry receipts) instead of adding the message twice.
           final alreadyShown = incomingId.isNotEmpty &&
               controller.messages.any((m) => m.messageId == incomingId);
-          if (controller.messages.isEmpty) {
-            controller.messages =
-                controller.commonController.sortMessages([message]);
-          } else if (!alreadyShown) {
-            controller.messages.add(message);
-          }
+          // Built aside and assigned once: the list rebuilds a single time.
+          var next = List<IsmChatMessageModel>.from(controller.messages);
+          if (!alreadyShown) next.add(message);
           // Same rules as [getMessagesFromDB]: merge call events into one bubble.
-          controller.messages = controller.commonController.sortMessages(
-            controller.filterMessages(
-              List<IsmChatMessageModel>.from(controller.messages),
-            ),
+          next = controller.commonController.sortMessages(
+            controller.filterMessages(next),
           );
           // Also-sent thread reply: bump the root's badge on the channel row.
           if (isIncomingThreadReply && !deliveredToOpenThread) {
-            controller.messages =
-                IsmChatThreadCoordinator.applyReplyToRootInList(
-              List<IsmChatMessageModel>.from(controller.messages),
+            next = IsmChatThreadCoordinator.applyReplyToRootInList(
+              next,
               message,
             );
           }
-          controller.update();
+          controller
+            ..messages = next
+            ..update();
         }
       }
     }

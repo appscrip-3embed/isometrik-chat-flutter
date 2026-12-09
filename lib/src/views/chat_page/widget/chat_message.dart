@@ -22,10 +22,12 @@ class IsmChatMessage extends StatefulWidget {
                 ? IsmChatUtility.chatPageController.searchMessages.reversed
                     .toList()[index]
                 : message,
-        _isIgnorTap = isIgnorTap;
+        _isIgnorTap = isIgnorTap,
+        _isFromSearch = isFromSearchMessage;
 
   final IsmChatMessageModel? _message;
   final bool? _isIgnorTap;
+  final bool _isFromSearch;
   final int index;
 
   @override
@@ -135,7 +137,7 @@ class _IsmChatMessageState extends State<IsmChatMessage>
             _shouldHideMessage(controller)) {
           return const SizedBox.shrink();
         }
-        return IgnorePointer(
+        return _withUnreadDivider(controller, IgnorePointer(
           ignoring: showMessageInCenter || widget._isIgnorTap!,
           child: IsmChatTapHandler(
             onLongPress: showMessageInCenter ||
@@ -295,8 +297,27 @@ class _IsmChatMessageState extends State<IsmChatMessage>
               ),
             ),
           ),
-        );
+        ));
       },
+    );
+  }
+
+  /// [row] with the unread divider above it when this is the first message
+  /// that was unread when the chat opened. Search results never show it.
+  Widget _withUnreadDivider(IsmChatPageController controller, Widget row) {
+    final key = controller.unreadDividerKey;
+    if (widget._isFromSearch ||
+        key == null ||
+        key != widget._message?.listWidgetKey) {
+      return row;
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IsmChatUnreadDivider(count: controller.unreadAtOpen),
+        row,
+      ],
     );
   }
 }

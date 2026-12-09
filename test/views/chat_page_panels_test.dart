@@ -201,7 +201,9 @@ void main() {
     ctx.page.toggleAttachmentBoard(true);
     await tester.pumpAndSettle();
     // The list's own padding, not a message row (rows handle their taps).
-    final list = tester.getTopLeft(find.byType(ListView).first);
+    final list = tester.getTopLeft(
+      find.byWidgetPredicate((w) => w is CustomScrollView && w.reverse).first,
+    );
     await tester.tapAt(list + const Offset(200, 3));
     await tester.pumpAndSettle();
     expect(ctx.page.showAttachmentBoard, isFalse);

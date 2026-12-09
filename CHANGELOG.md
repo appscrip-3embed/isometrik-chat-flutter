@@ -9,6 +9,19 @@
   `userDetailsBox` is now an `IsmChatKeyValueBox` with the same methods
   (`get`, `put`, `delete`, `deleteAll`, `getAll`, `getAllKeys`, `clear`), so
   code calling them keeps compiling.
+- **`dio` and `pull_to_refresh` are no longer dependencies.** Apps that
+  import either without declaring it must add it to their own pubspec.
+  - `IsmChatPageController.dio` is removed (it was unused).
+  - `IsmChatConversationsController.refreshController`,
+    `refreshControllerOnEmptyList` and `searchConversationrefreshController`,
+    and `IsmChatBroadcastController.refreshController`, are removed. They
+    were never attached to a list.
+  - `IsmChatPullToRefresh` keeps its parameters but now runs on Flutter's
+    `RefreshIndicator`. Its child should be the scroll view itself, with
+    always-scrollable physics. A list that wants the load-more spinner puts
+    a `RefreshFooter()` as its last item. `header` now replaces the platform
+    spinner while refreshing.
+- **`http` ^1.5.0** (for aborting an upload).
 
 ### Added
 
@@ -84,6 +97,27 @@
 
 ### Changed
 
+- **Uploads stream from disk, with progress and cancel.** Photos, videos,
+  documents and albums are sent in 64 KB chunks straight from the file
+  instead of being read into memory first. A ring on the bubble shows
+  progress; tapping it cancels the upload, which removes the message and its
+  queued retry and restores the chat preview. An upload gives up only after
+  60 s without progress, so large files on slow networks are no longer cut
+  off by a fixed total timeout. New: `IsmChatUploadBody`, `IsmChatUploads`,
+  `IsmChatUploadIndicator`, `IsmChatApiWrapper.upload`.
+- **Unread divider.** A chat opened with unread messages shows an "N unread
+  messages" band above the first of them, and scrolls up to it when they do
+  not fit on screen. It goes away once you send a message. New:
+  `IsmChatUnreadDivider`, `IsmChatStrings.unreadMessagesLabel`.
+- **A new message or receipt no longer rebuilds the whole chat.** The
+  message list is a `CustomScrollView` that shrink-wraps only while the chat
+  is shorter than the screen. An incoming message is added in one update,
+  and read and delivery receipts are applied to the shown messages in place
+  instead of reloading the chat from disk.
+- **Media downloads stream to disk over `http`.** Same
+  `media_download_failed` event; a partial file is never left behind, and a
+  download gives up after 60 s without data rather than at a fixed total.
+
 - **Incoming messages no longer touch the chat's history.** Each one used to
   decode and re-encode every stored message of its chat (twice), then reload
   the open chat from disk. It now reads the conversation details plus the
@@ -126,6 +160,11 @@
   are unaffected.
 
 ### Fixed
+
+- **Broadcast documents were uploaded twice** (file and thumbnail each sent
+  a second time).
+- **Global search "load more" replaced the results** with the next page
+  instead of adding it.
 
 - **Security.** Attachment names chosen by the sender are reduced to a safe
   file name before saving (`../` could overwrite app files, the chat database

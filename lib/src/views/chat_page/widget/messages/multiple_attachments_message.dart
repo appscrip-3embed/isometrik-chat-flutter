@@ -75,10 +75,7 @@ class IsmChatMultipleAttachmentsMessage extends StatelessWidget {
         if (message.isUploading == true)
           Padding(
             padding: IsmChatDimens.edgeInsets4,
-            child: IsmChatUtility.circularProgressBar(
-              IsmChatColors.blackColor,
-              IsmChatColors.whiteColor,
-            ),
+            child: _albumUploadIndicator(message),
           ),
       ],
     );
@@ -151,10 +148,7 @@ class _DocumentAttachmentList extends StatelessWidget {
           if (showUploadIndicator && message.isUploading == true)
             Padding(
               padding: IsmChatDimens.edgeInsets4,
-              child: IsmChatUtility.circularProgressBar(
-                IsmChatColors.blackColor,
-                IsmChatColors.whiteColor,
-              ),
+              child: _albumUploadIndicator(message),
             ),
           if (showCaption) _MultipleAttachmentCaption(message: message),
         ],
@@ -242,3 +236,14 @@ class _DocumentAttachmentRow extends StatelessWidget {
     );
   }
 }
+
+/// The one progress ring (and cancel) for every file of a message.
+Widget _albumUploadIndicator(IsmChatMessageModel message) =>
+    IsmChatUploadIndicator(
+      sentAt: message.sentAt,
+      size: 36,
+      fallback: IsmChatUtility.circularProgressBar(
+        IsmChatColors.blackColor,
+        IsmChatColors.whiteColor,
+      ),
+    );

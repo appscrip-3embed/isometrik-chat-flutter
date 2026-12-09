@@ -301,4 +301,6 @@ const Map<String, String> kIsmChatLocaleFr = {
   'groupLabel': 'Groupe',
   'contactsToSend': 'Envoyer des contacts',
   'forwardTo': 'Transférer à',
+  'unreadMessageSingular': 'message non lu',
+  'unreadMessagePlural': 'messages non lus',
 };

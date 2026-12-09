@@ -47,8 +47,8 @@ fields are left out, so the map can go straight into breadcrumb `data`.
 | --- | --- | --- | --- |
 | api | `api_result` | status not 2xx, timeout, or network error | Every chat REST call |
 | api | `repo_error` | true | A repository caught an exception (usually a parse error) and returned `null`. Network errors already reported as `api_result` are **not** reported again |
-| media | `media_upload_result` | status not 2xx, timeout, or network error | Upload to the presigned URL. `endpoint` is always `presigned_upload` |
-| media | `media_download_failed` | true | Media download failed. User cancellation is not reported. `endpoint` is null |
+| media | `media_upload_result` | status not 2xx, timeout, or network error | Upload to the presigned URL. `endpoint` is always `presigned_upload`. An upload the user cancels is not reported. Timeout means 60 s without progress |
+| media | `media_download_failed` | true | Media download failed: status not 2xx, network error, or 60 s without data (`timeout`). `endpoint` is null |
 | mqtt | `mqtt_disconnected` | false | The broker connection dropped (also happens on app background and network switches) |
 | mqtt | `mqtt_disconnect_persisted` | true* | Still disconnected after the 3 s grace window. *`false` after a deliberate disconnect |
 | mqtt | `mqtt_reconnect_started` | false | The broker auto-reconnect cycle started |
@@ -146,5 +146,5 @@ Use it for certificate pinning, proxies or an instrumented client such as
 `SentryHttpClient`. The SDK never closes it. When it is not set, a short-lived
 client is created and closed per request, as before.
 
-Media downloads use their own Dio instance and are reported as
+Media downloads use their own short-lived `http` client and are reported as
 `media_download_failed`.

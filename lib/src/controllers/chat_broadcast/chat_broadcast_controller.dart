@@ -6,7 +6,6 @@ import 'package:azlistview/azlistview.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 /// Controller for managing broadcast-related functionality in the chat system.
 /// Handles broadcast creation, updates, member management, and listing.
@@ -30,12 +29,6 @@ class IsmChatBroadcastController extends GetxController {
 
   /// Controller for member search input.
   TextEditingController searchMemberController = TextEditingController();
-
-  /// Controller for handling pull-to-refresh functionality.
-  final refreshController = RefreshController(
-    initialRefresh: false,
-    initialLoadStatus: LoadStatus.idle,
-  );
 
   /// Observable list of broadcast members.
   final _broadcastMembers = Rx<BroadcastMemberModel?>(null);
@@ -92,7 +85,6 @@ class IsmChatBroadcastController extends GetxController {
   @override
   void onClose() {
     isApiCall = false;
-    refreshController.dispose();
     super.onClose();
   }
 

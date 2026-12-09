@@ -311,9 +311,12 @@ Future<void> _applyReceipts(
   for (final MapEntry(key: conversationId, value: actions)
       in byConversation.entries) {
     if (vars.isMqttDisposed) return;
+    // The stored copies this burst changed, for the open chat's list.
+    final saved = <String, IsmChatMessageModel>{};
     // Read and write inside the per-conversation queue so a receipt cannot
     // save a snapshot that is missing a message inserted meanwhile.
     IsmChatConversationModel? apply(IsmChatConversationModel? conversation) {
+      saved.clear();
       final messages = conversation?.messages;
       if (conversation == null || messages == null || messages.isEmpty) {
         return null;
@@ -350,6 +353,7 @@ Future<void> _applyReceipts(
         message.deliveredToAll = message.readByAll == true ||
             deliveredTo.length == othersToAck;
         messages[storageKey] = message;
+        saved[action.messageId ?? ''] = message;
         changed = true;
         // Only the previewed message's ticks belong on the chat-list row; a
         // late receipt for an older message used to overwrite them.
@@ -391,10 +395,13 @@ Future<void> _applyReceipts(
           update: apply,
         );
       }
-      // One debounced reload per burst of receipts.
+      // The open chat takes the new ticks in memory. Reading the whole chat
+      // back for each burst cost a full decode and a rebuild of every row.
       if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-        IsmChatUtility.chatPageController
-            .scheduleMessagesReload(conversationId);
+        final page = IsmChatUtility.chatPageController;
+        if (!page.applyReceiptsInMemory(conversationId, saved)) {
+          page.scheduleMessagesReload(conversationId);
+        }
       }
     } catch (e, st) {
       // One failing chat must not hold back the others. Ticks are re-synced

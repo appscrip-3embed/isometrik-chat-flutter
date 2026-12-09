@@ -34,7 +34,7 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
   /// Sets up scroll listeners for messages and search.
   ///
   /// Pagination for the main message list is primarily driven by
-  /// [handleMessagesScrollNotification] on the visible [ListView] so stacked
+  /// [handleMessagesScrollNotification] on the visible message list so stacked
   /// chat pages (shared [messagesScrollController]) still load older messages
   /// correctly when returning to a lower route.
   void _scrollListener() async {

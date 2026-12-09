@@ -53,7 +53,7 @@ class _IsmChatConverstaionInfoViewState
   }
 
   /// Pull-to-refresh: hit conversation-details API so name, admins, members, etc. stay fresh.
-  /// Completion is handled by [IsmChatPullToRefresh] (owns its [RefreshController]).
+  /// Completion is handled by [IsmChatPullToRefresh].
   Future<void> _onPullToRefresh(IsmChatPageController controller) async {
     await controller.getConverstaionDetails();
   }
@@ -456,18 +456,19 @@ class _IsmChatConverstaionInfoViewState
             resizeToAvoidBottomInset: true,
             body: SafeArea(
               // Pull-to-refresh → [IsmChatPageController.getConverstaionDetails].
-              // [SmartRefresher] needs a scrollable child; a fixed [Column] with a
+              // The refresher needs a scrollable child; a fixed [Column] with a
               // shrink-wrapped participants [ListView] overflowed on long groups
               // (and when the search field opens the keyboard).
               child: IsmChatPullToRefresh(
                 enablePullUp: false,
-                header: const RefreshHeader(),
-                physics: const ClampingScrollPhysics(),
                 onRefresh: () => _onPullToRefresh(controller),
                 child: SingleChildScrollView(
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const ClampingScrollPhysics(),
+                  // Always scrollable, so a short page can still be pulled.
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: ClampingScrollPhysics(),
+                  ),
                   padding: const EdgeInsets.fromLTRB(
                     IsmChatDesignTokens.gutter,
                     24,

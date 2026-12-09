@@ -592,18 +592,6 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       );
     }
 
-    // List pull-to-refresh completes via [IsmChatPullToRefresh] — do not call
-    // [refreshController] here (detached controllers can confuse scroll physics).
-    if (origin == ApiCallOrigin.loadMore) {
-      if (chats.isEmpty) {
-        _controller.refreshController.loadNoData();
-        _controller.refreshControllerOnEmptyList.loadNoData();
-      } else {
-        _controller.refreshController.loadComplete();
-        _controller.refreshControllerOnEmptyList.loadComplete();
-      }
-    }
-
     // Always fallback to local filtering.
     //
     // Reason:
@@ -642,14 +630,17 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       chatLimit: chatLimit,
     );
 
-    _controller.searchConversationList = response;
-
-    if (origin == ApiCallOrigin.referesh) {
-      _controller.searchConversationrefreshController.refreshCompleted(
-        resetFooterState: true,
-      );
-    } else if (origin == ApiCallOrigin.loadMore) {
-      _controller.searchConversationrefreshController.loadComplete();
+    if (origin == ApiCallOrigin.loadMore) {
+      // The next page goes after the ones shown; it used to replace them.
+      final shown = {
+        for (final c in _controller.searchConversationList) c.conversationId,
+      };
+      _controller.searchConversationList = [
+        ..._controller.searchConversationList,
+        ...response.where((c) => !shown.contains(c.conversationId)),
+      ];
+    } else {
+      _controller.searchConversationList = response;
     }
     _controller.isConversationsLoading = false;
     return response;

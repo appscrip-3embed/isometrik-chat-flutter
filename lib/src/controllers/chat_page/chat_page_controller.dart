@@ -7,7 +7,6 @@ import 'dart:math';
 
 import 'package:app_settings/app_settings.dart';
 import 'package:camera/camera.dart';
-import 'package:dio/dio.dart';
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';

@@ -185,6 +185,21 @@ mixin IsmChatPageVariablesMixin on GetxController {
   /// unless a read replaced the list between showing it and saving it: that
   /// read could have missed it.
   int _messagesReplacedFromDb = 0;
+
+  /// The chat's unread count when it opened, before it is marked read.
+  int unreadAtOpen = 0;
+
+  /// The chat's last message when it opened: the divider is placed once the
+  /// list holds it (an earlier read can still miss the new messages).
+  String _unreadThroughMessageId = '';
+
+  /// The row the unread divider sits above, fixed once placed.
+  String? _unreadDividerKey;
+  bool _unreadDividerPlaced = false;
+
+  /// [IsmChatMessageModel.listWidgetKey] of the first message that was
+  /// unread when the chat opened; null when there is no divider.
+  String? get unreadDividerKey => _unreadDividerKey;
   int get messagesReplacedFromDb => _messagesReplacedFromDb;
 
   /// Coalesces scheduleMessagesReload so a burst schedules one DB reload.
@@ -570,9 +585,6 @@ mixin IsmChatPageVariablesMixin on GetxController {
   List<Emoji> reactions = [];
 
   bool didReactedLast = false;
-
-  /// Media Dio with the SDK's `media_download_failed` error hook.
-  final Dio dio = IsmChatMediaHttp.createDio();
 
   final ismChatDebounce = IsmChatDebounce();
 

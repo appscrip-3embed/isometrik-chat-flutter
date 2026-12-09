@@ -16,11 +16,15 @@ class IsmChatCommonViewModel {
     String? presignedUrl,
     Uint8List? bytes,
     bool isLoading = false,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
   }) async {
     final respone = await _repository.updatePresignedUrl(
       presignedUrl: presignedUrl,
       bytes: bytes,
       isLoading: isLoading,
+      body: body,
+      upload: upload,
     );
     if (!(respone?.hasError == true)) {
       return respone?.errorCode;
@@ -32,7 +36,9 @@ class IsmChatCommonViewModel {
     required bool isLoading,
     required String userIdentifier,
     required String mediaExtension,
-    required Uint8List bytes,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
   }) async {
     final responseGetPresigned = await _repository.getPresignedUrl(
       isLoading: isLoading,
@@ -42,6 +48,8 @@ class IsmChatCommonViewModel {
     if (responseGetPresigned != null) {
       final response = await updatePresignedUrl(
         bytes: bytes,
+        body: body,
+        upload: upload,
         isLoading: isLoading,
         presignedUrl: responseGetPresigned.presignedUrl,
       );
@@ -59,42 +67,48 @@ class IsmChatCommonViewModel {
     required int mediaType,
     required String mediaId,
     required bool isLoading,
-    required Uint8List bytes,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
     bool isUpdateThumbnail = false,
     int conversationType = 0,
-  }) =>
-      IsmChatSameNameAttachmentUpload.resolveAndUpload(
-        fileBytes: bytes.length,
-        isThumbnailPresign: isUpdateThumbnail,
-        presign: ({required bool forceUpload}) async {
-          final result = await _repository.requestMessagePresignedUrls(
-            conversationId: conversationId,
-            nameWithExtension: nameWithExtension,
-            mediaType: mediaType,
-            mediaId: mediaId,
-            isLoading: isLoading,
-            conversationType: conversationType,
-            forceUpload: forceUpload,
-          );
-          if (result.response.hasError) {
-            await IsmChatStorageQuotaGuard.handleResponseIfQuota(
-              result.response,
-            );
-            return null;
-          }
-          final urls = result.urls;
-          if (urls == null || urls.isEmpty) {
-            return null;
-          }
-          return urls.first;
-        },
-        putBytes: (presignedPutUrl, Uint8List data) => updatePresignedUrl(
-          presignedUrl: presignedPutUrl,
-          bytes: data,
+  }) {
+    // One source for the presign size check and the upload itself.
+    final source = body ?? IsmChatUploadBody.bytes(bytes ?? Uint8List(0));
+    return IsmChatSameNameAttachmentUpload.resolveAndUpload(
+      fileBytes: source.length,
+      isThumbnailPresign: isUpdateThumbnail,
+      presign: ({required bool forceUpload}) async {
+        final result = await _repository.requestMessagePresignedUrls(
+          conversationId: conversationId,
+          nameWithExtension: nameWithExtension,
+          mediaType: mediaType,
+          mediaId: mediaId,
           isLoading: isLoading,
-        ),
-        mediaBytes: bytes,
-      );
+          conversationType: conversationType,
+          forceUpload: forceUpload,
+        );
+        if (result.response.hasError) {
+          await IsmChatStorageQuotaGuard.handleResponseIfQuota(
+            result.response,
+          );
+          return null;
+        }
+        final urls = result.urls;
+        if (urls == null || urls.isEmpty) {
+          return null;
+        }
+        return urls.first;
+      },
+      putBytes: (presignedPutUrl, _) => updatePresignedUrl(
+        presignedUrl: presignedPutUrl,
+        body: source,
+        upload: upload,
+        isLoading: isLoading,
+      ),
+      mediaBytes: bytes ?? Uint8List(0),
+    );
+  }
 
   Future<PresignedUrlModel?> postMediaUrl({
     required String conversationId,
@@ -102,7 +116,9 @@ class IsmChatCommonViewModel {
     required int mediaType,
     required String mediaId,
     required bool isLoading,
-    required Uint8List bytes,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
     bool isUpdateThumbnail = false,
     int conversationType = 0,
   }) async {
@@ -113,6 +129,8 @@ class IsmChatCommonViewModel {
       mediaId: mediaId,
       isLoading: isLoading,
       bytes: bytes,
+      body: body,
+      upload: upload,
       isUpdateThumbnail: isUpdateThumbnail,
       conversationType: conversationType,
     );

@@ -25,4 +25,6 @@ export 'settings_tile.dart';
 export 'statusbar_transparent.dart';
 export 'swipe_back_detector.dart';
 export 'tap_handler.dart';
+export 'unread_divider.dart';
+export 'upload_indicator.dart';
 export 'voice/voice.dart';
