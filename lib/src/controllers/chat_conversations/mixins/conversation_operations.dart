@@ -493,9 +493,13 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       return null;
     }();
 
-    // Internal refreshes (MQTT, reconnect, after a send) share one request:
-    // about 20 call sites trigger this and each run re-syncs a page.
-    if (origin == null && skip == 0 && resolvedSearch == null) {
+    // Internal refreshes (MQTT, reconnect, after a send) and pull-to-refresh
+    // share one request: about 20 call sites trigger this and each run
+    // re-syncs a page. A pull while a sync runs gets one trailing run, so it
+    // still sees the latest server state.
+    if ((origin == null || origin == ApiCallOrigin.referesh) &&
+        skip == 0 &&
+        resolvedSearch == null) {
       return _syncFirstConversationsPage();
     }
     return _fetchChatConversations(

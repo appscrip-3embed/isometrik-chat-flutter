@@ -194,4 +194,61 @@ void main() {
       expect(parsed.last.durationInMilliseconds, 12542);
     });
   });
+
+  group('mergeCallMessageIntoMap (non-call rows)', () {
+    IsmChatMessageModel textRow({
+      required int sentAt,
+      int? messageSentAt,
+      String messageId = 'm-1',
+    }) =>
+        IsmChatMessageModel(
+          body: 'hello',
+          sentAt: sentAt,
+          customType: IsmChatCustomMessageType.text,
+          sentByMe: true,
+          messageId: messageId,
+          metaData: messageSentAt == null
+              ? null
+              : IsmChatMetaData(messageSentAt: messageSentAt),
+        );
+
+    test('same messageId under another key collapses into one row', () {
+      // Local also-send copy keyed by device sentAt…
+      final local = textRow(sentAt: 1000, messageSentAt: 1000);
+      // …and the API copy without messageSentAt, keyed by server sentAt.
+      final server = textRow(sentAt: 1042);
+
+      final map = IsmChatDBWrapper.mergeCallMessageIntoMap(
+        {local.key: local},
+        server,
+      );
+
+      expect(map.length, 1);
+      expect(map.keys, ['1042']);
+    });
+
+    test('different messageIds are kept side by side', () {
+      final first = textRow(sentAt: 1000, messageId: 'm-1');
+      final second = textRow(sentAt: 2000, messageId: 'm-2');
+
+      final map = IsmChatDBWrapper.mergeCallMessageIntoMap(
+        {first.key: first},
+        second,
+      );
+
+      expect(map.length, 2);
+    });
+
+    test('pending rows without a messageId are not collapsed', () {
+      final pendingA = textRow(sentAt: 1000, messageId: '');
+      final pendingB = textRow(sentAt: 2000, messageId: '');
+
+      final map = IsmChatDBWrapper.mergeCallMessageIntoMap(
+        {pendingA.key: pendingA},
+        pendingB,
+      );
+
+      expect(map.length, 2);
+    });
+  });
 }

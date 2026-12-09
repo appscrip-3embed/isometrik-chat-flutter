@@ -244,6 +244,9 @@ const Map<String, String> kIsmChatLocaleEn = {
   'threadReplyPlural': 'replies',
   'threadNoReplies': 'No replies yet. Start the thread.',
   'threadAlsoSendToChannel': 'Also send to channel',
+  'threadAlsoSendAsDirectMessage': 'Also send as direct message',
+  'threadAlsoSendToGroup': 'Also send to group',
+  'threadAlsoSentToConversation': 'Also sent to the conversation',
   'threadReplyHint': 'Reply…',
   'threadRootDeleteBlocked':
       "This message can't be deleted because its thread has replies.",

@@ -242,6 +242,9 @@ const Map<String, String> kIsmChatLocalePt = {
   'threadReplyPlural': 'respostas',
   'threadNoReplies': 'Ainda sem respostas. Comece o tópico.',
   'threadAlsoSendToChannel': 'Enviar também para a conversa',
+  'threadAlsoSendAsDirectMessage': 'Enviar também como mensagem direta',
+  'threadAlsoSendToGroup': 'Enviar também para o grupo',
+  'threadAlsoSentToConversation': 'Também enviado para a conversa',
   'threadReplyHint': 'Responder…',
   'threadRootDeleteBlocked':
       'Esta mensagem não pode ser eliminada porque o tópico tem respostas.',

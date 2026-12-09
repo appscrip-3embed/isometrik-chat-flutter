@@ -75,7 +75,8 @@ class IsmChatThreadProperties {
           .contains(IsmChatFeature.emojiIcon);
 
   /// Label for that checkbox. Defaults to
-  /// [IsmChatStrings.threadAlsoSendToChannel].
+  /// [IsmChatStrings.threadAlsoSendAsDirectMessage] in a 1:1 chat and
+  /// [IsmChatStrings.threadAlsoSendToGroup] in a group.
   final String? alsoSendToChannelLabel;
 
   /// Replaces the "N replies" footer shown under a root message in the channel

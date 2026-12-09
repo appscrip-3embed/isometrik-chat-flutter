@@ -70,6 +70,15 @@ void main() {
       );
       expect(find.textContaining(IsmChatStrings.image), findsOneWidget);
       expect(find.textContaining('replied to a thread'), findsOneWidget);
+      // Label and subject sit on separate lines, subject below.
+      final label = find.byKey(const Key('ism-thread-channel-context-label'));
+      final subject =
+          find.byKey(const Key('ism-thread-channel-context-subject'));
+      expect(tester.widget<Text>(subject).data, IsmChatStrings.image);
+      expect(
+        tester.getTopLeft(subject).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(label).dy),
+      );
       await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
     });
   });
@@ -161,11 +170,17 @@ void main() {
       expect(find.text('thread only'), findsOneWidget);
       expect(find.text('shared with channel'), findsOneWidget);
       expect(find.text(kOpponentName), findsWidgets);
-      // The hint only shows on the "also sent to channel" reply.
+      // Slack: "Also sent to the conversation" only on the also-sent reply,
+      // above its sender line; the old hint under the body is gone.
       expect(
-        find.text(IsmChatStrings.threadAlsoSendToChannel),
+        find.text(IsmChatStrings.threadAlsoSentToConversation),
         findsOneWidget,
       );
+      expect(find.text(IsmChatStrings.threadAlsoSendToChannel), findsNothing);
+      final label =
+          tester.getTopLeft(find.byKey(const Key('ism-thread-also-sent-label')));
+      final body = tester.getTopLeft(find.text('shared with channel'));
+      expect(label.dy, lessThan(body.dy));
     });
 
     testWidgets('labels non-text replies by kind', (tester) async {
@@ -531,6 +546,7 @@ void main() {
       WidgetTester tester, {
       required List<Map<String, dynamic>> replies,
       int rootReplyCount = 2,
+      IsmChatConversationModel? conversation,
     }) async {
       IsmChatConfig.threadsEnabled = true;
       api
@@ -551,7 +567,7 @@ void main() {
         tester,
         child: IsmChatThreadView(
           rootMessage: threadRoot(replyCount: rootReplyCount),
-          conversation: directConversation(),
+          conversation: conversation ?? directConversation(),
         ),
       );
       await settle(tester);
@@ -711,12 +727,14 @@ void main() {
         (tester) async {
       await pumpThreadView(tester, replies: [], rootReplyCount: 0);
 
-      await tester.tap(find.byKey(const Key('ism-thread-also-send-toggle')));
-      await tester.pump();
+      // The checkbox only appears once there is text.
       await tester.enterText(
         find.byKey(const Key('ism-thread-composer-field')),
         'everyone sees this',
       );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('ism-thread-also-send-toggle')));
+      await tester.pump();
       await tester.tap(find.byKey(const Key('ism-thread-send-button')));
       await settle(tester);
 
@@ -871,6 +889,9 @@ void main() {
     testWidgets('iOS: reply field swaps skip the keyboard slide first',
         (tester) async {
       await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      // The thread opens with the field focused; start from a closed keyboard.
+      Get.find<IsmChatThreadController>().replyFocusNode.unfocus();
+      await tester.pumpAndSettle();
       final calls = recordKeyboardCalls();
       final threadController = Get.find<IsmChatThreadController>()
         ..toggleAttachmentBoard(true);
@@ -922,5 +943,94 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets('opening a thread focuses the reply field', (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      expect(
+        Get.find<IsmChatThreadController>().replyFocusNode.hasFocus,
+        isTrue,
+      );
+    });
+
+    testWidgets('1:1: "Also send as direct message" sits above the field',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      await typeInThreadComposer(tester);
+      expect(
+        find.text(IsmChatStrings.threadAlsoSendAsDirectMessage),
+        findsOneWidget,
+      );
+      final toggle =
+          tester.getTopLeft(find.byKey(const Key('ism-thread-also-send-toggle')));
+      final field =
+          tester.getTopLeft(find.byKey(const Key('ism-thread-composer-field')));
+      expect(toggle.dy, lessThan(field.dy));
+      // Inside the field box: inset from the box's left edge, not beside it.
+      expect(toggle.dx, greaterThan(field.dx));
+    });
+
+    testWidgets('group: the checkbox reads "Also send to group"',
+        (tester) async {
+      await pumpThreadView(
+        tester,
+        replies: [],
+        rootReplyCount: 0,
+        conversation: groupConversation(),
+      );
+      await typeInThreadComposer(tester);
+      expect(find.text(IsmChatStrings.threadAlsoSendToGroup), findsOneWidget);
+      expect(
+        find.text(IsmChatStrings.threadAlsoSendAsDirectMessage),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a host label overrides the default checkbox text',
+        (tester) async {
+      IsmChatProperties.threadProperties = const IsmChatThreadProperties(
+        alsoSendToChannelLabel: 'Post to chat too',
+      );
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      await typeInThreadComposer(tester);
+      expect(find.text('Post to chat too'), findsOneWidget);
+    });
+
+    testWidgets(
+        'checkbox shows only while typing; sticker/emoji icon hides then',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      final toggle = find.byKey(const Key('ism-thread-also-send-toggle'));
+      final emoji = find.byKey(const Key('ism-thread-emoji-button'));
+      expect(toggle, findsNothing);
+      expect(emoji, findsOneWidget);
+
+      await typeInThreadComposer(tester);
+      expect(toggle, findsOneWidget);
+      expect(emoji, findsNothing);
+
+      // Tick, then clear the text: hidden again and no longer ticked.
+      await tester.tap(toggle);
+      await tester.pump();
+      final controller = Get.find<IsmChatThreadController>();
+      expect(controller.alsoSendToChannel, isTrue);
+      await tester.enterText(
+        find.byKey(const Key('ism-thread-composer-field')),
+        '',
+      );
+      await tester.pump();
+      expect(toggle, findsNothing);
+      expect(emoji, findsOneWidget);
+      expect(controller.alsoSendToChannel, isFalse);
+    });
   });
+}
+
+/// Types into the thread composer so text-only controls (the "also send"
+/// checkbox) appear.
+Future<void> typeInThreadComposer(WidgetTester tester) async {
+  await tester.enterText(
+    find.byKey(const Key('ism-thread-composer-field')),
+    'hello',
+  );
+  await tester.pump();
 }

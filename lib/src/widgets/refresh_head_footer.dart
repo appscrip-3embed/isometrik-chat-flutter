@@ -117,7 +117,19 @@ class _IsmChatPullToRefreshState extends State<IsmChatPullToRefresh> {
 const double _kIndicatorHeight = 60;
 
 class RefreshHeader extends StatelessWidget {
-  const RefreshHeader({super.key, this.holdSpaceWhileRefreshing = true});
+  const RefreshHeader({
+    super.key,
+    this.holdSpaceWhileRefreshing = true,
+    this.showIndicator = true,
+  });
+
+  /// Whether the spinner (or the host's
+  /// [IsmChatConversationProperties.refreshHeader]) is drawn at all.
+  ///
+  /// When `false` the pull still stretches the list and fires the refresh,
+  /// but nothing is painted above the first row. Use it when the refresh runs
+  /// in the background and the call site returns at once.
+  final bool showIndicator;
 
   /// Whether the list stays pushed down by the indicator height while the
   /// refresh call runs.
@@ -135,6 +147,9 @@ class RefreshHeader extends StatelessWidget {
         height: holdSpaceWhileRefreshing ? _kIndicatorHeight : 0,
         completeDuration: const Duration(milliseconds: 300),
         builder: (_, mode) {
+          if (!showIndicator) {
+            return const SizedBox(height: _kIndicatorHeight);
+          }
           switch (mode) {
             case RefreshStatus.completed:
             case RefreshStatus.failed:

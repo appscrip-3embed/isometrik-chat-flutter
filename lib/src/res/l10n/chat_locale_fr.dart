@@ -244,6 +244,9 @@ const Map<String, String> kIsmChatLocaleFr = {
   'threadReplyPlural': 'réponses',
   'threadNoReplies': 'Aucune réponse pour le moment. Lancez le fil.',
   'threadAlsoSendToChannel': 'Envoyer aussi dans la conversation',
+  'threadAlsoSendAsDirectMessage': 'Envoyer aussi en message direct',
+  'threadAlsoSendToGroup': 'Envoyer aussi dans le groupe',
+  'threadAlsoSentToConversation': 'Également envoyé dans la conversation',
   'threadReplyHint': 'Répondre…',
   'threadRootDeleteBlocked':
       'Ce message ne peut pas être supprimé car son fil contient des réponses.',

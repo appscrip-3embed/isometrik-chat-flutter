@@ -8,30 +8,69 @@ class IsmChatClearConversationBottomSheet extends StatelessWidget {
   final IsmChatConversationModel conversation;
 
   @override
-  Widget build(BuildContext context) =>
-      GetBuilder<IsmChatConversationsController>(
-        tag: IsmChat.i.chatListPageTag,
-        builder: (controller) => CupertinoActionSheet(
-          actions: [
+  Widget build(BuildContext context) {
+    // CupertinoActionSheet resolves its background against the ambient
+    // Cupertino brightness, so resolve the label colour the same way to keep
+    // neutral actions readable in dark mode.
+    final labelStyle = IsmChatStyles.w600Black16.copyWith(
+      color: CupertinoDynamicColor.resolve(CupertinoColors.label, context),
+    );
+    return GetBuilder<IsmChatConversationsController>(
+      tag: IsmChat.i.chatListPageTag,
+      builder: (controller) => CupertinoActionSheet(
+        actions: [
+          CupertinoActionSheetAction(
+            onPressed: () async {
+              IsmChatRoute.goBack();
+              await IsmChatConfirmationHelper.present(
+                IsmChatConfirmationRequest(
+                  type: IsmChatConfirmationType.clearChatMessages,
+                  title: IsmChatStrings.clearAllMessages,
+                  body: IsmChatStrings.clearChatBody,
+                  conversation: conversation,
+                  actions: [
+                    IsmChatConfirmationAction(
+                      id: IsmChatConfirmationActionId.clearChat,
+                      isDestructive: true,
+                      label: IsmChatStrings.clearChat,
+                      onPressed: () => controller.clearAllMessages(
+                        conversation.conversationId,
+                        fromServer: IsmChatConfirmationHelper
+                            .shouldClearMessagesFromServer(conversation),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+            isDestructiveAction: true,
+            child: Text(
+              IsmChatStrings.clearChat,
+              overflow: TextOverflow.ellipsis,
+              style: labelStyle,
+            ),
+          ),
+          if (conversation.lastMessageDetails?.customType ==
+                  IsmChatCustomMessageType.removeMember &&
+              conversation.lastMessageDetails?.userId ==
+                  IsmChatConfig.communicationConfig.userConfig.userId) ...[
             CupertinoActionSheetAction(
               onPressed: () async {
                 IsmChatRoute.goBack();
                 await IsmChatConfirmationHelper.present(
                   IsmChatConfirmationRequest(
-                    type: IsmChatConfirmationType.clearChatMessages,
-                    title: IsmChatStrings.clearAllMessages,
-                    body: IsmChatStrings.clearChatBody,
+                    type: IsmChatConfirmationType.deleteGroup,
+                    title: IsmChatStrings.deleteThiGroup,
+                    body: IsmChatStrings.deleteGroupBody,
                     conversation: conversation,
                     actions: [
                       IsmChatConfirmationAction(
-                        id: IsmChatConfirmationActionId.clearChat,
+                        id: IsmChatConfirmationActionId.deleteGroup,
                         isDestructive: true,
-                        label: IsmChatStrings.clearChat,
-                        onPressed: () => controller.clearAllMessages(
+                        label: IsmChatStrings.deleteGroup,
+                        onPressed: () => controller.deleteChat(
                           conversation.conversationId,
-                          fromServer:
-                              IsmChatConfirmationHelper
-                                  .shouldClearMessagesFromServer(conversation),
+                          deleteFromServer: false,
                         ),
                       ),
                     ],
@@ -40,92 +79,59 @@ class IsmChatClearConversationBottomSheet extends StatelessWidget {
               },
               isDestructiveAction: true,
               child: Text(
-                IsmChatStrings.clearChat,
+                IsmChatStrings.deleteGroup,
                 overflow: TextOverflow.ellipsis,
-                style: IsmChatStyles.w600Black16,
+                style: IsmChatStyles.w600Black16
+                    .copyWith(color: IsmChatColors.redColor),
               ),
             ),
-            if (conversation.lastMessageDetails?.customType ==
-                    IsmChatCustomMessageType.removeMember &&
-                conversation.lastMessageDetails?.userId ==
-                    IsmChatConfig.communicationConfig.userConfig.userId) ...[
-              CupertinoActionSheetAction(
-                onPressed: () async {
-                  IsmChatRoute.goBack();
+          ] else ...[
+            CupertinoActionSheetAction(
+              onPressed: () async {
+                IsmChatRoute.goBack();
+                if (conversation.isGroup == true) {
+                  await controller.showExitGroupDialog(conversation);
+                } else {
                   await IsmChatConfirmationHelper.present(
                     IsmChatConfirmationRequest(
-                      type: IsmChatConfirmationType.deleteGroup,
-                      title: IsmChatStrings.deleteThiGroup,
-                      body: IsmChatStrings.deleteGroupBody,
+                      type: IsmChatConfirmationType.deleteChat,
+                      title: IsmChatStrings.deleteChatTitle,
+                      body: IsmChatStrings.deleteChatBody,
                       conversation: conversation,
                       actions: [
                         IsmChatConfirmationAction(
-                          id: IsmChatConfirmationActionId.deleteGroup,
+                          id: IsmChatConfirmationActionId.deleteChat,
                           isDestructive: true,
-                          label: IsmChatStrings.deleteGroup,
+                          label: IsmChatStrings.deleteChat,
                           onPressed: () => controller.deleteChat(
                             conversation.conversationId,
-                            deleteFromServer: false,
                           ),
                         ),
                       ],
                     ),
                   );
-                },
-                isDestructiveAction: true,
-                child: Text(
-                  IsmChatStrings.deleteGroup,
-                  overflow: TextOverflow.ellipsis,
-                  style: IsmChatStyles.w600Black16
-                      .copyWith(color: IsmChatColors.redColor),
-                ),
+                }
+              },
+              isDestructiveAction: true,
+              child: Text(
+                conversation.isGroup == true
+                    ? IsmChatStrings.exitGroup
+                    : IsmChatStrings.deleteChat,
+                overflow: TextOverflow.ellipsis,
+                style: IsmChatStyles.w600Black16
+                    .copyWith(color: IsmChatColors.redColor),
               ),
-            ] else ...[
-              CupertinoActionSheetAction(
-                onPressed: () async {
-                  IsmChatRoute.goBack();
-                  if (conversation.isGroup == true) {
-                    await controller.showExitGroupDialog(conversation);
-                  } else {
-                    await IsmChatConfirmationHelper.present(
-                      IsmChatConfirmationRequest(
-                        type: IsmChatConfirmationType.deleteChat,
-                        title: IsmChatStrings.deleteChatTitle,
-                        body: IsmChatStrings.deleteChatBody,
-                        conversation: conversation,
-                        actions: [
-                          IsmChatConfirmationAction(
-                            id: IsmChatConfirmationActionId.deleteChat,
-                            isDestructive: true,
-                            label: IsmChatStrings.deleteChat,
-                            onPressed: () => controller.deleteChat(
-                              conversation.conversationId,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                },
-                isDestructiveAction: true,
-                child: Text(
-                  conversation.isGroup == true
-                      ? IsmChatStrings.exitGroup
-                      : IsmChatStrings.deleteChat,
-                  overflow: TextOverflow.ellipsis,
-                  style: IsmChatStyles.w600Black16
-                      .copyWith(color: IsmChatColors.redColor),
-                ),
-              ),
-            ],
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            onPressed: IsmChatRoute.goBack,
-            child: Text(
-              IsmChatStrings.cancel,
-              style: IsmChatStyles.w600Black16,
             ),
+          ],
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: IsmChatRoute.goBack,
+          child: Text(
+            IsmChatStrings.cancel,
+            style: labelStyle,
           ),
         ),
-      );
+      ),
+    );
+  }
 }

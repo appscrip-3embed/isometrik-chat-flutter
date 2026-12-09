@@ -280,6 +280,9 @@ class IsmChatThreadController extends GetxController {
   /// Keeps send vs mic in sync with the thread text field.
   void handleComposerTextChanged(String text) {
     _refreshMentionSuggestions(text);
+    // The checkbox is only shown while there is text; clearing the field
+    // must not leave a hidden tick that would still apply to attachments.
+    if (text.trim().isEmpty && alsoSendToChannel) alsoSendToChannel = false;
     if (isEnableRecordingAudio) return;
     final audioOn = IsmChatProperties.threadProperties.isAudioMessageEnabled;
     showComposerSendButton = audioOn ? text.trim().isNotEmpty : true;
@@ -841,6 +844,10 @@ class IsmChatThreadController extends GetxController {
           senderUserName: _currentUser?.userName ?? '',
         ),
         notificationBody: body,
+        // Carries `messageSentAt`, so the server copy is stored under the same
+        // key as the local row. Without it a later API sync adds a second row
+        // for the same messageId (also-send replies showed twice in channel).
+        metaData: pending.metaData,
         mentionedUsers:
             mentions.isEmpty ? null : mentions.map((e) => e.toMap()).toList(),
       );
@@ -884,6 +891,9 @@ class IsmChatThreadController extends GetxController {
       if (sendToChannel) {
         _mirrorAlsoSendOnChannel(confirmed);
         await _persistAlsoSendReplyToDb(confirmed);
+        // Slack: "Also send to channel" is a per-message choice and unchecks
+        // after a successful send. Kept on failure/offline so a retry matches.
+        alsoSendToChannel = false;
       }
       return true;
     } finally {
@@ -1492,26 +1502,16 @@ class IsmChatThreadController extends GetxController {
     final page = IsmChatUtility.chatPageController;
     if (page.conversation?.conversationId != conversationId) return;
 
+    // Drop every earlier copy of this reply (the optimistic row, a confirmed
+    // row, or both) and add it once. Matching by `sentAt` must skip date
+    // separators: [sortMessages] stamps them with the day's first message's
+    // `sentAt` and an empty id, so a reply that opens the day would otherwise
+    // overwrite its separator and leave the optimistic row behind (shown
+    // twice in the chat).
     final id = (reply.messageId ?? '').trim();
-    var next = List<IsmChatMessageModel>.from(page.messages);
-    var replaced = false;
-    if (id.isNotEmpty) {
-      final byId = next.indexWhere((e) => (e.messageId ?? '').trim() == id);
-      if (byId != -1) {
-        next[byId] = reply;
-        replaced = true;
-      }
-    }
-    if (!replaced) {
-      final bySentAt = next.indexWhere((e) => e.sentAt == reply.sentAt);
-      if (bySentAt != -1) {
-        next[bySentAt] = reply;
-        replaced = true;
-      }
-    }
-    if (!replaced) {
-      next.add(reply);
-    }
+    final next = List<IsmChatMessageModel>.from(page.messages)
+      ..removeWhere((e) => _isAlsoSendCopy(e, id: id, sentAt: reply.sentAt))
+      ..add(reply);
     page.messages = page.commonController.sortMessages(
       page.filterMessages(next),
     );
@@ -1525,11 +1525,23 @@ class IsmChatThreadController extends GetxController {
     final page = IsmChatUtility.chatPageController;
     if (page.conversation?.conversationId != conversationId) return;
     final next = List<IsmChatMessageModel>.from(page.messages)
-      ..removeWhere(
-        (e) => e.sentAt == sentAt && (e.messageId ?? '').isEmpty,
-      );
+      ..removeWhere((e) => _isAlsoSendCopy(e, id: '', sentAt: sentAt));
     page.messages = next;
     page.update();
+  }
+
+  /// Whether channel row [e] is a copy of the also-sent reply with server
+  /// [id] (empty while unconfirmed) sent at [sentAt]. Date separators share a
+  /// message's `sentAt` but are never a copy.
+  static bool _isAlsoSendCopy(
+    IsmChatMessageModel e, {
+    required String id,
+    required int sentAt,
+  }) {
+    if (e.customType == IsmChatCustomMessageType.date) return false;
+    final rowId = (e.messageId ?? '').trim();
+    if (id.isNotEmpty && rowId == id) return true;
+    return e.sentAt == sentAt && (rowId.isEmpty || rowId == id);
   }
 
   /// Stores a confirmed also-send reply in the main conversation cache.
