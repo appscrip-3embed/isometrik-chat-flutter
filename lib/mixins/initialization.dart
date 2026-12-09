@@ -62,6 +62,12 @@ mixin IsmChatInitializationMixin {
   /// - `sortingConversationWithIdentifier`: Custom conversation sorting (optional).
   /// - `mqttConnectionStatus`: Callback for MQTT connection status changes (optional).
   /// - `chatInvalidate`: Callback for chat invalidation events (optional).
+  /// - `onEvent`: Error and analytics events (API results, repository
+  ///   failures, MQTT connection problems, media failures), e.g. to forward
+  ///   to Sentry. Events carry no secrets, bodies, message text or media
+  ///   URLs. See [IsmChatConfig.onEvent] and `docs/ANALYTICS_EVENTS.md`.
+  /// - `httpClient`: Optional [http.Client] used for all chat REST calls
+  ///   (never closed by the SDK). See [IsmChatConfig.httpClient].
   /// - `mqttProperties`: MQTT-specific properties (optional).
   /// - `isMonthFirst`: Date format preference (optional).
   /// - `messageEncrypted`: Whether messages are encrypted. Defaults to `false`.
@@ -109,6 +115,8 @@ mixin IsmChatInitializationMixin {
     SortingConversationCallback? sortingConversationWithIdentifier,
     ConnectionStateCallback? mqttConnectionStatus,
     ResponseCallback? chatInvalidate,
+    IsmChatEventCallback? onEvent,
+    http.Client? httpClient,
     IsmMqttProperties? mqttProperties,
     bool? isMonthFirst,
     bool messageEncrypted = false,
@@ -149,6 +157,8 @@ mixin IsmChatInitializationMixin {
       sortConversationWithIdentifier: sortingConversationWithIdentifier,
       mqttConnectionStatus: mqttConnectionStatus,
       chatInvalidate: chatInvalidate,
+      onEvent: onEvent,
+      httpClient: httpClient,
       mqttProperties: mqttProperties,
       isMonthFirst: isMonthFirst,
       messageEncrypted: messageEncrypted,

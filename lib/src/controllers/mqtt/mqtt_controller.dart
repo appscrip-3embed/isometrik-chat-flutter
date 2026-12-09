@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 
 /// A controller class that handles MQTT communication for the chat functionality.
@@ -108,6 +109,10 @@ class IsmChatMqttController extends GetxController
 
   /// Last PONG from the broker, to spot a dead socket on resume.
   DateTime? _lastPongAt;
+
+  /// When the broker's current auto-reconnect cycle started, for the
+  /// `mqtt_reconnect_completed` event duration.
+  DateTime? _reconnectStartedAt;
 
   AppLifecycleListener? _lifecycleListener;
 
@@ -395,10 +400,29 @@ class IsmChatMqttController extends GetxController
       // nudge-able client — leaving this false lets a later ensureMqttConnected
       // / setup() build a fresh client instead of nudging a dead one.
       _mqttInitialized = mqttHelper.isConnected;
+      if (!_mqttInitialized) {
+        _reportConnectFailure();
+      }
       _attachMqttListeners();
     } finally {
       _initInFlight = false;
     }
+  }
+
+  /// Emits `mqtt_auth_failed` when the broker rejected the credentials,
+  /// otherwise `mqtt_connect_failed`. Called once per failed (re)init.
+  void _reportConnectFailure([Object? error, StackTrace? stackTrace]) {
+    final code = mqttHelper.lastConnectReturnCode;
+    final authRejected = code == MqttConnectReturnCode.notAuthorized ||
+        code == MqttConnectReturnCode.badUsernameOrPassword;
+    IsmChatSdkEvents.mqtt(
+      authRejected ? 'mqtt_auth_failed' : 'mqtt_connect_failed',
+      isError: true,
+      errorType: error == null ? IsmChatEventErrorType.socket : null,
+      message: error == null ? 'connect returned ${code?.name}' : null,
+      error: error,
+      stackTrace: stackTrace,
+    );
   }
 
   /// (Re)attaches listeners to the helper's broadcast streams.
@@ -462,6 +486,13 @@ class IsmChatMqttController extends GetxController
       _disconnectDebounceTimer = null;
       // Recovered during the grace window — nothing to surface.
       if (mqttHelper.isConnected) return;
+      // Still down after the grace window: the disconnect users notice.
+      IsmChatSdkEvents.mqtt(
+        'mqtt_disconnect_persisted',
+        isError: !_userDisconnected && !isMqttDisposed,
+        errorType: IsmChatEventErrorType.disconnect,
+        message: reason,
+      );
       if (connectionState != IsmChatConnectionState.disconnected) {
         connectionState = IsmChatConnectionState.disconnected;
         IsmChatConfig.mqttConnectionStatus?.call(connectionState);
@@ -555,6 +586,7 @@ class IsmChatMqttController extends GetxController
       }
     } catch (e, st) {
       IsmChatLog.error('ensureMqttConnected failed: $e', st);
+      _reportConnectFailure(e, st);
       _onReinitFailed();
     } finally {
       _mqttSetupInProgress = false;
@@ -699,6 +731,13 @@ class IsmChatMqttController extends GetxController
 
   /// onDisconnected callback, it will be called when connection is breaked
   void _onDisconnected() {
+    // Breadcrumb only: backgrounding and network switches fire this all the
+    // time. `mqtt_disconnect_persisted` is the error-level event.
+    IsmChatSdkEvents.mqtt(
+      'mqtt_disconnected',
+      isError: false,
+      errorType: IsmChatEventErrorType.disconnect,
+    );
     _markDisconnected('broker/network');
     IsmChatLog.error('MQTT Disconnected');
   }
@@ -706,6 +745,8 @@ class IsmChatMqttController extends GetxController
   /// Called when the broker's own auto-reconnect cycle starts (connection lost).
   void _onAutoReconnectStarted() {
     IsmChatLog.info('MQTT auto-reconnect started');
+    _reconnectStartedAt = DateTime.now();
+    IsmChatSdkEvents.mqtt('mqtt_reconnect_started', isError: false);
     _markDisconnected('auto-reconnect-started');
   }
 
@@ -713,6 +754,15 @@ class IsmChatMqttController extends GetxController
   void _onAutoReconnectCompleted({required bool updatesReattached}) {
     IsmChatLog.success(
       'MQTT auto-reconnect completed (updates reattached: $updatesReattached)',
+    );
+    final startedAt = _reconnectStartedAt;
+    _reconnectStartedAt = null;
+    IsmChatSdkEvents.mqtt(
+      'mqtt_reconnect_completed',
+      isError: false,
+      durationMs: startedAt == null
+          ? null
+          : DateTime.now().difference(startedAt).inMilliseconds,
     );
     _markConnected();
     // Recover anything missed while the socket was down.
@@ -732,6 +782,12 @@ class IsmChatMqttController extends GetxController
   /// onSubscribeFailed callback, it will be called when connection fails to subscribe to certain topic
   void _onSubscribeFailed(String topic) {
     IsmChatLog.error('MQTT Subscription failed - $topic');
+    IsmChatSdkEvents.mqtt(
+      'mqtt_subscribe_failed',
+      isError: true,
+      topic: topic,
+      topicUserId: userConfig?.userId,
+    );
   }
 
   /// Callback method that handles the MQTT pong response.

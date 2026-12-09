@@ -22,6 +22,8 @@ mixin IsmChatDelegateInitializationMixin {
     SortingConversationCallback? sortConversationWithIdentifier,
     ConnectionStateCallback? mqttConnectionStatus,
     ResponseCallback? chatInvalidate,
+    IsmChatEventCallback? onEvent,
+    http.Client? httpClient,
     IsmMqttProperties? mqttProperties,
     bool? isMonthFirst,
     bool messageEncrypted = false,
@@ -51,6 +53,8 @@ mixin IsmChatDelegateInitializationMixin {
     IsmChatConfig.paidWalletModel = paidWalletConfig;
     IsmChatConfig.paidWalletMessageApiResponse = paidWalletMessageApiResponse;
     IsmChatConfig.chatInvalidate = chatInvalidate;
+    IsmChatConfig.onEvent = onEvent;
+    IsmChatConfig.httpClient = httpClient;
     IsmChatConfig.isMonthFirst = isMonthFirst;
     IsmChatConfig.configInitilized = true;
     initTimer.checkpoint('config applied');

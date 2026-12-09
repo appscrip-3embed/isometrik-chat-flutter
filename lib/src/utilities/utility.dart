@@ -25,6 +25,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/blob_io.dart'
     if (dart.library.html) 'package:isometrik_chat_flutter/src/utilities/blob_html.dart';
 import 'package:path/path.dart';
@@ -961,7 +962,7 @@ class IsmChatUtility {
         fallbackExtension,
       );
       final path = join(Directory.systemTemp.path, resolvedName);
-      var dio = Dio();
+      final dio = IsmChatMediaHttp.createDio();
       final res = await dio.download(
         url,
         path,
@@ -1195,7 +1196,7 @@ class IsmChatUtility {
     void Function(int)? onProgress,
   }) async {
     final tempPath = join(Directory.systemTemp.path, fileName);
-    final dio = Dio(
+    final dio = IsmChatMediaHttp.createDio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 30),
         receiveTimeout: const Duration(seconds: 120),

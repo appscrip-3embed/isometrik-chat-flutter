@@ -254,7 +254,16 @@ mixin IsmChatPageScrollNavigationMixin on GetxController {
           _controller.attchmentOverlayEntry?.remove();
           _controller.attchmentOverlayEntry = null;
           _controller.showAttachment = !_controller.showAttachment;
-        } catch (_) {}
+        } catch (e, st) {
+          // Overlay already removed (double close); harmless.
+          IsmChatLog.info('Attachment overlay remove failed: $e');
+          IsmChatSdkEvents.internal(
+            'attachment_overlay_remove_failed',
+            isError: false,
+            error: e,
+            stackTrace: st,
+          );
+        }
       }
     }
   }
