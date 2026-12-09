@@ -170,6 +170,8 @@ mixin IsmChatMqttEventMessageStatusMixin {
       final conversationId = actionModel.conversationId ?? '';
       await IsmChatConfig.dbWrapper?.updateConversation(
         conversationId: conversationId,
+        // Only the deleted messages; the preview comes from the details.
+        scope: IsmChatMessageScope.messageIds(targetIds),
         update: (conversation) {
           if (conversation == null) return null;
           final allMessages =
@@ -369,14 +371,23 @@ Future<void> _applyReceipts(
       );
     }
 
+    // Only the rows these receipts are for, not the whole history.
+    final scope = IsmChatMessageScope.messageIds(
+      actions.map((action) => action.messageId ?? ''),
+    );
     try {
       final IsmChatConversationModel? updated;
       if (IsmChatUtility.conversationControllerRegistered) {
         updated = await IsmChatUtility.conversationController
-            .updateConversationRow(conversationId: conversationId, save: apply);
+            .updateConversationRow(
+          conversationId: conversationId,
+          save: apply,
+          scope: scope,
+        );
       } else {
         updated = await IsmChatConfig.dbWrapper?.updateConversation(
           conversationId: conversationId,
+          scope: scope,
           update: apply,
         );
       }
@@ -401,7 +412,11 @@ Future<IsmChatConversationModel?> _conversationForStatusEvent(
 ) async {
   final id = conversationId?.trim() ?? '';
   if (id.isEmpty) return null;
-  return IsmChatConfig.dbWrapper?.getConversation(id);
+  // The guards read conversation details only, never its messages.
+  return IsmChatConfig.dbWrapper?.getConversation(
+    id,
+    scope: IsmChatMessageScope.none,
+  );
 }
 
 /// Latest timeline row usable for conversation-list preview.

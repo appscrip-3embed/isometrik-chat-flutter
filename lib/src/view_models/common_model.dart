@@ -276,7 +276,9 @@ class IsmChatCommonViewModel {
               );
             },
           );
-          final remainingPending = await dbBox?.updateConversation(
+          // An emptied pending set needs no separate delete: it reads as
+          // nothing pending in both stores.
+          await dbBox?.updateConversation(
             conversationId: conversationId,
             dbBox: IsmChatDbBox.pending,
             update: (latest) {
@@ -292,9 +294,6 @@ class IsmChatCommonViewModel {
               );
             },
           );
-          if (remainingPending?.messages?.isEmpty == true) {
-            await dbBox?.pendingMessageBox.delete(conversationId);
-          }
           chatPendingMessages?.messages?.remove('$createdAt');
           // Hand the server id to the open thread panel so its optimistic row
           // becomes a real message and the root badge moves once.

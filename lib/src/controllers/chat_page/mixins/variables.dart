@@ -172,12 +172,20 @@ mixin IsmChatPageVariablesMixin on GetxController {
 
   /// Bumped when the open chat inserts a message or saves its message map.
   ///
-  /// Message loading records this before reading Hive and ignores that
+  /// Message loading records this before reading the local DB and ignores that
   /// snapshot if the counter moved, so a burst of group MQTT events cannot
   /// replace the list with an older copy.
   int _messagesGeneration = 0;
   int get messagesGeneration => _messagesGeneration;
   void bumpMessagesGeneration() => _messagesGeneration++;
+
+  /// Bumped each time a database read replaces [messages].
+  ///
+  /// An incoming message shown in memory needs no reload from the database,
+  /// unless a read replaced the list between showing it and saving it: that
+  /// read could have missed it.
+  int _messagesReplacedFromDb = 0;
+  int get messagesReplacedFromDb => _messagesReplacedFromDb;
 
   /// Coalesces scheduleMessagesReload so a burst schedules one DB reload.
   Timer? _messagesReloadTimer;

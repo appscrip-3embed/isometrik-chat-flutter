@@ -6,6 +6,8 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/sqlite_store.dart';
 
 import 'fake_api.dart';
 import 'ui_test_helpers.dart';
@@ -80,13 +82,27 @@ void configureChatSdk({
   IsmChatConfig.configInitilized = true;
 }
 
-/// Opens a Hive-backed [IsmChatDBWrapper] in a fresh temporary directory and
-/// installs it as `IsmChatConfig.dbWrapper`.
+/// Opens an [IsmChatDBWrapper] over a fresh in-memory SQLite store (the
+/// store on devices) and installs it as `IsmChatConfig.dbWrapper`.
+///
+/// In memory and on the test isolate, so widget tests can drive it with
+/// pumps; file-backed opening is covered by the `create()` and migration
+/// tests.
 Future<IsmChatDBWrapper> openTestDatabase() async {
-  final dir = await Directory.systemTemp.createTemp('ism_chat_test_');
-  final db = await IsmChatDBWrapper.create(
-    'db_${DateTime.now().microsecondsSinceEpoch}',
-    dir.path,
+  final db = IsmChatDBWrapper.withStore(await IsmChatSqliteStore.openInMemory());
+  IsmChatConfig.dbWrapper = db;
+  return db;
+}
+
+/// Opens an [IsmChatDBWrapper] over the Hive store (the store on web, and
+/// the source of the SQLite migration) in a fresh temporary directory.
+Future<IsmChatDBWrapper> openHiveTestDatabase() async {
+  final dir = await Directory.systemTemp.createTemp('ism_chat_hive_test_');
+  final db = IsmChatDBWrapper.withStore(
+    await IsmChatHiveStore.open(
+      'db_${DateTime.now().microsecondsSinceEpoch}',
+      path: dir.path,
+    ),
   );
   IsmChatConfig.dbWrapper = db;
   return db;
@@ -285,7 +301,7 @@ Future<void> resetChatSdk() async {
   try {
     final db = IsmChatConfig.dbWrapper;
     if (db != null) {
-      db.collection.close();
+      await db.close();
     }
   } catch (_) {
     // Box already closed or never opened.

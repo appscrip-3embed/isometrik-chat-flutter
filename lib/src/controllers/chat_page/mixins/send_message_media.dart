@@ -664,7 +664,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     });
   }
 
-  /// Writes one uploaded attachment back into the pending Hive row.
+  /// Writes one uploaded attachment back into the pending DB row.
   ///
   /// Live Multiple upload updates the in-memory echo via
   /// [_replaceMultipleAttachment] only; without this, a mid-batch network

@@ -119,6 +119,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     );
     _controller.messages = _controller.commonController
         .sortMessages(filterMessages(merged));
+    _controller._messagesReplacedFromDb++;
     IsmChatThreadController.instance?.syncReactionsFromCache(safeMessages.values);
     IsmChatThreadController.instance
         ?.syncOpenThreadFromChannel(_controller.messages);

@@ -101,12 +101,24 @@ mixin IsmChatConversationsLifecycleInitializationMixin on GetxController {
     super.dispose();
   }
 
+  bool _resourcesDisposed = false;
+
   /// Custom dispose method to clean up specific resources.
   void onDispose() {
+    // Both onClose and dispose land here; disposing twice throws.
+    if (_resourcesDisposed) return;
+    _resourcesDisposed = true;
     _controller.stopMqttHealthCheckForChatList();
     _controller.conversationScrollController.dispose();
     _controller.searchConversationScrollController.dispose();
     _controller.connectivitySubscription?.cancel();
+    _controller.connectivitySubscription = null;
+    _controller.searchConversationTEC.dispose();
+    _controller.globalSearchController.dispose();
+    _controller.addGrouNameController.dispose();
+    _controller.userSearchNameController.dispose();
+    _controller.userNameController.dispose();
+    _controller.userEmailController.dispose();
   }
 
   /// Generates a list of emoji reactions for the chat application.

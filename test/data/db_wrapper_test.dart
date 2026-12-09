@@ -4,28 +4,80 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/sqlite_store.dart';
 
 import '../helpers/fixtures.dart';
 import '../helpers/test_bootstrap.dart';
 
-/// Real Hive (temp directory) tests for [IsmChatDBWrapper].
+/// [IsmChatDBWrapper] tests, run against both stores: SQLite (every
+/// platform but web) and Hive (web, and the source of the migration).
 ///
-/// Plain `test()` is used on purpose: Hive file IO runs on the real event
-/// loop here, so no `settle()` is needed.
+/// Plain `test()` is used on purpose: file IO runs on the real event loop
+/// here, so no `settle()` is needed.
 void main() {
+  _contract('sqlite', openTestDatabase);
+  _contract('hive', openHiveTestDatabase);
+}
+
+/// Plants a conversation row that is not JSON.
+Future<void> _putCorruptConversation(IsmChatDBWrapper db, String id) async {
+  final store = db.debugStore;
+  if (store is IsmChatSqliteStore) {
+    await store.debugExecute(
+      "INSERT INTO conversations VALUES (?, 0, '{not json')",
+      [id],
+    );
+  } else {
+    await (store as IsmChatHiveStore).debugPutRawConversation(id, '{not json');
+  }
+}
+
+/// Plants an unreadable message under [storageKey] in a stored chat.
+Future<void> _putCorruptMessage(
+  IsmChatDBWrapper db,
+  String conversationId,
+  String storageKey,
+) async {
+  final store = db.debugStore;
+  if (store is IsmChatSqliteStore) {
+    await store.debugExecute(
+      'INSERT INTO messages (box, conversation_id, storage_key, payload) '
+      "VALUES (0, ?, ?, '{broken')",
+      [conversationId, storageKey],
+    );
+  } else {
+    final hive = store as IsmChatHiveStore;
+    final raw = await hive.rawConversation(conversationId);
+    final map = jsonDecode(raw!) as Map<String, dynamic>;
+    (map['messages'] as Map<String, dynamic>)[storageKey] = '{broken';
+    await hive.debugPutRawConversation(conversationId, jsonEncode(map));
+  }
+}
+
+void _contract(String engine, Future<IsmChatDBWrapper> Function() open) =>
+    group(engine, () {
   late IsmChatDBWrapper db;
 
   setUp(() async {
     configureChatSdk(useDatabase: true);
-    db = await openTestDatabase();
+    db = await open();
   });
   tearDown(resetChatSdk);
 
-  test('create() without a path uses path_provider and the default name',
-      () async {
-    final defaultDb = await IsmChatDBWrapper.create();
-    expect(await defaultDb.getAllConversations(), isA<List>());
+  test('opens the $engine store', () {
+    expect(db.storeName, engine);
   });
+
+  if (engine == 'sqlite') {
+    test('create() without a path uses path_provider and the default name',
+        () async {
+      final defaultDb = await IsmChatDBWrapper.create();
+      expect(await defaultDb.getAllConversations(), isA<List>());
+      expect(defaultDb.storeName, 'sqlite');
+      await defaultDb.close();
+    });
+  }
 
   group('conversations', () {
     test('getAllConversations is empty for a new database', () async {
@@ -459,7 +511,7 @@ void main() {
     test('a corrupt conversation row is skipped, the rest still load',
         () async {
       await db.saveConversation(conversation: directConversation());
-      await db.chatConversationBox.put('broken', '{not json');
+      await _putCorruptConversation(db, 'broken');
       final all = await db.getAllConversations();
       expect(all.map((c) => c.conversationId), [kDirectConversationId]);
       expect(await db.getConversation('broken'), isNull);
@@ -468,10 +520,7 @@ void main() {
     test('a corrupt message row does not drop its conversation', () async {
       await db.saveConversation(conversation: directConversation());
       await db.saveMessage(message(sentAt: 10));
-      final raw = await db.chatConversationBox.get(kDirectConversationId);
-      final map = jsonDecode(raw!) as Map<String, dynamic>;
-      (map['messages'] as Map<String, dynamic>)['11'] = '{broken';
-      await db.chatConversationBox.put(kDirectConversationId, jsonEncode(map));
+      await _putCorruptMessage(db, kDirectConversationId, '11');
       final stored = await db.getConversation(kDirectConversationId);
       expect(stored?.messages?.keys, ['10']);
     });
@@ -569,4 +618,4 @@ void main() {
       expect(stored?.messages?.containsKey('7'), isTrue);
     });
   });
-}
+});

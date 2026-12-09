@@ -45,8 +45,12 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     // No early return when the SDK chat list is not mounted: host apps with
     // their own list still need the message stored and the delivered ack
     // sent. Every list-controller use below checks registration itself.
-    var conversation = await IsmChatConfig.dbWrapper
-        ?.getConversation(message.conversationId ?? '');
+    // Details only: the chat's message history is not needed here, and
+    // decoding it for every incoming message cost O(history) per message.
+    var conversation = await IsmChatConfig.dbWrapper?.getConversation(
+      message.conversationId ?? '',
+      scope: IsmChatMessageScope.none,
+    );
     final hideMemberLeave =
         !message.isVisibleInGroupChat(conversation);
     // Slack-style threads: a reply that lives only in a thread must not land
@@ -62,10 +66,14 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     // root's badge on the channel row — bumping it again would double-count.
     final deliveredToOpenThread = isIncomingThreadReply &&
         IsmChatThreadController.deliverIncomingReply(message);
+    // Set once the open chat shows this message from memory (see the reload
+    // below): how many database reads had replaced its list at that point.
+    int? replacedFromDbWhenShown;
     if (conversation != null && IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController;
       if (message.conversationId == controller.conversation?.conversationId &&
           !hideMemberLeave) {
+        replacedFromDbWhenShown = controller.messagesReplacedFromDb;
         if (isThreadOnlyReply) {
           // Badge only — the reply itself stays out of the channel list.
           if (!deliveredToOpenThread) {
@@ -122,11 +130,14 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         // row while this one was reading.
         final stored = await IsmChatConfig.dbWrapper?.updateConversation(
           conversationId: bootstrapped.conversationId ?? '',
+          scope: IsmChatMessageScope.none,
           update: (latest) => latest == null ? bootstrapped : null,
         );
         conversation = stored ??
-            await IsmChatConfig.dbWrapper
-                ?.getConversation(bootstrapped.conversationId ?? '') ??
+            await IsmChatConfig.dbWrapper?.getConversation(
+              bootstrapped.conversationId ?? '',
+              scope: IsmChatMessageScope.none,
+            ) ??
             bootstrapped;
         IsmChatGroupSystemMessageCoordinator.syncConversationListCache(
           conversation,
@@ -212,8 +223,11 @@ mixin IsmChatMqttEventMessageHandlersMixin {
       );
     }
 
-    // Persist against the latest stored document. Delivery and read receipts
-    // edit this same conversation and must not overwrite this insert.
+    // Persist against the latest stored copy. Delivery and read receipts
+    // edit this same conversation and must not overwrite this insert. Only
+    // the rows save() reads are loaded: the message's own keys, its thread
+    // root and the other bubbles of its call (see IsmChatMessageScope).
+    final saveScope = IsmChatMessageScope.forMessage(message);
     IsmChatConversationModel? save(IsmChatConversationModel? latest) {
       if (latest == null || latest.conversationId != conversationId) {
         return null;
@@ -242,10 +256,12 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         conversationId: conversationId,
         show: withIncoming,
         save: save,
+        scope: saveScope,
       );
     } else {
       await IsmChatConfig.dbWrapper?.updateConversation(
         conversationId: conversationId,
+        scope: saveScope,
         update: save,
       );
     }
@@ -261,7 +277,16 @@ mixin IsmChatMqttEventMessageHandlersMixin {
       }
     }
     if (_isChatOpen(conversationId)) {
-      IsmChatUtility.chatPageController.scheduleMessagesReload(conversationId);
+      final page = IsmChatUtility.chatPageController;
+      // The message is already on screen. A full reload re-read the whole
+      // chat from disk for every incoming message; it is still needed for
+      // this device's own echo (it replaces the unsent copy) and when a
+      // database read replaced the list after the message was shown.
+      if (isFromThisDevice ||
+          replacedFromDbWhenShown == null ||
+          page.messagesReplacedFromDb != replacedFromDbWhenShown) {
+        page.scheduleMessagesReload(conversationId);
+      }
     }
     if (isFromThisDevice) return;
     // Opponent replied / messaged — refresh our sent-message ticks from server
@@ -327,8 +352,10 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         conversation = IsmChatUtility.conversationController
             .getConversation(conversationId);
       }
-      conversation ??=
-          await IsmChatConfig.dbWrapper?.getConversation(conversationId);
+      conversation ??= await IsmChatConfig.dbWrapper?.getConversation(
+        conversationId,
+        scope: IsmChatMessageScope.none,
+      );
       if (conversation?.isPushNotificationEnabled == false) {
         return;
       }

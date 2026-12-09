@@ -1,98 +1,76 @@
 // coverage:ignore-file
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
-import 'package:hive/hive.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/hive_migration.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/local_store.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/open_connection.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/sqlite_store.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Database wrapper for local data storage.
+/// The SDK's local chat store.
 ///
-/// This class provides an abstraction layer over the Hive database (BoxCollection)
-/// for storing chat data locally. It manages three main data boxes:
-/// - User details box
-/// - Conversation box
-/// - Pending messages box
+/// **Storage:**
+/// - Android, iOS, macOS, Windows, Linux: SQLite (drift) on a background
+///   isolate. Conversations and messages are separate rows, so an incoming
+///   message, a receipt or a list sync touches only its own rows.
+/// - Web: Hive (IndexedDB), as in earlier versions.
 ///
-/// **Architecture:**
-/// - Uses Hive (BoxCollection) for local storage
-/// - Provides type-safe access to stored data
-/// - Handles database initialization and box creation
+/// An install that used the Hive store of earlier versions is moved to
+/// SQLite once, the first time [create] runs (see `IsmChatHiveMigration`).
+///
+/// **Writes:** go through [updateConversation], which orders the writers of
+/// each conversation. Give it a [IsmChatMessageScope] that loads only the
+/// messages the change reads.
 ///
 /// **Usage:**
 /// ```dart
-/// // Create database instance (typically in app initialization)
 /// final db = await IsmChatDBWrapper.create('chat_db');
-///
-/// // Save conversation
-/// await db.saveConversation(conversation);
-///
-/// // Get conversations
-/// final conversations = await db.getConversations();
+/// await db.saveConversation(conversation: conversation);
+/// final conversations = await db.getConversationSummaries();
 /// ```
-///
-/// **Data Boxes:**
-/// - `_userBox`: Stores user details
-/// - `_conversationBox`: Stores conversation data
-/// - `_pendingBox`: Stores pending messages (messages queued for sending)
 ///
 /// **See Also:**
 /// - [MODULE_DATA.md] - Data module documentation
 /// - [ARCHITECTURE.md] - Architecture documentation
-///
-/// **Note:** Create this instance in the app's main function or during
-/// SDK initialization to ensure the database is ready before use.
 class IsmChatDBWrapper {
-  /// Private constructor for creating a database wrapper instance.
-  ///
-  /// **Parameters:**
-  /// - `collection`: The BoxCollection instance from Hive.
-  ///
-  /// **Note:** Use [create] factory method to create instances.
-  IsmChatDBWrapper._create(this.collection);
+  IsmChatDBWrapper._(this._store, {IsmChatHiveStore? legacy})
+    : _legacy = legacy,
+      userDetailsBox = IsmChatKeyValueBox._(_store);
 
-  /// The Hive BoxCollection instance for this database.
-  ///
-  /// This collection manages all the data boxes (user, conversation, pending).
-  /// It's initialized when the database is created.
-  late final BoxCollection collection;
+  /// A wrapper over [store], for tests.
+  @visibleForTesting
+  factory IsmChatDBWrapper.withStore(IsmChatLocalStore store) =>
+      IsmChatDBWrapper._(store);
 
-  /// Box name constant for user details storage.
-  static const String _userBox = 'user';
+  final IsmChatLocalStore _store;
 
-  /// Box name constant for conversation storage.
-  static const String _conversationBox = 'conversation';
+  /// The Hive store of earlier versions, kept to clear its copy at logout.
+  /// Null on web (where it is [_store]) and when it could not be opened.
+  final IsmChatHiveStore? _legacy;
 
-  /// Box name constant for pending messages storage.
-  static const String _pendingBox = 'pending';
+  /// Small values: drafts, keyboard heights, the signed-in user and the
+  /// like. Same methods as the Hive box it replaces.
+  final IsmChatKeyValueBox userDetailsBox;
 
-  /// Box for storing user details.
-  ///
-  /// This box stores user information including profile data, online status,
-  /// and other user-related metadata.
-  late final CollectionBox<IsmChatConversationMap> userDetailsBox;
+  /// The store behind this wrapper, for tests.
+  @visibleForTesting
+  IsmChatLocalStore get debugStore => _store;
 
-  /// Box for storing conversation data.
-  ///
-  /// This box stores all conversation information including conversation metadata,
-  /// members, and associated messages.
-  late final CollectionBox<IsmChatConversationMap> chatConversationBox;
-
-  /// Box for storing pending messages.
-  ///
-  /// This box stores messages that are queued for sending (e.g., when offline
-  /// or when network is unavailable). These messages are sent when connectivity
-  /// is restored.
-  late final CollectionBox<IsmChatMessageMap> pendingMessageBox;
+  /// The engine in use: `sqlite`, or `hive` on web (and for a session whose
+  /// move to SQLite failed; it is retried at the next launch).
+  String get storeName => _store.name;
 
   /// In-flight read-modify-save chains, one per conversation and box.
   ///
-  /// MQTT message insert, delivery, and read all edit the same Hive document.
-  /// A handler that read the document before another save finishes would write
-  /// that stale copy back and drop the newer message. Callers that change
+  /// MQTT message insert, delivery, and read all edit the same conversation.
+  /// A handler that read it before another save finishes would write that
+  /// stale copy back and drop the newer message. Callers that change
   /// messages should use [updateConversation] instead of get-then-save.
   final Map<String, Future<void>> _conversationWriteQueues = {};
 
@@ -101,108 +79,87 @@ class IsmChatDBWrapper {
   /// reappear after logout.
   int _sessionEpoch = 0;
 
-  Future<void> _createBox() async {
-    var data = await Future.wait<dynamic>([
-      Future.wait([
-        collection.openBox<IsmChatConversationMap>(_userBox),
-        collection.openBox<IsmChatConversationMap>(_conversationBox),
-      ]),
-      Future.wait([
-        collection.openBox<IsmChatMessageMap>(_pendingBox),
-      ]),
-    ]);
-    var boxes = data[0] as List<CollectionBox<IsmChatConversationMap>>;
-    var boxes2 = data[1] as List<CollectionBox<IsmChatMessageMap>>;
-    userDetailsBox = boxes[0];
-    chatConversationBox = boxes[1];
-    pendingMessageBox = boxes2[0];
-  }
-
-  /// Creates a new database wrapper instance.
+  /// Opens the local store.
   ///
-  /// This factory method initializes the Hive database and creates all necessary
-  /// boxes. It should be called during app initialization (typically in the
-  /// main function or SDK initialization).
+  /// Call during SDK initialization. On first run after an upgrade from a
+  /// Hive-based version it also moves the existing data to SQLite; if that
+  /// fails, this session keeps using Hive and the next launch retries.
   ///
   /// **Parameters:**
-  /// - `databaseName`: Optional database name. If not provided, uses the default
-  ///   name from [IsmChatConfig.dbName].
+  /// - `databaseName`: defaults to [IsmChatConfig.dbName]. Names the SQLite
+  ///   file (`<name>.sqlite` in the app support directory) and the Hive
+  ///   store it replaces.
+  /// - `directoryPath`: for tests; replaces the platform directories, which
+  ///   `flutter test` does not provide.
   ///
-  /// **Returns:**
-  /// - `Future<IsmChatDBWrapper>`: The initialized database wrapper instance.
-  ///
-  /// **Example:**
-  /// ```dart
-  /// final db = await IsmChatDBWrapper.create('my_chat_db');
-  /// ```
-  ///
-  /// **Platform Support:**
-  /// - **Web**: Uses IndexedDB via Hive
-  /// - **Mobile**: Uses file-based storage via Hive
-  ///
-  /// **Throws:**
-  /// - May throw exceptions if database initialization fails.
-  ///
-  /// `directoryPath` is optional and exists for test injection: when given it
-  /// replaces `getApplicationDocumentsDirectory()`, which has no
-  /// implementation in `flutter test`. Tests pass a temporary directory.
+  /// **Throws** when no store can be opened (for example, iOS before the
+  /// first unlock); the SDK then runs without a local cache.
   static Future<IsmChatDBWrapper> create([
     String? databaseName,
     String? directoryPath,
   ]) async {
     final dbName = databaseName ?? IsmChatConfig.dbName;
-    BoxCollection? collection;
-    // coverage:ignore-start
-    // Web (IndexedDB) cannot run under `flutter test` on the VM.
-    if (kIsWeb) {
-      try {
-        collection = await BoxCollection.open(
-          dbName,
-          {
-            _userBox,
-            _conversationBox,
-            _pendingBox,
-          },
-        );
-      } catch (_, __) {
-        IsmChatLog.error('IsmChat DB Create Error :- $_', __);
-      }
-    } else {
-      // coverage:ignore-end
-      try {
-        final basePath =
-            directoryPath ?? (await getApplicationDocumentsDirectory()).path;
-        final path = '$basePath/$dbName';
-        collection = await BoxCollection.open(
-          dbName,
-          {
-            _userBox,
-            _conversationBox,
-            _pendingBox,
-          },
-          path: path,
-        );
-        IsmChatLog.success(
-          '[CREATED] - IsmChat databse at $path',
-        );
-        // coverage:ignore-start
-        // Hive opens files lazily, so a broken path never fails here in tests.
-      } catch (_, __) {
-        IsmChatLog.error('IsmChat DB Create Error :- $_', __);
-      }
+    if (kIsWeb || !ismChatSqliteSupported) {
+      return IsmChatDBWrapper._(await IsmChatHiveStore.open(dbName));
     }
-    if (collection == null) throw Exception('Error Creating IsmChat Database');
-    // coverage:ignore-end
-    final instance = IsmChatDBWrapper._create(collection);
-    await instance._createBox();
-    return instance;
+
+    // Opened first, at the same point and path as before (see
+    // IsmChatHiveStore.open): it is also the source of the move.
+    final documents =
+        directoryPath ?? (await getApplicationDocumentsDirectory()).path;
+    IsmChatHiveStore? legacy;
+    try {
+      legacy = await IsmChatHiveStore.open(dbName, path: '$documents/$dbName');
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat DB: Hive store unavailable: $e', st);
+    }
+
+    final IsmChatSqliteStore sqlite;
+    try {
+      final support =
+          directoryPath ?? (await getApplicationSupportDirectory()).path;
+      sqlite = await IsmChatSqliteStore.open(
+        p.join(support, '${_fileNameFor(dbName)}.sqlite'),
+      );
+    } catch (e, st) {
+      // Until its data has moved, Hive still holds everything: keep using it.
+      if (legacy != null &&
+          await legacy.getValue(IsmChatHiveMigration.movedMarkerKey) == null) {
+        IsmChatLog.error('IsmChat DB: SQLite unavailable, using Hive: $e', st);
+        return IsmChatDBWrapper._(legacy);
+      }
+      rethrow;
+    }
+
+    final store = await IsmChatHiveMigration(
+      legacy: legacy,
+      target: sqlite,
+    ).run();
+    if (!identical(store, sqlite)) {
+      await sqlite.close();
+      return IsmChatDBWrapper._(store);
+    }
+    IsmChatLog.success('[OPENED] - IsmChat database (SQLite)');
+    return IsmChatDBWrapper._(sqlite, legacy: legacy);
+  }
+
+  /// [dbName] as a file name.
+  static String _fileNameFor(String dbName) {
+    final safe = dbName.trim().replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return safe.isEmpty ? IsmChatStrings.dbname : safe;
+  }
+
+  /// Closes the store. The wrapper cannot be used afterwards.
+  Future<void> close() async {
+    await _store.close();
+    if (!identical(_legacy, _store)) await _legacy?.close();
   }
 
   Map<String, List<IsmChatMessageModel>> pendingMessages = {};
 
   Map<String, List<IsmChatMessageModel>> forwardMessages = {};
 
-  /// delete chat Hive box
+  /// Disconnects MQTT, then deletes every local chat entry (logout).
   Future<void> deleteChatLocalDb() async {
     if (IsmChatConfig.shouldSetupMqtt &&
         Get.isRegistered<IsmChatMqttController>()) {
@@ -210,18 +167,28 @@ class IsmChatDBWrapper {
       // Unconditionally: the connected flag is debounced, and a client that
       // is mid auto-reconnect would otherwise keep running. Both calls are
       // safe when the client is already down.
-      mqttController.mqttHelper
-          .unsubscribeTopics(mqttController.subscribedTopics);
+      mqttController.mqttHelper.unsubscribeTopics(
+        mqttController.subscribedTopics,
+      );
       mqttController.mqttHelper.disconnect();
     }
     await clearChatLocalDb();
   }
 
+  /// Deletes every local chat entry: conversations, messages, unsent
+  /// messages, drafts and other values.
   Future<void> clearChatLocalDb() async {
     _sessionEpoch++;
-    await userDetailsBox.clear();
-    await chatConversationBox.clear();
-    await pendingMessageBox.clear();
+    await _store.clear();
+    final legacy = _legacy;
+    if (legacy != null && !identical(legacy, _store)) {
+      // The Hive copy kept after the move must not outlive the account.
+      try {
+        await legacy.clear();
+      } catch (e, st) {
+        IsmChatLog.error('IsmChat DB: clearing the Hive copy failed: $e', st);
+      }
+    }
     IsmChatLog.success('[CLEARED] - All entries are removed from database');
   }
 
@@ -234,12 +201,12 @@ class IsmChatDBWrapper {
 
   /// Composer draft saved for [conversationId], if any.
   ///
-  /// Stored in the existing user box: adding a new box would not reach users
-  /// on web, where Hive's IndexedDB schema is fixed at version 1.
+  /// Stored in the key-value box ([userDetailsBox]): on web, Hive's IndexedDB
+  /// schema is fixed at version 1, so no new box can be added there.
   Future<IsmChatDraftModel?> getDraft(String conversationId) =>
       conversationId.isEmpty
-          ? Future.value()
-          : getDraftByKey(_draftKey(conversationId));
+      ? Future.value()
+      : getDraftByKey(_draftKey(conversationId));
 
   /// Saves [draft] for [conversationId]. A null or empty draft deletes it.
   Future<void> saveDraft(
@@ -310,8 +277,11 @@ class IsmChatDBWrapper {
       final threadPrefix =
           '${IsmChatStrings.threadDraftKeyPrefix}${conversationId}_';
       final keys = (await userDetailsBox.getAllKeys())
-          .where((key) =>
-              key == _draftKey(conversationId) || key.startsWith(threadPrefix))
+          .where(
+            (key) =>
+                key == _draftKey(conversationId) ||
+                key.startsWith(threadPrefix),
+          )
           .toList();
       if (keys.isNotEmpty) await userDetailsBox.deleteAll(keys);
     } catch (e, st) {
@@ -321,11 +291,12 @@ class IsmChatDBWrapper {
 
   /// Soft-keyboard height saved for [orientation] (`portrait` / `landscape`).
   ///
-  /// In the user box for the same reason as drafts (see [getDraft]).
+  /// In the key-value box, like drafts (see [getDraft]).
   Future<double?> getKeyboardHeight(String orientation) async {
     try {
-      final raw = await userDetailsBox
-          .get('${IsmChatStrings.keyboardHeightKeyPrefix}$orientation');
+      final raw = await userDetailsBox.get(
+        '${IsmChatStrings.keyboardHeightKeyPrefix}$orientation',
+      );
       return raw == null ? null : double.tryParse(raw);
     } catch (e, st) {
       IsmChatLog.error('IsmChat getKeyboardHeight error :- $e', st);
@@ -356,93 +327,20 @@ class IsmChatDBWrapper {
     }
   }
 
-  Future<List<IsmChatConversationModel>> getAllConversations() async {
-    var keys = await chatConversationBox.getAllKeys();
-    var conversations = await chatConversationBox.getAll(keys);
-
-    if (conversations.isEmpty) {
-      return [];
-    }
-
-    // One unreadable row must not empty the whole chat list. Bad rows are
-    // skipped (and logged), never deleted.
-    final decoded = await _decodeJsonStrings(conversations);
-    final result = <IsmChatConversationModel>[];
-    for (var i = 0; i < conversations.length; i++) {
-      final conversation = _conversationFromDecoded(
-        conversations[i],
-        decoded[i],
-        i < keys.length ? keys[i] : '',
-      );
-      if (conversation != null) result.add(conversation);
-    }
-    return result;
-  }
-
-  /// Total stored JSON size above which it is parsed off the UI isolate.
+  /// Every stored conversation with all its cached messages.
   ///
-  /// Each conversation is one JSON document holding every cached message, so
-  /// a busy chat or the whole list can be several MB.
-  static const int _backgroundDecodeThreshold = 256 * 1024;
+  /// Decodes every message of every chat: use [getConversationSummaries]
+  /// when the messages are not needed.
+  Future<List<IsmChatConversationModel>> getAllConversations() =>
+      _store.readAll();
 
-  /// `jsonDecode` of each string; null for empty or invalid JSON.
+  /// Every stored conversation without its message history.
   ///
-  /// Static so it can run in a background isolate (via `compute`). Only the
-  /// JSON parse moves there; models are built on the main isolate because
-  /// `fromMap` reads [IsmChatConfig] globals.
-  static List<Object?> _jsonDecodeAll(List<String?> raws) => [
-        for (final raw in raws)
-          if (raw == null || raw.isEmpty) null else _jsonDecodeOrNull(raw),
-      ];
-
-  static Object? _jsonDecodeOrNull(String raw) {
-    try {
-      return jsonDecode(raw);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<List<Object?>> _decodeJsonStrings(List<String?> raws) async {
-    var total = 0;
-    for (final raw in raws) {
-      total += raw?.length ?? 0;
-    }
-    if (kIsWeb || total < _backgroundDecodeThreshold) {
-      return _jsonDecodeAll(raws);
-    }
-    try {
-      return await compute(
-        _jsonDecodeAll,
-        raws,
-        debugLabel: 'IsmChat DB decode',
-      );
-    } catch (_) {
-      return _jsonDecodeAll(raws);
-    }
-  }
-
-  /// Builds one conversation from its decoded JSON; null for an empty or
-  /// corrupt row.
-  IsmChatConversationModel? _conversationFromDecoded(
-    String? raw,
-    Object? decoded,
-    String key,
-  ) {
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('not a JSON object');
-      }
-      return IsmChatConversationModel.fromMap(decoded);
-    } catch (e, st) {
-      IsmChatLog.error(
-        'IsmChat DB: skipped unreadable conversation $key: $e',
-        st,
-      );
-      return null;
-    }
-  }
+  /// Each holds at most the message its list preview points at (by
+  /// `lastMessageDetails.messageId`), which is enough to check the preview.
+  /// On web (Hive) the conversations come with all their messages.
+  Future<List<IsmChatConversationModel>> getConversationSummaries() =>
+      _store.readSummaries();
 
   /// Pending (unsent) messages of every conversation, keyed by each row's
   /// `sentAt` key as before.
@@ -468,97 +366,51 @@ class IsmChatDBWrapper {
   ///
   /// The previous single-map form returned only the first conversation, so
   /// the offline queue of every other chat never flushed on reconnect.
-  Future<Map<String, IsmChatMessages>>
-      getAllPendingMessagesByConversation() async {
-    final keys = await pendingMessageBox.getAllKeys();
-    if (keys.isEmpty) return {};
-    final values = await pendingMessageBox.getAll(keys);
-    final result = <String, IsmChatMessages>{};
-    for (var i = 0; i < keys.length && i < values.length; i++) {
-      final raw = values[i];
-      if (raw == null || raw.isEmpty) continue;
-      try {
-        final messages = raw.messageMap;
-        if (messages.isNotEmpty) result[keys[i]] = messages;
-      } catch (e, st) {
-        IsmChatLog.error(
-          'IsmChat DB: skipped unreadable pending ${keys[i]}: $e',
-          st,
-        );
-      }
-    }
-    return result;
-  }
+  Future<Map<String, IsmChatMessages>> getAllPendingMessagesByConversation() =>
+      _store.readPending();
 
   /// Whether [conversationId] is stored in the main box.
   ///
-  /// Skips decoding the stored JSON, which holds every cached message, so it
-  /// is cheap enough to call on the send path before the bubble is shown.
+  /// Reads no message, so it is cheap enough to call on the send path before
+  /// the bubble is shown.
   Future<bool> hasConversation(String conversationId) async {
     if (conversationId.isEmpty) return false;
-    return await chatConversationBox.get(conversationId) != null;
+    return _store.hasConversation(conversationId);
   }
 
+  /// One stored conversation with the messages in [scope] (all by default).
+  ///
+  /// For [IsmChatDbBox.pending] the result holds only the unsent messages,
+  /// and is null when there are none.
   Future<IsmChatConversationModel?> getConversation(
     String conversationId, {
     IsmChatDbBox dbBox = IsmChatDbBox.main,
+    IsmChatMessageScope scope = IsmChatMessageScope.all,
   }) async {
     if (conversationId.isEmpty) return null;
-    IsmChatConversationModel? conversations;
-    String? map;
-    Map<dynamic, dynamic>? messageMap;
-    switch (dbBox) {
-      case IsmChatDbBox.main:
-        map = await chatConversationBox.get(conversationId);
-        break;
-      case IsmChatDbBox.pending:
-        messageMap = await pendingMessageBox.get(conversationId);
-        break;
-    }
-
-    if (dbBox == IsmChatDbBox.main) {
-      if (map == null || map.isEmpty) return null;
-      final decoded = await _decodeJsonStrings([map]);
-      return _conversationFromDecoded(map, decoded.first, conversationId);
-    }
-    if (messageMap == null || messageMap.isEmpty) {
-      return null;
-    }
-    conversations = IsmChatConversationModel(
-      conversationId: conversationId,
-      // Same decoding as the rest of the SDK, one bad row skipped.
-      messages: messageMap.messageMap,
-    );
-    return conversations;
+    return (await _store.read(
+      conversationId,
+      box: dbBox,
+      scope: scope,
+    )).conversation;
   }
 
+  /// Replaces the stored conversation, messages included.
+  ///
+  /// Not ordered with other writers: to change a stored conversation, use
+  /// [updateConversation].
   Future<bool> saveConversation({
     required IsmChatConversationModel conversation,
     IsmChatDbBox dbBox = IsmChatDbBox.main,
   }) async {
-    if (conversation.conversationId == null ||
-        conversation.conversationId!.trim().isEmpty) {
-      return false;
-    }
-
+    final id = conversation.conversationId?.trim() ?? '';
+    if (id.isEmpty) return false;
     try {
-      switch (dbBox) {
-        case IsmChatDbBox.main:
-          await chatConversationBox.put(
-                  conversation.conversationId ?? '', conversation.toJson())
-              as Map<String, dynamic>?;
-          break;
-        case IsmChatDbBox.pending:
-          await pendingMessageBox.put(
-              conversation.conversationId ?? '',
-              conversation.messages != null
-                  ? {
-                      for (var entry in conversation.messages!.entries)
-                        entry.key: entry.value.toJson()
-                    }
-                  : {});
-          break;
-      }
+      await _store.write(
+        conversation.conversationId!,
+        conversation,
+        box: dbBox,
+      );
       return true;
     } catch (e, st) {
       IsmChatLog.error('$e $st');
@@ -573,6 +425,12 @@ class IsmChatDBWrapper {
   /// leave storage unchanged. Returns the saved conversation, or `null` when
   /// nothing was written.
   ///
+  /// [scope] picks the messages loaded for [update]; only changes among them
+  /// are saved, and messages it did not load are never deleted. The default
+  /// loads the whole history: pass a narrower scope (such as
+  /// [IsmChatMessageScope.forMessage] or [IsmChatMessageScope.none]) when
+  /// [update] reads only a few messages.
+  ///
   /// Reuse this for MQTT message insert, delivery, read, and status sync.
   /// A direct [getConversation] followed by [saveConversation] can overwrite a
   /// message that was inserted after the read started.
@@ -580,8 +438,10 @@ class IsmChatDBWrapper {
     required String conversationId,
     required FutureOr<IsmChatConversationModel?> Function(
       IsmChatConversationModel? current,
-    ) update,
+    )
+    update,
     IsmChatDbBox dbBox = IsmChatDbBox.main,
+    IsmChatMessageScope scope = IsmChatMessageScope.all,
   }) async {
     final id = conversationId.trim();
     if (id.isEmpty) return null;
@@ -589,11 +449,20 @@ class IsmChatDBWrapper {
     final epoch = _sessionEpoch;
     return _inConversationQueue(id, dbBox, () async {
       if (epoch != _sessionEpoch) return null;
-      final current = await getConversation(id, dbBox: dbBox);
-      final next = await update(current);
+      final stored = await _store.read(
+        id,
+        box: dbBox,
+        scope: scope,
+        forUpdate: true,
+      );
+      final next = await update(stored.conversation);
       if (next == null || epoch != _sessionEpoch) return null;
-      final saved = await saveConversation(conversation: next, dbBox: dbBox);
-      if (!saved) return null;
+      try {
+        await _store.write(id, next, box: dbBox, previous: stored);
+      } catch (e, st) {
+        IsmChatLog.error('IsmChat DB: saving $id failed: $e', st);
+        return null;
+      }
       _noteOpenChatMessagesSaved(id);
       return next;
     });
@@ -634,8 +503,8 @@ class IsmChatDBWrapper {
 
   /// Tells the open chat that its stored message map just changed.
   ///
-  /// The chat page records a generation before reading Hive and skips that
-  /// snapshot when a newer save landed during the read.
+  /// The chat page records a generation before reading the store and skips
+  /// that snapshot when a newer save landed during the read.
   void _noteOpenChatMessagesSaved(String conversationId) {
     if (!IsmChatUtility.chatPageControllerRegistered) return;
     final controller = IsmChatUtility.chatPageController;
@@ -711,7 +580,8 @@ class IsmChatDBWrapper {
         lastDetails = base.copyWith(
           sentByMe: last.sentByMe,
           senderId: last.senderInfo?.userId ?? last.initiatorId ?? '',
-          senderName: last.senderInfo?.userName ??
+          senderName:
+              last.senderInfo?.userName ??
               last.userName ??
               last.initiatorName ??
               '',
@@ -729,7 +599,8 @@ class IsmChatDBWrapper {
           readCount: last.readBy?.length ?? 0,
           readBy: last.readBy ?? const <MessageStatus>[],
           initiatorId: last.initiatorId,
-          members: last.members?.map((e) => e.memberName ?? '').toList() ??
+          members:
+              last.members?.map((e) => e.memberName ?? '').toList() ??
               const <String>[],
           metaData: last.metaData,
           audioOnly: last.audioOnly,
@@ -742,7 +613,8 @@ class IsmChatDBWrapper {
         lastDetails = LastMessageDetails(
           showInConversation: true,
           sentAt: last.sentAt,
-          senderName: last.senderInfo?.userName ??
+          senderName:
+              last.senderInfo?.userName ??
               last.userName ??
               last.initiatorName ??
               '',
@@ -756,7 +628,8 @@ class IsmChatDBWrapper {
           readCount: last.readBy?.length ?? 0,
           sentByMe: last.sentByMe,
           customType: last.customType,
-          members: last.members?.map((e) => e.memberName ?? '').toList() ??
+          members:
+              last.members?.map((e) => e.memberName ?? '').toList() ??
               const <String>[],
           action: last.action,
           userId: last.userId,
@@ -780,29 +653,12 @@ class IsmChatDBWrapper {
     );
   }
 
-  Future<IsmChatMessages?> getMessage(String conversationId,
-      [IsmChatDbBox dbBox = IsmChatDbBox.main]) async {
-    if (conversationId.isEmpty) {
-      return null;
-    }
-    Map<String, IsmChatMessageModel>? messgges;
-    switch (dbBox) {
-      case IsmChatDbBox.main:
-        var mainConversation =
-            await getConversation(conversationId, dbBox: dbBox);
-        if (mainConversation != null) {
-          messgges = mainConversation.messages;
-        }
-        break;
-      case IsmChatDbBox.pending:
-        var pendingConversation =
-            await getConversation(conversationId, dbBox: dbBox);
-        if (pendingConversation != null) {
-          messgges = pendingConversation.messages;
-        }
-        break;
-    }
-    return messgges;
+  Future<IsmChatMessages?> getMessage(
+    String conversationId, [
+    IsmChatDbBox dbBox = IsmChatDbBox.main,
+  ]) async {
+    if (conversationId.isEmpty) return null;
+    return (await getConversation(conversationId, dbBox: dbBox))?.messages;
   }
 
   /// Map key to store [message] under in [messages] without replacing a
@@ -857,7 +713,8 @@ class IsmChatDBWrapper {
     }
 
     final anchorSentAt = existing.sentAt;
-    final incomingDurations = incoming.callDurations
+    final incomingDurations =
+        incoming.callDurations
             ?.where((d) => (d.durationInMilliseconds ?? 0) > 0)
             .toList() ??
         const <CallDuration>[];
@@ -868,8 +725,10 @@ class IsmChatDBWrapper {
           ? incoming.customType
           : (existing.customType ?? incoming.customType),
       messageId: _firstNonEmpty(incoming.messageId, existing.messageId),
-      conversationId:
-          _firstNonEmpty(incoming.conversationId, existing.conversationId),
+      conversationId: _firstNonEmpty(
+        incoming.conversationId,
+        existing.conversationId,
+      ),
       senderInfo: incoming.senderInfo ?? existing.senderInfo,
       initiatorId: _firstNonEmpty(incoming.initiatorId, existing.initiatorId),
       callDurations: incomingDurations.isNotEmpty
@@ -880,8 +739,10 @@ class IsmChatDBWrapper {
       sentByMe: IsmChatMessageModel.resolveSentByMe(merged),
     );
 
-    messages.removeWhere((_, value) =>
-        value.meetingId == incoming.meetingId && value.isSdkCallBubbleMessage);
+    messages.removeWhere(
+      (_, value) =>
+          value.meetingId == incoming.meetingId && value.isSdkCallBubbleMessage,
+    );
     messages[merged.key] = merged;
     return messages;
   }
@@ -897,6 +758,9 @@ class IsmChatDBWrapper {
     await updateConversation(
       conversationId: conversationId,
       dbBox: dbBox,
+      // The rows mergeCallMessageIntoMap reads: this call's other bubbles and
+      // the message's own keys.
+      scope: IsmChatMessageScope.forMessage(message),
       update: (conversation) {
         if (conversation == null) return null;
         final mergedMessages = mergeCallMessageIntoMap(
@@ -910,7 +774,8 @@ class IsmChatDBWrapper {
         var last = conversation.lastMessageDetails;
         final incomingMeetingId = message.meetingId?.trim() ?? '';
         final lastMeetingId = last?.meetingId?.trim() ?? '';
-        final lastIsSameCall = last != null &&
+        final lastIsSameCall =
+            last != null &&
             incomingMeetingId.isNotEmpty &&
             (lastMeetingId == incomingMeetingId ||
                 (lastMeetingId.isEmpty && _isCallCustomType(last.customType)));
@@ -950,6 +815,8 @@ class IsmChatDBWrapper {
     await updateConversation(
       conversationId: message.conversationId ?? '',
       dbBox: dbBox,
+      // Only the rows storageKeyFor compares against, not the whole chat.
+      scope: IsmChatMessageScope.forMessage(message),
       update: (latest) {
         if (latest == null) {
           if (dbBox == IsmChatDbBox.main) return null;
@@ -978,9 +845,11 @@ class IsmChatDBWrapper {
     try {
       // Through the write queue: list sync runs during reconnect bursts, and
       // a plain read-then-save here overwrote messages MQTT inserted between
-      // the two. Also no full-DB decode per row (was getAllConversations()).
+      // the two. Only the conversation's details are read and written: list
+      // sync runs once per chat and never changes stored messages.
       await updateConversation(
         conversationId: conversationModel.conversationId ?? '',
+        scope: IsmChatMessageScope.none,
         update: (conversation) {
           if (conversation == null) return conversationModel;
           final incomingLast = conversationModel.lastMessageDetails;
@@ -1040,11 +909,12 @@ class IsmChatDBWrapper {
       dbBox: dbBox,
       update: (current) {
         if (current == null) return null;
-        final remaining = Map<String, IsmChatMessageModel>.from(
-          current.messages ?? const {},
-        )..removeWhere(
-            (key, value) => keys.contains(key) || sentAts.contains(value.sentAt),
-          );
+        final remaining =
+            Map<String, IsmChatMessageModel>.from(current.messages ?? const {})
+              ..removeWhere(
+                (key, value) =>
+                    keys.contains(key) || sentAts.contains(value.sentAt),
+              );
         // copyWith keeps title, members and preview; the main box used to be
         // overwritten with a bare model holding only messages.
         return current.copyWith(messages: remaining);
@@ -1056,19 +926,17 @@ class IsmChatDBWrapper {
   ///
   /// Runs in the [updateConversation] queue of that conversation: a writer
   /// that had already read it (an incoming message, a receipt) saved it back
-  /// right after the delete. Deleting a missing key is a no-op, so the stored
-  /// document (every message) is no longer decoded first.
-  Future<void> removeConversation(String conversationId,
-      [IsmChatDbBox dbBox = IsmChatDbBox.main]) async {
+  /// right after the delete.
+  Future<void> removeConversation(
+    String conversationId, [
+    IsmChatDbBox dbBox = IsmChatDbBox.main,
+  ]) async {
     if (conversationId.trim().isNotEmpty) {
-      await _inConversationQueue(conversationId, dbBox, () async {
-        switch (dbBox) {
-          case IsmChatDbBox.main:
-            await chatConversationBox.delete(conversationId);
-          case IsmChatDbBox.pending:
-            await pendingMessageBox.delete(conversationId);
-        }
-      });
+      await _inConversationQueue(
+        conversationId,
+        dbBox,
+        () => _store.delete(conversationId, dbBox),
+      );
     }
     if (dbBox == IsmChatDbBox.main) {
       await removeDraftsOfConversation(conversationId);
@@ -1086,4 +954,33 @@ class IsmChatDBWrapper {
     if (b != null && b.trim().isNotEmpty) return b;
     return a ?? b;
   }
+}
+
+/// Key-value storage with the methods of the Hive box it replaces, so code
+/// written against `IsmChatDBWrapper.userDetailsBox` keeps working.
+class IsmChatKeyValueBox {
+  IsmChatKeyValueBox._(this._store);
+
+  final IsmChatLocalStore _store;
+
+  /// Value stored under [key], or null.
+  Future<String?> get(String key) => _store.getValue(key);
+
+  /// Values of [keys], in the same order (null for a missing key).
+  Future<List<String?>> getAll(List<String> keys) => _store.getValues(keys);
+
+  /// Every stored key.
+  Future<List<String>> getAllKeys() => _store.getKeys();
+
+  /// Stores [value] under [key].
+  Future<void> put(String key, String value) => _store.putValue(key, value);
+
+  /// Deletes [key].
+  Future<void> delete(String key) => _store.deleteValues([key]);
+
+  /// Deletes [keys].
+  Future<void> deleteAll(List<String> keys) => _store.deleteValues(keys);
+
+  /// Deletes every entry.
+  Future<void> clear() => _store.clearValues();
 }

@@ -16,9 +16,18 @@ mixin IsmChatConversationsMqttHealthCheckMixin on GetxController {
     unawaited(ensureMqttConnectionForChatList());
     _controller.mqttHealthCheckTimer = Timer.periodic(
       mqttHealthCheckInterval,
-      (_) => unawaited(ensureMqttConnectionForChatList()),
+      (_) {
+        // No network work while backgrounded (battery, OS background
+        // limits); the MQTT controller reconnects on resume.
+        if (_isAppInBackground) return;
+        unawaited(ensureMqttConnectionForChatList());
+      },
     );
   }
+
+  bool get _isAppInBackground =>
+      Get.isRegistered<IsmChatMqttController>() &&
+      Get.find<IsmChatMqttController>().isAppInBackground;
 
   /// Stops periodic MQTT checks (call when chat list controller disposes).
   void stopMqttHealthCheckForChatList() {

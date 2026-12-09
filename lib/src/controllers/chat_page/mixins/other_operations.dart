@@ -12,6 +12,7 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
 
   /// Starts the recording timer.
   void startTimer() {
+    _controller.forRecordTimer?.cancel();
     _controller.forRecordTimer =
         Timer.periodic(const Duration(seconds: 1), (_) {
       var seconds = _controller.myDuration.inSeconds + 1;
@@ -269,6 +270,7 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     if (await _controller.recordVoice.isPaused()) {
       await _controller.recordVoice.resume();
       _controller.isRecordPlay = true;
+      _controller.forRecordTimer?.cancel();
       _controller.forRecordTimer =
           Timer.periodic(const Duration(seconds: 1), (_) {
         _controller.seconds++;

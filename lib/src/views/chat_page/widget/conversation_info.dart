@@ -729,9 +729,9 @@ class _IsmChatConverstaionInfoViewState
                                           Icons.search_rounded,
                                           color: groupTheme.searchIconColor,
                                         ),
-                                  onChanged: (_) {
+                                  onChanged: (query) {
                                     controller
-                                      ..onGroupSearch(_)
+                                      ..onGroupSearch(query)
                                       ..update();
                                   },
                                 ),

@@ -22,6 +22,28 @@ Then run:
 flutter pub get
 ```
 
+### Requirements
+
+- Flutter 3.38 or later (Dart 3.10).
+- Local chat storage is SQLite on Android, iOS, macOS, Windows and Linux,
+  bundled through `package:sqlite3` build hooks: no setup and no system
+  library needed. The hook downloads a prebuilt, hash-checked SQLite binary
+  during the build. For CI without internet access, point it at a mirror or
+  the system library in your app's `pubspec.yaml`:
+
+  ```yaml
+  hooks:
+    user_defines:
+      sqlite3:
+        # $RELEASE_TAG: e.g. sqlite3-3.9.3; $FILENAME: e.g. libsqlite3.arm64.macos.dylib
+        url_pattern: "https://your-mirror.example/$RELEASE_TAG/$FILENAME"
+  ```
+
+  See [sqlite3's hook options](https://github.com/simolus3/sqlite3.dart/blob/main/sqlite3/doc/hook.md).
+- Apps upgrading from a Hive-based SDK version need no action: existing chats,
+  drafts and unsent messages move to SQLite automatically on first launch
+  (see [docs/MODULE_DATA.md](./docs/MODULE_DATA.md#moving-older-installs-from-hive)).
+
 ## Platform Setup
 
 For detailed setup instructions, please refer to the platform-specific guides and you need to add your project level platforms:

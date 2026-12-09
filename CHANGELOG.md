@@ -1,6 +1,31 @@
 ## Unreleased
 
+### Breaking
+
+- **Flutter 3.38 / Dart 3.10 or later.** Needed by the SQLite engine, which
+  ships its native library through build hooks.
+- **`IsmChatDBWrapper` no longer exposes Hive types.** `collection`,
+  `chatConversationBox` and `pendingMessageBox` are removed.
+  `userDetailsBox` is now an `IsmChatKeyValueBox` with the same methods
+  (`get`, `put`, `delete`, `deleteAll`, `getAll`, `getAllKeys`, `clear`), so
+  code calling them keeps compiling.
+
 ### Added
+
+- **SQLite local store (drift).** On Android, iOS, macOS, Windows and Linux
+  the chat cache is SQLite on a background isolate (WAL), with conversations
+  and messages as separate, indexed rows. Web keeps Hive (IndexedDB).
+  - `IsmChatMessageScope` and `updateConversation(scope:)` /
+    `getConversation(scope:)`: load only the messages a change reads.
+  - `getConversationSummaries()`: conversations without their history.
+  - `IsmChatDBWrapper.close()` and `storeName`.
+- **Automatic, safe move from Hive.** The first launch after upgrading moves
+  chats, drafts and unsent messages to SQLite (unsent messages first). It is
+  resumable and idempotent, verifies row counts, skips unreadable rows, and on
+  any failure keeps the app on Hive for that session and retries next launch.
+  Hive's copy is kept 14 days, and cleared at logout. Reported as
+  `db_migration_started` / `db_migration_completed` / `db_migration_failed`
+  through `onEvent`.
 
 - **Error and analytics events (`onEvent`).** New optional
   `IsmChat.i.initialize(onEvent: ...)` / `IsmChatConfig.onEvent` receives an
@@ -58,6 +83,16 @@
   chat, broadcast and open-chat pages.
 
 ### Changed
+
+- **Incoming messages no longer touch the chat's history.** Each one used to
+  decode and re-encode every stored message of its chat (twice), then reload
+  the open chat from disk. It now reads the conversation details plus the
+  few rows it can merge with, writes one row, and the open chat skips the
+  reload when the message is already on screen.
+- **Chat list loads summaries.** Loading the list no longer decodes every
+  message of every chat; list rows no longer hold message history in memory.
+  A chat is read in full only when its preview needs repair.
+- **Receipts, deletes and list sync** read and write only their own rows.
 
 - **Minimum Dart 3.6 / Flutter 3.27.** The code already needed them
   (`Color.withValues`, `PopScope.onPopInvokedWithResult`); older versions

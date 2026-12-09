@@ -62,6 +62,9 @@ fields are left out, so the map can go straight into breadcrumb `data`.
 | internal | `camera_dispose_failed` | false | Camera cleanup race (harmless) |
 | internal | `attachment_overlay_remove_failed` | false | Overlay already removed (harmless) |
 | internal | `message_overlay_remove_failed` | false | Message focus-menu overlay already removed (harmless) |
+| internal | `db_migration_started` | false | An install of a Hive-based version is being moved to SQLite (once). `operation` = `hive_to_sqlite` |
+| internal | `db_migration_completed` | false | The move finished. `durationMs`; `message` = row counts, e.g. `conversations=12 messages=3400 pending=2 values=9 skipped=0` |
+| internal | `db_migration_failed` | true | The move failed. This session keeps using Hive and the next launch retries. `message` and `exception` describe the failure |
 
 Behavior unchanged from earlier versions:
 

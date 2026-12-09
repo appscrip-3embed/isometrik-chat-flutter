@@ -51,6 +51,10 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     await IsmChatUtility.waitForNextFrame();
     if (generation != _controller.chatOpenGeneration) return;
     if (!IsmChatUtility.chatPageControllerRegistered) return;
+    // Per-chat caches keyed by send time. The controller is reused across
+    // chats (web), so without this they kept every opened chat's waveforms,
+    // image bytes and keys for the whole session.
+    _controller._clearPerChatCaches();
 
     if (!_controller._hasRecorder) {
       _controller
@@ -149,6 +153,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
   /// disposing a controller, scroll controller or overlay entry twice throws.
   bool _resourcesDisposed = false;
 
+  void _clearPerChatCaches() {
+    _controller
+      ..memoryImage.clear()
+      ..noises.clear()
+      ..globalKeys.clear();
+  }
+
   /// Disposes of all resources used by the controller.
   void _dispose() {
     if (_resourcesDisposed) return;
@@ -178,6 +189,14 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _controller._pendingMessagesReloadId = null;
     _controller.messagesScrollController.dispose();
     _controller.searchMessageScrollController.dispose();
+    // After the draft was saved above (it reads the composer text).
+    _controller.chatInputController.dispose();
+    _controller.groupTitleController.dispose();
+    _controller.participnatsEditingController.dispose();
+    _controller.messageFocusNode.dispose();
+    _controller.mediaFocusNode.dispose();
+    _controller.pageController.dispose();
+    _controller._clearPerChatCaches();
     // Remove before dispose: disposing an entry that is still inserted
     // throws, and the attachment entry was disposed twice here.
     _controller
