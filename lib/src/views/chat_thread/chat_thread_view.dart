@@ -65,7 +65,22 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     _controller = Get.find<IsmChatThreadController>();
     _scrollController.addListener(_onScroll);
     _controller.onScrollRepliesToBottom = _scrollRepliesToBottom;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPanelIfNeeded());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _syncPanelIfNeeded();
+      _focusComposer();
+    });
+  }
+
+  /// Slack: entering a thread (from the "N replies" footer or the
+  /// "Reply in thread" menu option) puts the cursor in the reply field.
+  /// Skipped when the composer is not shown (e.g. the "left group" banner)
+  /// or an emoji / attachment panel already owns the keyboard area.
+  void _focusComposer() {
+    if (!mounted) return;
+    final focusNode = _controller.replyFocusNode;
+    if (focusNode.context == null || focusNode.hasFocus) return;
+    if (_controller.isComposerPanelOpen) return;
+    focusNode.requestFocus();
   }
 
   @override

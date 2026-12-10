@@ -522,15 +522,47 @@ class _IsmChatConverstaionInfoViewState
                                       groupTheme.surfaceBackgroundColor,
                                   onTap: () => _openSearch(context),
                                 ),
-                              if (isGroup && isAdmin)
-                                IsmChatInfoAction(
-                                  icon: Icons.person_add_alt_1_rounded,
-                                  label: IsmChatStrings.add,
-                                  backgroundColor:
-                                      groupTheme.surfaceBackgroundColor,
-                                  onTap: () =>
-                                      _onAddMembers(context, controller),
-                                ),
+                              // Host quick actions (e.g. Voice / Video) from
+                              // [IsmChatPageProperties.userProfileActionsBuilder],
+                              // same as Contact Info, for 1:1 chats.
+                              if (!isGroup &&
+                                  controller.conversation?.opponentDetails !=
+                                      null)
+                                for (final action in IsmChatProperties
+                                        .chatPageProperties
+                                        .userProfileActionsBuilder
+                                        ?.call(
+                                      context,
+                                      controller
+                                          .conversation!.opponentDetails!,
+                                      controller.conversation,
+                                    ) ??
+                                    const <IsmChatProfileAction>[])
+                                  IsmChatInfoAction(
+                                    iconWidget: action.icon,
+                                    label: action.label,
+                                    backgroundColor:
+                                        groupTheme.surfaceBackgroundColor,
+                                    onTap: action.onTap,
+                                  ),
+                              // Group: host quick actions (e.g. group call).
+                              // Adding members lives in the participants list.
+                              if (isGroup && controller.conversation != null)
+                                for (final action in IsmChatProperties
+                                        .chatPageProperties
+                                        .groupInfoActionsBuilder
+                                        ?.call(
+                                      context,
+                                      controller.conversation!,
+                                    ) ??
+                                    const <IsmChatProfileAction>[])
+                                  IsmChatInfoAction(
+                                    iconWidget: action.icon,
+                                    label: action.label,
+                                    backgroundColor:
+                                        groupTheme.surfaceBackgroundColor,
+                                    onTap: action.onTap,
+                                  ),
                             ],
                           ),
                           const SizedBox(height: 24),

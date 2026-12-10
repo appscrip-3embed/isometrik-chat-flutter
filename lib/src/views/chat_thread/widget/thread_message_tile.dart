@@ -129,7 +129,8 @@ class IsmChatThreadMessageTile extends StatelessWidget {
         ? _threadPanelBubbleMessageForWrapper(message, bubbleType!)
         : message;
 
-    final content = Row(
+    final avatarSize = isRoot ? IsmChatDimens.thirtyFive : IsmChatDimens.thirty;
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         IsmChatImage.profile(
@@ -139,7 +140,7 @@ class IsmChatThreadMessageTile extends StatelessWidget {
           name: message.sentByMe
               ? IsmChatStrings.you
               : message.senderInfo?.userName,
-          dimensions: isRoot ? IsmChatDimens.thirtyFive : IsmChatDimens.thirty,
+          dimensions: avatarSize,
         ),
         IsmChatDimens.boxWidth8,
         Expanded(
@@ -212,14 +213,6 @@ class IsmChatThreadMessageTile extends StatelessWidget {
                         : null,
                   ),
               ],
-              // "Also sent to channel" replies carry showInConversation: true.
-              if (!isRoot && message.showInConversation == true) ...[
-                IsmChatDimens.boxHeight2,
-                Text(
-                  IsmChatStrings.threadAlsoSendToChannel,
-                  style: theme.timeStyle,
-                ),
-              ],
               if (_showsReactionRow(message)) ...[
                 IsmChatDimens.boxHeight4,
                 Align(
@@ -235,6 +228,45 @@ class IsmChatThreadMessageTile extends StatelessWidget {
         ),
       ],
     );
+
+    // Slack: "Also sent to the conversation" above the sender of a reply
+    // that was also posted to the chat (showInConversation: true).
+    final content = !isRoot && message.showInConversation == true
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                key: const Key('ism-thread-also-sent-label'),
+                padding: EdgeInsets.only(
+                  left: avatarSize + IsmChatDimens.eight,
+                  bottom: IsmChatDimens.four,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.reply_rounded,
+                      size: IsmChatDimens.forteen,
+                      color: theme.footerLabelStyle.color ??
+                          IsmChatConfig.chatTheme.primaryColor,
+                    ),
+                    IsmChatDimens.boxWidth4,
+                    Flexible(
+                      child: Text(
+                        IsmChatStrings.threadAlsoSentToConversation,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.timeStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              row,
+            ],
+          )
+        : row;
 
     final wrapped = _interactive
         ? _wrapWithFocusMenu(context, message, content, isRoot: isRoot)

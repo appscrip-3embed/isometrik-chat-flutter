@@ -63,6 +63,7 @@ class IsmChatPageProperties {
     this.onUserConversationInfoTap,
     this.giphyApiKey,
     this.userProfileActionsBuilder,
+    this.groupInfoActionsBuilder,
   }) : features = features ?? ismChatDefaultPageFeatures;
 
   final Widget? placeholder;
@@ -435,4 +436,11 @@ class IsmChatPageProperties {
   /// ],
   /// ```
   final UserProfileActionsBuilder? userProfileActionsBuilder;
+
+  /// Extra quick actions (e.g. group Voice / Video call) after **Search** in
+  /// the group info header ([IsmChatConverstaionInfoView] for groups).
+  ///
+  /// 1:1 conversation info uses [userProfileActionsBuilder] instead.
+  /// Return an empty list (or omit) for no extra actions.
+  final GroupInfoActionsBuilder? groupInfoActionsBuilder;
 }

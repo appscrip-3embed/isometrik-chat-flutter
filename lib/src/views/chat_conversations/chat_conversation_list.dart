@@ -13,20 +13,44 @@ class IsmChatConversationList extends StatelessWidget {
     super.key,
   });
 
+  /// Pull-to-refresh returns at once, so the list springs back without a
+  /// loader; the sync runs in the background and rows update in place when
+  /// it lands. Awaiting it here held the pulled list (and the spinner) until
+  /// the API, the database writes and the list reload had all finished.
   Future<void> _onRefresh() async {
     if (!IsmChatUtility.conversationControllerRegistered) {
       return;
     }
-    final controller = IsmChatUtility.conversationController;
     FocusManager.instance.primaryFocus?.unfocus();
-    controller.searchConversationTEC.clear();
-    await controller.getChatConversations(
-      origin: ApiCallOrigin.referesh,
-    );
-    if (Get.isRegistered<IsmChatMqttController>()) {
-      await Get.find<IsmChatMqttController>().getChatConversationsUnreadCount();
+    unawaited(_refreshInBackground());
+  }
+
+  /// The background refresh that is running now. Pulling again while it runs
+  /// joins it instead of firing another round of requests.
+  static Future<void>? _backgroundRefresh;
+
+  static Future<void> _refreshInBackground() =>
+      _backgroundRefresh ??= _runBackgroundRefresh()
+          .whenComplete(() => _backgroundRefresh = null);
+
+  /// Never throws: it runs unawaited.
+  static Future<void> _runBackgroundRefresh() async {
+    try {
+      if (!IsmChatUtility.conversationControllerRegistered) {
+        return;
+      }
+      final controller = IsmChatUtility.conversationController;
+      controller.searchConversationTEC.clear();
+      unawaited(IsmChat.i.getStorageUsage(forceRefresh: true));
+      // Independent calls: run them side by side.
+      await Future.wait<void>([
+        controller.getChatConversations(origin: ApiCallOrigin.referesh),
+        if (Get.isRegistered<IsmChatMqttController>())
+          Get.find<IsmChatMqttController>().getChatConversationsUnreadCount(),
+      ]);
+    } catch (e, st) {
+      IsmChatLog.error('Chat list pull-to-refresh failed: $e', st);
     }
-    unawaited(IsmChat.i.getStorageUsage(forceRefresh: true));
   }
 
   Future<bool> _onLoading() async {
@@ -93,6 +117,12 @@ class _ConversationPullRefresh extends StatefulWidget {
 
 class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
   static const _listKey = PageStorageKey<String>('ism_chat_conversation_list');
+
+  /// Furthest the list can be pulled down past its top.
+  static const double _maxPull = 40;
+
+  /// Pull distance that fires the refresh on release.
+  static const double _triggerPull = 32;
 
   late final IsmChatConversationsController _controller;
   Worker? _conversationsWorker;
@@ -249,15 +279,23 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       // limits to its non-bouncing values so every platform clamps alike:
       // header pull is capped, no overscroll past the bottom, flings stop at
       // the edges.
-      maxOverScrollExtent: 60,
+      //
+      // A short pull: the list stretches at most [_maxPull] and the refresh
+      // fires past [_triggerPull]. The trigger must stay below the cap or it
+      // can never be reached (the package default trigger is 80).
+      maxOverScrollExtent: _maxPull,
+      headerTriggerDistance: _triggerPull,
       maxUnderScrollExtent: 0,
       topHitBoundary: 0,
       bottomHitBoundary: 0,
       child: IsmChatPullToRefresh(
-        // Without a host refreshHeader, don't hold an empty gap above the
-        // list while the refresh call runs; a host header keeps its space.
+        // The refresh runs in the background ([IsmChatConversationList
+        // ._onRefresh] returns at once), so there is nothing to wait on: no
+        // spinner and no gap held above the list. A host refreshHeader still
+        // shows while pulling.
         header: RefreshHeader(
-          holdSpaceWhileRefreshing:
+          holdSpaceWhileRefreshing: false,
+          showIndicator:
               IsmChatProperties.conversationProperties.refreshHeader != null,
         ),
         footer: const RefreshFooter(),

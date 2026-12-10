@@ -1973,9 +1973,10 @@ extension MentionMessage on IsmChatMessageModel {
   /// **replied to a thread: …** above the bubble (not on the bubble fill).
   ///
   /// Uses timeline metadata colors so self messages do not inherit in-bubble
-  /// white text, which is unreadable on the chat background.
+  /// white text, which is unreadable on the chat background. Caption size
+  /// (12), smaller than the bubble text, so it reads as a label for the bubble.
   TextStyle get channelThreadContextStyle {
-    final fontSize = style.fontSize ?? 14;
+    final fontSize = IsmChatDimens.twelve;
     if (sentByMe) {
       return TextStyle(
         fontSize: fontSize,

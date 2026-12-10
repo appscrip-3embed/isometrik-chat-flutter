@@ -358,6 +358,18 @@ class IsmChatStrings {
   static String get threadNoReplies => IsmChatL10n.get('threadNoReplies');
   static String get threadAlsoSendToChannel =>
       IsmChatL10n.get('threadAlsoSendToChannel');
+
+  /// Thread composer checkbox in a 1:1 chat (Slack: "Also send as direct message").
+  static String get threadAlsoSendAsDirectMessage =>
+      IsmChatL10n.get('threadAlsoSendAsDirectMessage');
+
+  /// Thread composer checkbox in a group chat.
+  static String get threadAlsoSendToGroup =>
+      IsmChatL10n.get('threadAlsoSendToGroup');
+
+  /// Line above an also-sent reply in the thread panel.
+  static String get threadAlsoSentToConversation =>
+      IsmChatL10n.get('threadAlsoSentToConversation');
   static String get threadReplyHint => IsmChatL10n.get('threadReplyHint');
 
   /// Shown when the server rejects deleting a root that still has replies

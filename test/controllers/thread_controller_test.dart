@@ -435,6 +435,52 @@ void main() {
       expect(controller.replies.single.showInConversation, isTrue);
     });
 
+    test('sends metaData.messageSentAt matching the local row key', () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'keyed once';
+
+      expect(await controller.sendReply(), isTrue);
+
+      final body = api.requestsForPath('/chat/message', method: 'POST').last.json
+          as Map<String, dynamic>;
+      final meta = body['metaData'] as Map<String, dynamic>?;
+      final reply = controller.replies.single;
+      // Same key on server and device → an API sync overwrites, no duplicate.
+      expect(meta?['messageSentAt'], reply.sentAt);
+      expect(reply.key, '${reply.sentAt}');
+    });
+
+    test('"also send to channel" unchecks after a successful send', () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'once to channel';
+
+      expect(await controller.sendReply(), isTrue);
+      expect(controller.alsoSendToChannel, isFalse);
+    });
+
+    test('"also send to channel" stays checked when the send is rejected',
+        () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      api.on(
+        'POST',
+        '/chat/message',
+        FakeResponse.json(
+          const {'errorCode': 1, 'error': 'Parent message not found.'},
+          status: 404,
+        ),
+      );
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'try again';
+
+      expect(await controller.sendReply(), isFalse);
+      expect(controller.alsoSendToChannel, isTrue);
+    });
+
     test('also-send text is mirrored onto the live chat page', () async {
       final pageApi = FakeChatApi();
       final ctrls = registerChatControllers(pageApi);
@@ -475,6 +521,61 @@ void main() {
           .firstWhere((e) => (e.messageId ?? '') == 'also-sent-id');
       expect(channelRow.threadRootId, 'root-1');
       expect(channelRow.showInConversation, isTrue);
+    });
+
+    test('also-send never shows twice in the chat (double tap, re-toggle)',
+        () async {
+      final pageApi = FakeChatApi();
+      final ctrls = registerChatControllers(pageApi);
+      final page = ctrls.page;
+      final root = threadRoot(messageId: 'root-1', replyCount: 0);
+      final conversation = directConversation();
+      page
+        ..conversation = conversation
+        ..messages = [root];
+      pageApi
+        ..on('GET', '/chat/messages', FakeResponse.json({'messages': []}))
+        ..on(
+          'POST',
+          '/chat/message',
+          FakeResponse.json({'messageId': 'also-sent-id'}),
+        );
+      final threadCtrl = IsmChatThreadController(
+        IsmChatThreadViewModel(
+          IsmChatThreadRepository(apiWrapper: pageApi.wrapper()),
+        ),
+      );
+      Get.put(threadCtrl);
+
+      await threadCtrl.openThread(root: root, conversation: conversation);
+      // Checkbox tapped twice (off again) and once more → on.
+      threadCtrl
+        ..alsoSendToChannel = true
+        ..alsoSendToChannel = false
+        ..alsoSendToChannel = true
+        ..replyController.text = 'only once';
+
+      // Send tapped twice before the first request returns.
+      final results = await Future.wait([
+        threadCtrl.sendReply(),
+        threadCtrl.sendReply(),
+      ]);
+
+      expect(results.where((e) => e), hasLength(1));
+      expect(
+        pageApi.requestsForPath('/chat/message', method: 'POST'),
+        hasLength(1),
+      );
+      expect(page.messages.where((e) => e.body == 'only once'), hasLength(1));
+      expect(
+        threadCtrl.replies.where((e) => e.body == 'only once'),
+        hasLength(1),
+      );
+      // The optimistic row was replaced by the confirmed one, not added to.
+      expect(
+        page.messages.where((e) => e.body == 'only once').single.messageId,
+        'also-sent-id',
+      );
     });
 
     test('a nested reply targets the reply, not the root', () async {

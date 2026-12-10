@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
-/// Slack-style **replied to a thread: …** line just above the channel bubble
-/// for an also-sent thread reply. Spacing to [MessageBubble] is owned by
+/// Slack-style **replied to a thread:** label, with the parent subject on the
+/// next line, just above the channel bubble for an also-sent thread reply. Spacing to [MessageBubble] is owned by
 /// [MessageCard._threadAwareMessageBody] (gap above the line + below before the bubble).
 ///
 /// Only shown when [IsmChatThreadCoordinator.shouldShowChannelThreadContext] is
@@ -48,20 +48,29 @@ class IsmChatThreadChannelContext extends StatelessWidget {
               conversation: controller.conversation,
             );
           },
-          child: Text.rich(
+          // Two lines: the label, then the parent subject under it.
+          child: Column(
             key: const Key('ism-thread-channel-context'),
-            TextSpan(
-              style: message.channelThreadContextStyle,
-              children: [
-                TextSpan(text: IsmChatStrings.repliedToThreadPrefix),
-                TextSpan(
-                  text: subject,
-                  style: message.channelThreadContextSubjectStyle,
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: message.sentByMe
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              Text(
+                IsmChatStrings.repliedToThreadPrefix.trimRight(),
+                key: const Key('ism-thread-channel-context-label'),
+                style: message.channelThreadContextStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                subject,
+                key: const Key('ism-thread-channel-context-subject'),
+                style: message.channelThreadContextSubjectStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
         );
       },

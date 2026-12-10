@@ -175,6 +175,12 @@ typedef UserProfileActionsBuilder = List<IsmChatProfileAction> Function(
   IsmChatConversationModel?,
 );
 
+/// Host actions (group call, …) for the group info screen header.
+typedef GroupInfoActionsBuilder = List<IsmChatProfileAction> Function(
+  BuildContext,
+  IsmChatConversationModel,
+);
+
 /// Builds the center/system UI for a `conversationCreated` message.
 ///
 /// Return `null` to fall back to the SDK default widget.

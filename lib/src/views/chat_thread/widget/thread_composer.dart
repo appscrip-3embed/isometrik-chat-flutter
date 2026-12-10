@@ -26,6 +26,14 @@ class IsmChatThreadComposer extends StatelessWidget {
 
   IsmChatThreadProperties get _props => IsmChatProperties.threadProperties;
 
+  /// Host label, else Slack's wording for the chat kind: "Also send as direct
+  /// message" in a 1:1, "Also send to group" in a group.
+  String get _alsoSendLabel =>
+      _props.alsoSendToChannelLabel ??
+      (controller.conversation?.isGroup == true
+          ? IsmChatStrings.threadAlsoSendToGroup
+          : IsmChatStrings.threadAlsoSendAsDirectMessage);
+
   @override
   Widget build(BuildContext context) {
     final threadTheme = IsmChatThemeResolver.threadFromConfig(context);
@@ -146,6 +154,18 @@ class IsmChatThreadComposer extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Inside the field box, above the text, once the
+                        // user starts typing. Not offered while editing: an
+                        // edit does not re-send.
+                        if (_props.showAlsoSendToChannel &&
+                            !controller.isEditing)
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: controller.replyController,
+                            builder: (context, value, _) =>
+                                value.text.trim().isEmpty
+                                    ? const SizedBox.shrink()
+                                    : Obx(() => _alsoSendToggle(threadTheme)),
+                          ),
                         if (controller.isEditing)
                           IsmChatComposerEditBar(
                             onDismiss: controller.cancelEditMessage,
@@ -218,12 +238,25 @@ class IsmChatThreadComposer extends StatelessWidget {
                           ),
                         ),
                         if (!isWeb && _props.isEmojiEnabled)
-                          // Same tap region reason as the attach button.
-                          TextFieldTapRegion(
-                            child: _ThreadEmojiButton(
-                              controller: controller,
-                              color: textFieldTheme.emojiColor,
-                              inField: true,
+                          // Hidden while typing (WhatsApp), but kept while the
+                          // emoji panel is open: it is the way back to the
+                          // keyboard.
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: controller.replyController,
+                            builder: (context, value, _) => Obx(
+                              // Read the Rx first: Obx must always observe it.
+                              () => !controller.showEmojiBoard &&
+                                      value.text.trim().isNotEmpty
+                                  ? const SizedBox.shrink()
+                                  // Same tap region reason as the attach
+                                  // button.
+                                  : TextFieldTapRegion(
+                                      child: _ThreadEmojiButton(
+                                        controller: controller,
+                                        color: textFieldTheme.emojiColor,
+                                        inField: true,
+                                      ),
+                                    ),
                             ),
                           ),
                           ],
@@ -277,44 +310,55 @@ class IsmChatThreadComposer extends StatelessWidget {
             ],
           ),
           ),
-          if (_props.showAlsoSendToChannel) ...[
-            IsmChatDimens.boxHeight4,
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15.0),
-              child: InkWell(
-                key: const Key('ism-thread-also-send-toggle'),
-                onTap: () => controller.alsoSendToChannel =
-                    !controller.alsoSendToChannel,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: IsmChatDimens.twenty,
-                      height: IsmChatDimens.twenty,
-                      child: Checkbox(
-                        value: controller.alsoSendToChannel,
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        onChanged: (value) =>
-                            controller.alsoSendToChannel = value ?? false,
-                      ),
-                    ),
-                    IsmChatDimens.boxWidth8,
-                    Text(
-                      _props.alsoSendToChannelLabel ??
-                          IsmChatStrings.threadAlsoSendToChannel,
-                      style: threadTheme.alsoSendToChannelLabelStyle,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ],
       );
       },
     );
   }
+
+  /// "Also send as direct message" / "Also send to group" checkbox, inset to
+  /// line up with the text below it.
+  Widget _alsoSendToggle(IsmChatThreadTheme threadTheme) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          _M.contentPadding.left,
+          IsmChatDimens.eight,
+          _M.contentPadding.right,
+          0,
+        ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: InkWell(
+            key: const Key('ism-thread-also-send-toggle'),
+            onTap: () =>
+                controller.alsoSendToChannel = !controller.alsoSendToChannel,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: IsmChatDimens.twenty,
+                  height: IsmChatDimens.twenty,
+                  child: Checkbox(
+                    value: controller.alsoSendToChannel,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    onChanged: (value) =>
+                        controller.alsoSendToChannel = value ?? false,
+                  ),
+                ),
+                IsmChatDimens.boxWidth8,
+                Flexible(
+                  child: Text(
+                    _alsoSendLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: threadTheme.alsoSendToChannelLabelStyle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 
   void _sendText() => unawaited(controller.sendReply());
 

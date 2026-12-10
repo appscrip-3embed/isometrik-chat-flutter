@@ -796,7 +796,18 @@ class IsmChatDBWrapper {
     IsmChatMessageModel incoming,
   ) {
     if (!incoming.isSdkCallBubbleMessage || incoming.meetingId.isNullOrEmpty) {
-      messages[incoming.key] = incoming;
+      // One row per server messageId. A copy stored under another key (local
+      // sentAt vs. server sentAt when `messageSentAt` was missing) would
+      // otherwise show the same message twice.
+      final incomingId = (incoming.messageId ?? '').trim();
+      final incomingKey = incoming.key;
+      if (incomingId.isNotEmpty) {
+        messages.removeWhere(
+          (key, value) =>
+              key != incomingKey && (value.messageId ?? '').trim() == incomingId,
+        );
+      }
+      messages[incomingKey] = incoming;
       return messages;
     }
 
