@@ -43,12 +43,13 @@ flutter pub get
 - Apps upgrading from a Hive-based SDK version need no action: existing chats,
   drafts and unsent messages move to SQLite automatically on first launch
   (see [docs/MODULE_DATA.md](./docs/MODULE_DATA.md#moving-older-installs-from-hive)).
-- Android builds need the Android API 37 platform: the SDK keeps the
-  database key with `flutter_secure_storage`, whose version 11 builds against
-  it. Gradle installs it on the first build when your Android SDK licences
+- Android builds need the Android API 37 platform. The SDK keeps the
+  database key with `flutter_secure_storage`, which comes with the SDK (you
+  do not add it yourself); its version 11 builds against API 37. Gradle
+  installs that platform on the first build when your Android SDK licences
   are accepted. On a build machine that cannot install it, add
-  `flutter_secure_storage: ^10.3.0` to your app's dependencies; the SDK works
-  with 10.x too.
+  `flutter_secure_storage: ^10.3.0` to your app's dependencies to pin the
+  older version; the SDK works with 10.x too.
 - To encrypt chats stored on the phone, follow
   [Encrypt the local database](#encrypt-the-local-database-recommended)
   below. It is off until your app turns it on.
@@ -69,10 +70,11 @@ hooks:
 ```
 
 They must be in the app's own `pubspec.yaml`: Flutter ignores this section
-in a package's pubspec, so the SDK cannot turn it on for you. If your
-pubspec already has a `hooks:` section (for example the `url_pattern`
-above), add `source: sqlite3mc` under its `sqlite3:` key rather than a
-second section.
+in a package's pubspec, so the SDK cannot turn it on for you. These lines
+are all your app adds; the SDK brings everything else, including the
+secure storage for the key. If your pubspec already has a `hooks:` section
+(for example the `url_pattern` above), add `source: sqlite3mc` under its
+`sqlite3:` key rather than a second section.
 
 **2. Rebuild the app.** Stop it and run it again, or make a new release
 build. Hot reload and hot restart keep the old SQLite library.
@@ -92,7 +94,8 @@ Without step 1 it shows, once per launch:
 - New installs start encrypted.
 - Existing installs are encrypted in place on the first launch of the new
   build; nothing is lost. Installs still on the Hive store of older SDK
-  versions move straight into the encrypted database.
+  versions move straight into the encrypted database, and the old
+  unencrypted copy is deleted right away.
 - The key is random (256-bit), made on the phone at first launch and kept in
   the iOS Keychain or Android Keystore. It never leaves the device and is not
   included in backups. There is no key for you to create, store or rotate.

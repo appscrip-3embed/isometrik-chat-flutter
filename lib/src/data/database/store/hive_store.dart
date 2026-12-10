@@ -195,9 +195,27 @@ class IsmChatHiveStore implements IsmChatLocalStore {
 
   @override
   Future<void> clear() async {
-    await _userBox.clear();
-    await _conversationBox.clear();
-    await _pendingBox.clear();
+    await _wipe(_userBox, _userBoxName);
+    await _wipe(_conversationBox, _conversationBoxName);
+    await _wipe(_pendingBox, _pendingBoxName);
+  }
+
+  /// Name of a box of this collection in Hive's registry.
+  String _hiveName(String box) => '${_collection.name}_$box';
+
+  /// Empties [box] on disk, not just in its index.
+  ///
+  /// CollectionBox.clear() only appends "deleted" records: the old values
+  /// stay readable in the file until Hive compacts it. Clearing the box
+  /// itself truncates the file. (On web the boxes are not in Hive's
+  /// registry; the collection clears IndexedDB.)
+  Future<void> _wipe<T>(CollectionBox<T> box, String name) async {
+    await box.getAllKeys(); // Opens the box on first use.
+    if (Hive.isBoxOpen(_hiveName(name))) {
+      await Hive.lazyBox<T>(_hiveName(name)).clear();
+    } else {
+      await box.clear();
+    }
   }
 
   @override
@@ -207,13 +225,16 @@ class IsmChatHiveStore implements IsmChatLocalStore {
     // then fails. Close the boxes here and wait; the collection then has
     // nothing left to close. (On web the boxes are not in Hive's registry,
     // and only the collection is closed.)
-    final prefix = _collection.name;
-    String box(String name) => '${prefix}_$name';
+    Future<void> closeBox<T>(String name) async {
+      if (Hive.isBoxOpen(_hiveName(name))) {
+        await Hive.lazyBox<T>(_hiveName(name)).close();
+      }
+    }
+
     await Future.wait([
-      for (final name in [_userBoxName, _conversationBoxName])
-        if (Hive.isBoxOpen(box(name))) Hive.lazyBox<String>(box(name)).close(),
-      if (Hive.isBoxOpen(box(_pendingBoxName)))
-        Hive.lazyBox<Map<dynamic, dynamic>>(box(_pendingBoxName)).close(),
+      closeBox<String>(_userBoxName),
+      closeBox<String>(_conversationBoxName),
+      closeBox<Map<dynamic, dynamic>>(_pendingBoxName),
     ]);
     _collection.close();
   }

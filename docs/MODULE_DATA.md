@@ -154,7 +154,10 @@ once, before anything reads it:
    before, and the next launch retries. If SQLite cannot open at all before
    the move, Hive is used.
 5. Unreadable rows are skipped and counted, never fatal.
-6. Hive's copy is kept 14 days after the move (cleared at logout).
+6. Hive's copy is kept 14 days after the move (cleared at logout), or
+   deleted right after it when the SQLite file is encrypted. Clearing
+   truncates Hive's files: its collection `clear()` only appends delete
+   records and leaves the old values readable.
 
 Reported through `onEvent` as `db_migration_started`,
 `db_migration_completed` and `db_migration_failed`.
@@ -194,6 +197,20 @@ At each `create()` (`db_wrapper.dart`, `store/sqlite/`):
 After a reset the Hive move is not repeated: Hive's marker says the data
 already moved, so the new file starts empty and the server refills it.
 `IsmChatDBWrapper.isEncrypted` tells the app whether the file is encrypted.
+
+#### Lifecycle
+
+- **One open store per process.** `IsmChat.i.initialize` closes the store of
+  a previous `initialize` (the next login) before opening a new one; each
+  open store holds a background isolate and a connection.
+- **Logout** (`clearChatLocalDb`) deletes every row except `meta`, then runs
+  `VACUUM` and `PRAGMA wal_checkpoint(TRUNCATE)`, so deleted chats are gone
+  from the file and the log, not just unlisted.
+- **A second engine** of the app (a background handler) can open the same
+  file at once: WAL, plus `busy_timeout` 5 s for writers.
+- **Rollback.** A file written by a newer SDK (schema above
+  `schemaVersion`) is never read: `IsmChatNewerSchemaException`, and the
+  store starts a new file.
 
 ## Data Flow
 

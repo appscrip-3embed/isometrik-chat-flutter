@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/db_key_store.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/open_connection.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -211,6 +213,60 @@ void main() {
       expect(File('${filePath()}-wal').existsSync(), isFalse);
     },
   );
+
+  /// The Hive file of the conversations, found by [seedHive]. Hive keeps
+  /// one home folder per process, so it is not always under [dir].
+  late String hiveFile;
+
+  /// An install of an SDK version before SQLite, holding [secret].
+  Future<void> seedHive() async {
+    final legacy = await IsmChatHiveStore.open(
+      dbName,
+      path: '${dir.path}/$dbName',
+    );
+    await legacy.debugPutRawConversation(
+      kDirectConversationId,
+      directConversation(
+        messages: {'1': message(sentAt: 1, body: secret, messageId: 'm1')},
+      ).toJson(),
+    );
+    hiveFile = Hive.lazyBox<String>('${dbName}_conversation').path!;
+  }
+
+  /// The bytes of the Hive conversations file, as text.
+  String hiveOnDisk() => File(hiveFile).existsSync()
+      ? latin1.decode(File(hiveFile).readAsBytesSync())
+      : '';
+
+  test('an upgrade from Hive moves into the encrypted file and deletes the '
+      'plain copy right away', () async {
+    await seedHive();
+    expect(hiveOnDisk(), contains(secret));
+
+    final db = await open();
+    expect(db.isEncrypted, isTrue);
+    expect(await storedSecret(db), secret);
+    await close(db);
+    expect(hiveOnDisk(), isNot(contains(secret)));
+    expect(onDisk(), isNot(contains(secret)));
+  });
+
+  test('turning encryption on later deletes the Hive copy a plain install '
+      'kept', () async {
+    await seedHive();
+    IsmChatDBWrapper.debugEncryptOnThisPlatform = false;
+    var db = await open();
+    await close(db);
+    // Kept as a fallback (14 days) while the store is plain.
+    expect(hiveOnDisk(), contains(secret));
+
+    IsmChatDBWrapper.debugEncryptOnThisPlatform = true;
+    db = await open();
+    expect(await storedSecret(db), secret);
+    await close(db);
+    expect(hiveOnDisk(), isNot(contains(secret)));
+    expect(onDisk(), isNot(contains(secret)));
+  });
 
   group('IsmChatDbKeyStore.keyFor', () {
     test('creates a random 256-bit key once and keeps it', () async {

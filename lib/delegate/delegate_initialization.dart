@@ -60,6 +60,18 @@ mixin IsmChatDelegateInitializationMixin {
     (this as IsmChatDelegate)._onChatSessionStarted();
     initTimer.checkpoint('config applied');
 
+    // A new initialize (the next login) replaces the store. Close the old
+    // one first: each open store keeps a background isolate and a database
+    // connection alive.
+    final previousDb = IsmChatConfig.dbWrapper;
+    IsmChatConfig.dbWrapper = null;
+    if (previousDb != null) {
+      try {
+        await previousDb.close();
+      } catch (e, st) {
+        IsmChatLog.error('Closing the previous local database failed: $e', st);
+      }
+    }
     try {
       IsmChatConfig.dbWrapper = await IsmChatDBWrapper.create();
       initTimer.checkpoint('local database ready');

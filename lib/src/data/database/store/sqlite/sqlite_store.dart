@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/local_store.dart';
@@ -93,10 +94,31 @@ class IsmChatSqliteStore implements IsmChatLocalStore {
       case IsmChatSqliteFileState.ready:
         break;
     }
-    return _opened(
-      IsmChatSqliteDatabase(openIsmChatSqliteFile(path, key: key)),
-    );
+    try {
+      return await _opened(
+        IsmChatSqliteDatabase(openIsmChatSqliteFile(path, key: key)),
+      );
+    } catch (e) {
+      if (!_isNewerSchema(e)) rethrow;
+      // The app went back to an older build. Its cache cannot be read here,
+      // and failing would leave the app without one until it updates.
+      IsmChatLog.error(
+        '$e; starting a new database. Chats reload from the server.',
+      );
+      await deleteIsmChatSqliteFile(path);
+      return _opened(
+        IsmChatSqliteDatabase(openIsmChatSqliteFile(path, key: key)),
+      );
+    }
   }
+
+  /// Whether [error] is, or wraps, an [IsmChatNewerSchemaException]. Errors
+  /// raised while drift opens the file come back across its isolate wrapped.
+  static bool _isNewerSchema(Object error) => switch (error) {
+    IsmChatNewerSchemaException() => true,
+    DriftRemoteException(:final remoteCause) => _isNewerSchema(remoteCause),
+    _ => false,
+  };
 
   /// A private in-memory database, for tests.
   static Future<IsmChatSqliteStore> openInMemory() =>
@@ -551,11 +573,25 @@ ORDER BY position''',
   Future<void> clearValues() => _db.delete(_db.keyValues).go();
 
   @override
-  Future<void> clear() => _db.transaction(() async {
-    await _db.delete(_db.messages).go();
-    await _db.delete(_db.conversations).go();
-    await _db.delete(_db.keyValues).go();
-  });
+  Future<void> clear() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.messages).go();
+      await _db.delete(_db.conversations).go();
+      await _db.delete(_db.keyValues).go();
+    });
+    // Deleted rows stay readable in free pages and in the log until
+    // overwritten. Rebuild the file and empty the log, so the previous
+    // account's messages are gone from disk, not just unlisted. Quick on an
+    // emptied database.
+    try {
+      await _db.customStatement('VACUUM');
+      await _db.customSelect('PRAGMA wal_checkpoint(TRUNCATE)').get();
+    } catch (e, st) {
+      // Another engine of the app reading at this moment; the rows are
+      // deleted all the same.
+      IsmChatLog.error('IsmChat DB: compacting after clear failed: $e', st);
+    }
+  }
 
   @override
   Future<void> close() => _db.close();

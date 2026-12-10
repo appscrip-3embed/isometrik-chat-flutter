@@ -20,8 +20,9 @@ import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 /// Rows already in SQLite are kept, so running it again after an
 /// interruption (the app killed mid-way) simply finishes the job. If it
 /// fails, the SQLite copy is emptied and the session keeps using Hive as
-/// before; the next launch tries again. Hive's data is cleared
-/// [legacyRetention] after a successful move, or at logout.
+/// before; the next launch tries again. Hive's data is cleared [retention]
+/// after a successful move (right away for an encrypted store), or at
+/// logout.
 ///
 /// Reports `db_migration_started`, `db_migration_completed` and
 /// `db_migration_failed` through `IsmChatConfig.onEvent`.
@@ -29,6 +30,7 @@ class IsmChatHiveMigration {
   IsmChatHiveMigration({
     required this.legacy,
     required this.target,
+    this.retention = legacyRetention,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -45,6 +47,10 @@ class IsmChatHiveMigration {
   /// How long Hive's copy is kept after a successful move, for a fix-up
   /// release to read it again if ever needed.
   static const Duration legacyRetention = Duration(days: 14);
+
+  /// How long Hive's copy is kept after the move: [legacyRetention], or
+  /// zero to delete it right away (Hive's copy is not encrypted).
+  final Duration retention;
 
   /// The Hive store; null when it could not be opened.
   final IsmChatHiveStore? legacy;
@@ -87,8 +93,10 @@ class IsmChatHiveMigration {
           'SQLite holds fewer rows than were copied: $stored vs $copied',
         );
       }
-      await target.putMeta(doneKey, '$_now');
-      await legacy.putValue(movedMarkerKey, '$_now');
+      final doneAt = _now;
+      await target.putMeta(doneKey, '$doneAt');
+      await legacy.putValue(movedMarkerKey, '$doneAt');
+      if (retention == Duration.zero) await _afterMove(doneAt);
       IsmChatLog.success(
         '[MIGRATED] - local chat data moved to SQLite in '
         '${watch.elapsedMilliseconds} ms: $copied',
@@ -182,14 +190,14 @@ class IsmChatHiveMigration {
     );
   }
 
-  /// Clears Hive's copy once [legacyRetention] has passed.
+  /// Clears Hive's copy once [retention] has passed.
   Future<void> _afterMove(int? doneAt) async {
     final legacy = this.legacy;
     if (legacy == null || await target.getMeta(legacyClearedKey) != null) {
       return;
     }
     try {
-      if (doneAt != null && _now - doneAt >= legacyRetention.inMilliseconds) {
+      if (doneAt != null && _now - doneAt >= retention.inMilliseconds) {
         await legacy.clear();
         await target.putMeta(legacyClearedKey, '$_now');
       } else if (await legacy.getValue(movedMarkerKey) == null &&

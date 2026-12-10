@@ -42,8 +42,9 @@
   key is random, made on the phone and kept in the Keychain / Keystore; there
   is nothing to configure. Existing plain databases are encrypted in place
   with their data. A database the key cannot read (restored onto a new
-  phone) is replaced by a new one that the server refills.
-  `IsmChatDBWrapper.isEncrypted` reports it. See the README, "Encrypt the
+  phone) is replaced by a new one that the server refills. The unencrypted
+  Hive copy of older versions is deleted right after the move instead of
+  being kept 14 days. `IsmChatDBWrapper.isEncrypted` reports it. See the README, "Encrypt the
   local database".
 - **Automatic, safe move from Hive.** The first launch after upgrading moves
   chats, drafts and unsent messages to SQLite (unsent messages first). It is
@@ -180,6 +181,16 @@
   instead of adding it.
 - **Closing the database returned before Hive's files were released**, so
   deleting or reopening them right after failed.
+- **Logging in again leaked the previous database.** A second `initialize`
+  (the next login) now closes the open store first; before, each login left
+  a background isolate and a database connection running.
+- **Logout left deleted chats readable on disk.** Clearing now rebuilds the
+  SQLite file and empties its log, and truncates the old Hive files instead
+  of only marking their entries deleted (Hive's collection `clear()` kept
+  every old value in the file).
+- **An app rolled back to an older build lost its local cache** until it
+  updated again (the newer database file could not be opened). It now
+  starts a new file; the server refills it.
 
 - **Security.** Attachment names chosen by the sender are reduced to a safe
   file name before saving (`../` could overwrite app files, the chat database

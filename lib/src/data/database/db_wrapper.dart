@@ -161,6 +161,11 @@ class IsmChatDBWrapper {
     final store = await IsmChatHiveMigration(
       legacy: legacy,
       target: sqlite,
+      // Hive's copy is not encrypted: with an encrypted store it is deleted
+      // right after the move instead of being kept as a fallback.
+      retention: key != null
+          ? Duration.zero
+          : IsmChatHiveMigration.legacyRetention,
     ).run();
     if (!identical(store, sqlite)) {
       await sqlite.close();
@@ -202,8 +207,17 @@ class IsmChatDBWrapper {
     return safe.isEmpty ? IsmChatStrings.dbname : safe;
   }
 
-  /// Closes the store. The wrapper cannot be used afterwards.
+  bool _closed = false;
+
+  /// Whether [close] was called, for tests.
+  @visibleForTesting
+  bool get isClosed => _closed;
+
+  /// Closes the store. The wrapper cannot be used afterwards. Calling it
+  /// again does nothing.
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     await _store.close();
     if (!identical(_legacy, _store)) await _legacy?.close();
   }

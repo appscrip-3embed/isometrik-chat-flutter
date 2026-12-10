@@ -27,4 +27,7 @@ Future<IsmChatSqliteFileState> prepareIsmChatSqliteFile(
 ) async => IsmChatSqliteFileState.ready;
 
 /// Not available on this platform; see [ismChatSqliteSupported].
+Future<void> deleteIsmChatSqliteFile(String path) async {}
+
+/// Not available on this platform; see [ismChatSqliteSupported].
 Future<void> prepareIsmChatSqliteDirectory(String path) async {}

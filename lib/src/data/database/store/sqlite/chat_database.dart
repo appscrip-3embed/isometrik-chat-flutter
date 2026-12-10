@@ -105,13 +105,28 @@ class IsmChatSqliteDatabase extends _$IsmChatSqliteDatabase {
     onUpgrade: (m, from, to) async {
       if (from > to) {
         // A newer SDK wrote this file and the app went back to an older
-        // build. Fail loudly rather than misread its tables.
-        throw StateError(
-          'IsmChat database schema $from is newer than this SDK '
-          'supports ($to).',
-        );
+        // build (a rollback). Never misread its tables: the store starts a
+        // new file instead (see IsmChatSqliteStore.open).
+        throw IsmChatNewerSchemaException(from, to);
       }
       // Version 1 is the first schema: nothing to upgrade yet.
     },
   );
+}
+
+/// The database file was written by a newer SDK, with a schema this one
+/// cannot read.
+class IsmChatNewerSchemaException implements Exception {
+  const IsmChatNewerSchemaException(this.stored, this.supported);
+
+  /// Schema version of the file.
+  final int stored;
+
+  /// Newest schema version this SDK reads.
+  final int supported;
+
+  @override
+  String toString() =>
+      'IsmChat database schema $stored is newer than this SDK supports '
+      '($supported)';
 }

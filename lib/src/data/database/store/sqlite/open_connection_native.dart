@@ -163,7 +163,10 @@ bool _isPlainDatabase(File file) {
   }
 }
 
-/// Deletes the database at [path] with its log and journal files.
+/// Deletes the database at [path] with its log and journal files. Close
+/// every connection to it first.
+Future<void> deleteIsmChatSqliteFile(String path) async => _deleteFiles(path);
+
 void _deleteFiles(String path) {
   for (final suffix in const ['', '-wal', '-shm', '-journal']) {
     final file = File('$path$suffix');

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/hive_migration.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
@@ -260,13 +261,20 @@ void main() {
     },
   );
 
-  test('logout clears the Hive copy as well', () async {
+  test('logout clears the Hive copy as well, from disk', () async {
     final legacy = await seedLegacy();
+    // Hive keeps one home folder per process: ask it where the file is.
+    final file = File(Hive.lazyBox<String>('${dbName}_conversation').path!);
+    expect(latin1.decode(file.readAsBytesSync()), contains('third'));
+
     final db = await IsmChatDBWrapper.create(dbName, dir.path);
     IsmChatConfig.dbWrapper = db;
     await db.clearChatLocalDb();
     expect(await db.getAllConversations(), isEmpty);
     expect(await legacy.isEmpty, isTrue);
+    // Not just marked deleted: Hive's delete records leave the old values
+    // readable in the file.
+    expect(latin1.decode(file.readAsBytesSync()), isNot(contains('third')));
   });
 
   test('a lost SQLite file is not refilled from the moved Hive copy', () async {
