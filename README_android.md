@@ -2,6 +2,13 @@
 
 ## Android
 
+> **Encryption:** to encrypt chats stored on the phone, add the four lines from
+> [Encrypt the local database](./README.md#encrypt-the-local-database-recommended)
+> to your app's `pubspec.yaml`. Nothing else is needed on Android.
+>
+> **Build machine:** needs the Android API 37 platform, which Gradle installs
+> when the SDK licences are accepted ([details](./README.md#requirements)).
+
 ### Make these changes to your `AndroidMenifest.xml`
 
 Path: `android` > `app` > `main` > `AndroidMenifest.xml`

@@ -1,0 +1,16 @@
+# Code generation for the SQLite store (drift). The output is committed, so
+# host apps never run this. After changing chat_database.dart:
+#   dart run build_runner build
+targets:
+  $default:
+    sources:
+      - lib/src/data/database/store/sqlite/**
+      - $package$
+      - pubspec.yaml
+    builders:
+      drift_dev:
+        generate_for:
+          - lib/src/data/database/store/sqlite/chat_database.dart
+        options:
+          generate_manager: false
+          skip_verification_code: true

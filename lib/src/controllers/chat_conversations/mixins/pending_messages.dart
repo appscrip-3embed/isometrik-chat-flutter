@@ -216,11 +216,15 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
     required IsmChatMediaType type,
     required bool isMultiple,
   }) async {
-    final bytes = await _pendingAttachmentBytes(
-      attachment.mediaUrl,
-      stored: attachment.bytes,
-    );
-    if (bytes.isEmpty) {
+    // The durable copy is streamed; stored bytes are the fallback (web).
+    final body = await IsmChatUploadBody.file(attachment.mediaUrl) ??
+        await _pendingAttachmentBytes(
+          attachment.mediaUrl,
+          stored: attachment.bytes,
+        ).then(
+          (bytes) => bytes.isEmpty ? null : IsmChatUploadBody.bytes(bytes),
+        );
+    if (body == null) {
       IsmChatLog.error(
         'sendPendingMessgae: no local bytes for ${attachment.name}; '
         'keeping message pending',
@@ -237,7 +241,7 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
           ? IsmChatMediaType.image.value
           : type.value,
       mediaId: clientMediaId,
-      bytes: bytes,
+      body: body,
       isLoading: false,
     );
     if (outcome == null || outcome.cancelled) {

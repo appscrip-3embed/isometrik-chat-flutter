@@ -44,3 +44,11 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+
+# Encrypts the SDK's chat database on Android and iOS (README, "Encrypt the
+# local database"). Must be in the app's pubspec; Flutter ignores it in a
+# package's.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

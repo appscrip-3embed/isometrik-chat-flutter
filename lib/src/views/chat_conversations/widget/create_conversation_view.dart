@@ -469,7 +469,7 @@ class _AlphabetAwareAzListViewState extends State<_AlphabetAwareAzListView> {
         needRebuild: true,
         indexHintHeight: IsmChatDimens.percentHeight(.2),
       ),
-      itemBuilder: (_, int index) {
+      itemBuilder: (itemContext, int index) {
         var user = widget.forwardedList[index];
         var susTag = user.getSuspensionTag();
         if (user.userDetails.userId ==
@@ -530,7 +530,7 @@ class _AlphabetAwareAzListViewState extends State<_AlphabetAwareAzListView> {
                   );
                   IsmChatRoute.goBack<void>();
                   IsmChatProperties.conversationProperties.onChatTap
-                      ?.call(_, ismChatConversation);
+                      ?.call(itemContext, ismChatConversation);
                   await widget.controller
                       .updateLocalConversation(ismChatConversation);
                   await widget.controller.goToChatPage();

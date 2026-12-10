@@ -129,12 +129,15 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                     ),
                     if (message.isUploading == true)
                       Center(
-                        child: SizedBox(
-                          width: 30,
-                          height: 30,
-                          child: IsmChatUtility.circularProgressBar(
-                            IsmChatColors.blackColor,
-                            IsmChatColors.whiteColor,
+                        child: IsmChatUploadIndicator(
+                          sentAt: message.sentAt,
+                          fallback: SizedBox(
+                            width: 30,
+                            height: 30,
+                            child: IsmChatUtility.circularProgressBar(
+                              IsmChatColors.blackColor,
+                              IsmChatColors.whiteColor,
+                            ),
                           ),
                         ),
                       ),

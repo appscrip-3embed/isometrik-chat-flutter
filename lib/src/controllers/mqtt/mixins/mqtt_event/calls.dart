@@ -205,7 +205,7 @@ mixin IsmChatMqttEventCallsMixin {
 
   /// Persist hang-up onto the existing [meetingId] row, then refresh open chat.
   ///
-  /// Patch the open bubble **before** Hive so `meetingEndedDueToNoUserPublishing`
+  /// Patch the open bubble **before** the local DB so `meetingEndedDueToNoUserPublishing`
   /// with `callDurations` shows `mm:ss` immediately (DB reload can lag).
   Future<void> _persistEndedCallMessage(IsmChatMessageModel message) async {
     final conversationId = message.conversationId ?? '';

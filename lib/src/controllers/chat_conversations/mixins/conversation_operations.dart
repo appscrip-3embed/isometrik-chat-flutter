@@ -69,8 +69,10 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
   }) async {
     // Rows changed after this point are newer than the data read below.
     final revision = _rowChanges.revision;
+    // Summaries: list rows hold no message history (it is never shown here),
+    // so loading the list no longer decodes every message of every chat.
     final dbConversations =
-        await IsmChatConfig.dbWrapper?.getAllConversations() ?? [];
+        await IsmChatConfig.dbWrapper?.getConversationSummaries() ?? [];
 
     if (dbConversations.isEmpty == true) {
       _controller.conversations.clear();
@@ -86,8 +88,17 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     // falls back to "Conversation created" even though real messages exist in DB.
     final updatedConversations = <IsmChatConversationModel>[];
     for (final conv in dbConversations) {
-      final repaired = _withRepairedPreview(conv);
-      updatedConversations.add(repaired ?? conv);
+      // Only a chat whose preview is wrong is read in full, to rebuild it.
+      final full = _previewNeedsRepair(conv)
+          ? await IsmChatConfig.dbWrapper?.getConversation(
+              conv.conversationId ?? '',
+            )
+          : null;
+      final repaired = full == null ? null : _withRepairedPreview(full);
+      // The row keeps the summary's messages: a list row needs no history.
+      updatedConversations.add(
+        repaired?.copyWith(messages: conv.messages) ?? conv,
+      );
       if (repaired == null) continue;
       // Persist so next restart also shows correct preview. Repaired again
       // from the latest stored row (in the write queue): this snapshot can be
@@ -184,6 +195,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
   ///   to update the row once saved.
   /// - [save] makes the same change to the stored conversation, with the same
   ///   rules as [IsmChatDBWrapper.updateConversation].
+  /// - [scope] picks the stored messages [save] receives (all by default).
   ///
   /// Only a row already in [conversations] changes, so an active search stays
   /// as it is. Returns the saved conversation, or null if nothing was written.
@@ -193,6 +205,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       IsmChatConversationModel? stored,
     ) save,
     IsmChatConversationModel Function(IsmChatConversationModel row)? show,
+    IsmChatMessageScope scope = IsmChatMessageScope.all,
   }) async {
     final shown = show != null && _replaceRow(conversationId, show);
     final startedAt = _rowChanges.revision;
@@ -203,6 +216,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     try {
       saved = await IsmChatConfig.dbWrapper?.updateConversation(
         conversationId: conversationId,
+        scope: scope,
         update: save,
       );
     } finally {
@@ -217,8 +231,10 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     }
     if (saved == null || !isLatest || isClosed) return saved;
 
-    final row = (_withRepairedPreview(saved) ?? saved)
-        .normalizeOpponentDetails();
+    // A preview repair needs the whole history; a scoped save loaded only a
+    // few rows, so its row is repaired at the next list load instead.
+    final repaired = scope.loadsAll ? _withRepairedPreview(saved) : null;
+    final row = (repaired ?? saved).normalizeOpponentDetails();
     if (!_replaceRow(conversationId, (_) => row) &&
         _conversationsFromDbRun != null) {
       // Not on screen yet, and the running reload may have read it too early.
@@ -278,11 +294,12 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       !IsmChatConversationPinCoordinator.isStatusMessage(message) &&
       message.isVisibleInGroupChat(conversation);
 
-  /// [conv] with its preview rebuilt from its stored messages, or null when
-  /// the preview is already right.
-  IsmChatConversationModel? _withRepairedPreview(
-    IsmChatConversationModel conv,
-  ) {
+  /// Whether [conv]'s list preview must be rebuilt from its messages.
+  ///
+  /// Reads only the preview and the stored row it points at, so a summary
+  /// (see [IsmChatDBWrapper.getConversationSummaries]) answers it the same as
+  /// the full conversation.
+  bool _previewNeedsRepair(IsmChatConversationModel conv) {
     final messagesMap = conv.messages;
     final lastPreview = conv.lastMessageDetails;
     var needsRecompute = (lastPreview == null) ||
@@ -309,6 +326,16 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
         }
       }
     }
+    return needsRecompute;
+  }
+
+  /// [conv] with its preview rebuilt from its stored messages, or null when
+  /// the preview is already right.
+  IsmChatConversationModel? _withRepairedPreview(
+    IsmChatConversationModel conv,
+  ) {
+    final messagesMap = conv.messages;
+    final needsRecompute = _previewNeedsRepair(conv);
 
     // Empty [messages] is normal for chats not opened yet — keep API/DB preview.
     // Cleared chats null [lastMessageDetails] via [withClearedMessageHistory].
@@ -565,18 +592,6 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       );
     }
 
-    // List pull-to-refresh completes via [IsmChatPullToRefresh] — do not call
-    // [refreshController] here (detached controllers can confuse scroll physics).
-    if (origin == ApiCallOrigin.loadMore) {
-      if (chats.isEmpty) {
-        _controller.refreshController.loadNoData();
-        _controller.refreshControllerOnEmptyList.loadNoData();
-      } else {
-        _controller.refreshController.loadComplete();
-        _controller.refreshControllerOnEmptyList.loadComplete();
-      }
-    }
-
     // Always fallback to local filtering.
     //
     // Reason:
@@ -615,14 +630,17 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       chatLimit: chatLimit,
     );
 
-    _controller.searchConversationList = response;
-
-    if (origin == ApiCallOrigin.referesh) {
-      _controller.searchConversationrefreshController.refreshCompleted(
-        resetFooterState: true,
-      );
-    } else if (origin == ApiCallOrigin.loadMore) {
-      _controller.searchConversationrefreshController.loadComplete();
+    if (origin == ApiCallOrigin.loadMore) {
+      // The next page goes after the ones shown; it used to replace them.
+      final shown = {
+        for (final c in _controller.searchConversationList) c.conversationId,
+      };
+      _controller.searchConversationList = [
+        ..._controller.searchConversationList,
+        ...response.where((c) => !shown.contains(c.conversationId)),
+      ];
+    } else {
+      _controller.searchConversationList = response;
     }
     _controller.isConversationsLoading = false;
     return response;
@@ -772,7 +790,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
 
     // Persist metadata against the latest stored row, inside the write
     // queue. The caller's copy (often the chat-list snapshot) can be older
-    // than Hive: saving its messages as-is erased rows MQTT inserted since,
+    // than the local DB: saving its messages as-is erased rows MQTT inserted since,
     // and a metadata-only patch without messages wiped them all.
     await IsmChatConfig.dbWrapper?.updateConversation(
       conversationId: nextConversationId,

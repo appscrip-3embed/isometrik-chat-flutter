@@ -1,5 +1,5 @@
 // SDK-internal: intentionally NOT exported from the package barrel, so the
-// emitter, masker and media Dio factory are not public API. Import it with
+// emitter, masker and media downloader are not public API. Import it with
 // `package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart`.
 import 'dart:async';
 import 'dart:convert';
@@ -7,7 +7,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -197,7 +196,6 @@ abstract final class IsmChatSdkEvents {
         error is http.ClientException) {
       return IsmChatEventErrorType.socket;
     }
-    if (error is DioException) return _dioErrorType(error);
     return IsmChatEventErrorType.exception;
   }
 
@@ -217,9 +215,6 @@ abstract final class IsmChatSdkEvents {
       raw = error.message; // not source: it holds the payload text
     } else if (error is TimeoutException) {
       raw = error.message ?? 'timed out';
-    } else if (error is DioException) {
-      final status = error.response?.statusCode;
-      raw = status == null ? error.type.name : '${error.type.name} $status';
     } else if (error is IsmChatSdkException) {
       raw = error.message;
     } else {
@@ -263,59 +258,113 @@ abstract final class IsmChatSdkEvents {
   }
 
   static String? _nonEmpty(String? s) => (s == null || s.isEmpty) ? null : s;
-
-  static IsmChatEventErrorType _dioErrorType(DioException e) {
-    // Name-based so a dio upgrade that adds enum values still compiles.
-    switch (e.type.name) {
-      case 'connectionTimeout':
-      case 'sendTimeout':
-      case 'receiveTimeout':
-      case 'transformTimeout':
-        return IsmChatEventErrorType.timeout;
-      case 'connectionError':
-      case 'badCertificate':
-        return IsmChatEventErrorType.socket;
-      case 'badResponse':
-        return errorTypeForStatus(e.response?.statusCode ?? 400);
-      default:
-        final inner = e.error;
-        if (inner is SocketException || inner is TlsException) {
-          return IsmChatEventErrorType.socket;
-        }
-        return IsmChatEventErrorType.exception;
-    }
-  }
 }
 
-/// Dio for media downloads, with an error hook that emits
-/// `media_download_failed` (`source: media`).
+/// Media downloads over [http], streamed to disk. A failure emits
+/// `media_download_failed` (`source: media`), without the URL.
 abstract final class IsmChatMediaHttp {
-  static Dio createDio([BaseOptions? options]) =>
-      Dio(options)..interceptors.add(errorInterceptor());
+  /// Downloads [url] to [path] and returns the file.
+  ///
+  /// Bytes are written to `<path>.part` as they arrive and moved into place
+  /// once complete, so a failed download leaves nothing behind and memory
+  /// stays flat whatever the size. [onProgress] gets the bytes so far and the
+  /// total, when the server sends one. Gives up when the server does not
+  /// answer within [connectTimeout], or when no bytes arrive for
+  /// [idleTimeout]; a slow download that keeps moving is never cut off.
+  /// Throws on any failure.
+  static Future<File> download(
+    String url,
+    String path, {
+    void Function(int received, int? total)? onProgress,
+    Duration connectTimeout = const Duration(seconds: 30),
+    Duration idleTimeout = const Duration(seconds: 60),
+    http.Client? client,
+  }) async {
+    final httpClient = client ?? http.Client();
+    final part = File('$path.part');
+    final abort = Completer<void>();
+    Timer? watchdog;
+    var stalled = false;
+    void kick(Duration timeout) {
+      watchdog?.cancel();
+      watchdog = Timer(timeout, () {
+        stalled = true;
+        if (!abort.isCompleted) abort.complete();
+      });
+    }
 
-  /// Exposed for tests.
-  static InterceptorsWrapper errorInterceptor() => InterceptorsWrapper(
-        onError: (err, handler) {
-          reportDownloadError(err);
-          handler.next(err);
-        },
+    int? status;
+    try {
+      kick(connectTimeout);
+      final response = await httpClient.send(
+        http.AbortableRequest('GET', Uri.parse(url), abortTrigger: abort.future),
       );
+      status = response.statusCode;
+      if (status < 200 || status >= 300) {
+        unawaited(response.stream.listen(null).cancel());
+        throw http.ClientException('HTTP $status');
+      }
+      final total = response.contentLength;
+      var received = 0;
+      kick(idleTimeout);
+      final sink = part.openWrite();
+      try {
+        // addStream pauses the response while the disk catches up.
+        await sink.addStream(
+          response.stream.map((chunk) {
+            received += chunk.length;
+            kick(idleTimeout);
+            onProgress?.call(received, total);
+            return chunk;
+          }),
+        );
+      } finally {
+        await sink.close();
+      }
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+      return await part.rename(path);
+    } catch (e, st) {
+      final timeout = stalled ? TimeoutException('Download stalled') : null;
+      final error = timeout ?? e;
+      reportDownloadError(
+        error,
+        statusCode: status != null && status >= 300 ? status : null,
+        stackTrace: st,
+      );
+      try {
+        if (await part.exists()) await part.delete();
+      } on FileSystemException catch (_) {
+        // Best effort: the temp directory is cleared by the OS.
+      }
+      if (timeout != null) throw timeout;
+      rethrow;
+    } finally {
+      watchdog?.cancel();
+      if (client == null) httpClient.close();
+    }
+  }
 
-  /// Emits `media_download_failed` for [err]. User cancellation is ignored.
-  /// The media URL and request options are never forwarded.
-  static void reportDownloadError(DioException err) {
-    if (err.type == DioExceptionType.cancel) return;
+  /// Emits `media_download_failed` for [error]. [statusCode] is the HTTP
+  /// status of a refused download. The media URL is never forwarded.
+  static void reportDownloadError(
+    Object error, {
+    int? statusCode,
+    StackTrace? stackTrace,
+  }) {
     if (!IsmChatSdkEvents.enabled) return;
     IsmChatSdkEvents.emit(IsmChatSdkEvent(
       source: IsmChatEventSource.media,
       name: 'media_download_failed',
       isError: true,
-      method: err.requestOptions.method,
-      statusCode: err.response?.statusCode,
-      errorType: IsmChatSdkEvents.errorTypeFor(err),
-      message: IsmChatSdkEvents.sanitizeMessage(err),
-      exception: IsmChatSdkEvents.sanitizeException(err),
-      stackTrace: err.stackTrace,
+      method: 'GET',
+      statusCode: statusCode,
+      errorType: statusCode != null
+          ? IsmChatSdkEvents.errorTypeForStatus(statusCode)
+          : IsmChatSdkEvents.errorTypeFor(error),
+      message: IsmChatSdkEvents.sanitizeMessage(error),
+      exception: IsmChatSdkEvents.sanitizeException(error),
+      stackTrace: stackTrace,
     ));
   }
 }

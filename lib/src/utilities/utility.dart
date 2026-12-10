@@ -7,7 +7,6 @@ import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:crypto/crypto.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -1087,36 +1086,29 @@ class IsmChatUtility {
         fallbackExtension,
       );
       final path = join(Directory.systemTemp.path, resolvedName);
-      final dio = IsmChatMediaHttp.createDio();
-      final res = await dio.download(
+      final file = await IsmChatMediaHttp.download(
         url,
         path,
-        onReceiveProgress: (count, total) async {
-          if (total <= 0) return;
-          var percentage = ((count / total) * 100).floor();
-          downloadProgrees.call(percentage);
+        onProgress: (count, total) {
+          if (total == null || total <= 0) return;
+          downloadProgrees.call(((count / total) * 100).floor());
         },
       );
-      if (res.statusCode == 200) {
-        final file = File(path);
-        if (!await file.exists() || await file.length() == 0) {
-          showToast('Unable to save media');
-          return;
-        }
-
-        if (isVideo) {
-          await _putVideoToGallery(path, albumName: albumName);
-        } else {
-          await Gal.putImage(
-            path,
-            album: albumName ?? 'IsmChat',
-          );
-        }
-
-        IsmChatUtility.showToast('Save your media');
-      } else {
+      if (await file.length() == 0) {
         showToast('Unable to save media');
+        return;
       }
+
+      if (isVideo) {
+        await _putVideoToGallery(path, albumName: albumName);
+      } else {
+        await Gal.putImage(
+          path,
+          album: albumName ?? 'IsmChat',
+        );
+      }
+
+      IsmChatUtility.showToast('Save your media');
     } on GalException catch (e, st) {
       IsmChatLog.error('downloadMediaFromNetworkPath Gal error: $e', st);
       showToast('Unable to save media');
@@ -1321,28 +1313,16 @@ class IsmChatUtility {
     void Function(int)? onProgress,
   }) async {
     final tempPath = join(Directory.systemTemp.path, fileName);
-    final dio = IsmChatMediaHttp.createDio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 30),
-        receiveTimeout: const Duration(seconds: 120),
-      ),
-    );
-    final response = await dio.download(
+    final file = await IsmChatMediaHttp.download(
       url,
       tempPath,
-      deleteOnError: true,
-      onReceiveProgress: (count, total) {
-        if (total > 0) {
+      onProgress: (count, total) {
+        if (total != null && total > 0) {
           onProgress?.call(((count / total) * 100).floor());
         }
       },
     );
-    if (response.statusCode != 200) {
-      throw Exception('Download failed (${response.statusCode})');
-    }
-
-    final file = File(tempPath);
-    if (!await file.exists() || await file.length() == 0) {
+    if (await file.length() == 0) {
       throw Exception('Downloaded file is empty');
     }
     return file;

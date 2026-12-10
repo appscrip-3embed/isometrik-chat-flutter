@@ -45,7 +45,7 @@ class IsmChatConversationSearchView extends StatelessWidget {
           backgroundColor:
               IsmChatConfig.chatTheme.chatPageTheme?.backgroundColor ??
                   IsmChatColors.whiteColor,
-          body: IsmChatPullToRefresh(
+          body: _sized(IsmChatPullToRefresh(
             onRefresh: _onRefresh,
             onLoading: _onLoading,
             child: controller.isConversationsLoading
@@ -63,13 +63,16 @@ class IsmChatConversationSearchView extends StatelessWidget {
                               text: IsmChatStrings.noResultsFound,
                             ),
                       )
-                    : SizedBox(
-                    height: IsmChatProperties.conversationProperties.height ??
-                        IsmChatDimens.percentHeight(1),
-                    child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: controller.searchConversationList.length,
+                    // The list itself, not wrapped: pulls and scrolls must
+                    // reach the refresher.
+                    : ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: controller.searchConversationList.length + 1,
                         itemBuilder: (context, index) {
+                          if (index ==
+                              controller.searchConversationList.length) {
+                            return const RefreshFooter();
+                          }
                           final conversation =
                               controller.searchConversationList[index];
                           return Column(
@@ -143,8 +146,13 @@ class IsmChatConversationSearchView extends StatelessWidget {
                             ],
                           );
                         }),
-                  ),
-                ),
+          )),
         ),
       );
+
+  /// The list at [IsmChatConversationProperties.height], when set.
+  static Widget _sized(Widget child) {
+    final height = IsmChatProperties.conversationProperties.height;
+    return height == null ? child : SizedBox(height: height, child: child);
+  }
 }

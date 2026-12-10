@@ -18,6 +18,22 @@ mixin IsmChatPageSendMessageDocumentMixin {
   /// file_picker 13+ loads bytes via [PlatformFile.readAsBytes] (no `withData`).
   Future<Uint8List> _pickedFileBytes(PlatformFile file) => file.readAsBytes();
 
+  /// What to upload for [file]: on devices the file itself, read while it
+  /// uploads; on web (or without a readable path) its bytes, also returned.
+  Future<({IsmChatUploadBody body, Uint8List? bytes})> _documentUploadSource(
+    PlatformFile file,
+  ) async {
+    final fromFile = await IsmChatUploadBody.file(file.path);
+    if (fromFile != null) return (body: fromFile, bytes: null);
+    final bytes = await _pickedFileBytes(file);
+    return (body: IsmChatUploadBody.bytes(bytes), bytes: bytes);
+  }
+
+  /// Bytes for the PDF page renderer: only web renders from memory, and
+  /// gets its own copy (the renderer may take over the buffer).
+  Uint8List _pdfRenderBytes(Uint8List? bytes) =>
+      kIsWeb && bytes != null ? Uint8List.fromList(bytes) : Uint8List(0);
+
   Future<int> _pickedFileByteLength(PlatformFile file) async {
     final known = file.lengthSync();
     if (known != null) {
@@ -128,19 +144,20 @@ mixin IsmChatPageSendMessageDocumentMixin {
     final localAttachments = <AttachmentModel>[];
     for (var i = 0; i < files.length; i++) {
       final file = files[i];
-      final bytes = await _pickedFileBytes(file);
+      // Web keeps the file as bytes; devices keep its path.
+      final bytes = kIsWeb ? await _pickedFileBytes(file) : null;
       final mediaId = '${sentAt}_$i';
       localAttachments.add(
         AttachmentModel(
           attachmentType: IsmChatMediaType.file,
-          size: bytes.length,
+          size: bytes?.length ?? await _pickedFileByteLength(file),
           name: file.name,
           // Real MIME, not the bare extension. Web reads mimeType with mediaType 3.
           mimeType: mimeTypeForAttachmentExtension(
             file.extension,
             mediaType: IsmChatMediaType.file,
           ),
-          mediaUrl: kIsWeb ? bytes.toString() : file.path,
+          mediaUrl: bytes?.toString() ?? file.path,
           mediaId: mediaId,
           extension: file.extension,
         ),
@@ -201,18 +218,29 @@ mixin IsmChatPageSendMessageDocumentMixin {
             '';
 
     final outgoingAttachments = <Map<String, dynamic>>[];
-    for (var i = 0; i < files.length; i++) {
-      final file = files[i];
-      final map = await _uploadDocumentAttachmentMap(
-        conversationId: conversationId,
-        file: file,
-        mediaId: localAttachments[i].mediaId ?? '${sentAt}_$i',
+    // One progress for all the files, sized up front.
+    final upload = IsmChatUploads.begin(sentAt)
+      ..expect(
+        localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
       );
-      if (map == null) {
-        _markMultipleDocumentUploadFailed(sentAt);
-        return;
+    try {
+      for (var i = 0; i < files.length; i++) {
+        final file = files[i];
+        final map = await _uploadDocumentAttachmentMap(
+          conversationId: conversationId,
+          file: file,
+          mediaId: localAttachments[i].mediaId ?? '${sentAt}_$i',
+          upload: upload,
+        );
+        if (map == null || upload.isCancelled) {
+          _markMultipleDocumentUploadFailed(sentAt);
+          return;
+        }
+        outgoingAttachments.add(map);
       }
-      outgoingAttachments.add(map);
+    } finally {
+      // The files are up; posting the message can no longer be cancelled.
+      IsmChatUploads.end(upload);
     }
 
     await _controller.sendMessage(
@@ -243,6 +271,10 @@ mixin IsmChatPageSendMessageDocumentMixin {
   }
 
   void _markMultipleDocumentUploadFailed(int createdAt) {
+    if (IsmChatUploads.of(createdAt)?.isCancelled == true) {
+      unawaited(_controller._discardCancelledUpload(createdAt));
+      return;
+    }
     _controller.mutateLocalRow(createdAt, (current) {
       current
         ..isUploading = false
@@ -328,15 +360,16 @@ mixin IsmChatPageSendMessageDocumentMixin {
     required String conversationId,
     required PlatformFile file,
     required String mediaId,
+    IsmChatUpload? upload,
   }) async {
     try {
-      final bytes = await _pickedFileBytes(file);
-      final bytesForUpload = Uint8List.fromList(bytes);
+      final source = await _documentUploadSource(file);
       final isPdf = _pickedDocumentIsPdf(file);
       // pdfx throws on docx/xlsx. Office files get a JPEG, same role as
       // web's `{mediaId}-thumb.jpg`.
-      final pdfThumbnail =
-          isPdf ? await _renderPdfPageThumbnail(file, bytesForUpload) : null;
+      final pdfThumbnail = isPdf
+          ? await _renderPdfPageThumbnail(file, _pdfRenderBytes(source.bytes))
+          : null;
       final thumbnailBytes = pdfThumbnail?.bytes ??
           (isPdf ? Uint8List(0) : _officeDocumentThumbnailJpeg(file));
       final thumbnailNameWithExtension =
@@ -353,7 +386,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
           mediaExtension: file.extension ?? (isPdf ? 'pdf' : ''),
           userIdentifier:
               IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
-          bytes: bytesForUpload,
+          body: source.body,
+          upload: upload,
         );
       } else {
         final outcome =
@@ -362,7 +396,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
           nameWithExtension: nameWithExtension,
           mediaType: IsmChatMediaType.file.value,
           mediaId: mediaId,
-          bytes: bytesForUpload,
+          body: source.body,
+          upload: upload,
           isLoading: false,
           conversationType: presignConversationType,
         );
@@ -385,17 +420,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
         return null;
       }
 
-      if (_controller.isBroadcast) {
-        final mediaResponse =
-            await _controller.commonController.updatePresignedUrl(
-          presignedUrl: presignedUrlModel?.presignedUrl,
-          bytes: bytesForUpload,
-          isLoading: false,
-        );
-        if (mediaResponse != 200) {
-          return null;
-        }
-      }
+      // Broadcast: getPresignedUrl has already uploaded the file (it used
+      // to be uploaded a second time here).
 
       var thumbnailUrlPath = '';
       if (thumbnailBytes.isNotEmpty) {
@@ -413,6 +439,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
             userIdentifier:
                 IsmChatConfig.communicationConfig.userConfig.userEmail ?? '',
             bytes: thumbnailBytes,
+            upload: upload,
           );
           thumbnailUrlPath = thumbPresigned?.mediaUrl ?? '';
         } else {
@@ -423,6 +450,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
             mediaType: IsmChatMediaType.image.value,
             mediaId: mediaId,
             bytes: thumbnailBytes,
+            upload: upload,
             isLoading: false,
             isUpdateThumbnail: true,
             conversationType: presignConversationType,
@@ -432,14 +460,6 @@ mixin IsmChatPageSendMessageDocumentMixin {
           }
           thumbPresigned = thumbOutcome.presigned;
           thumbnailUrlPath = thumbPresigned?.thumbnailUrl ?? '';
-        }
-
-        if (thumbnailUrlPath.isNotEmpty && _controller.isBroadcast) {
-          await _controller.commonController.updatePresignedUrl(
-            presignedUrl: thumbPresigned?.presignedUrl,
-            bytes: thumbnailBytes,
-            isLoading: false,
-          );
         }
         }
       }
@@ -463,7 +483,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
           mediaType: IsmChatMediaType.file,
         ),
         'extension': file.extension ?? (isPdf ? 'pdf' : ''),
-        'size': bytes.length,
+        'size': source.body.length,
         // 3 = doc. 0 is image and must not be sent for a document.
         'attachmentType': IsmChatMediaType.file.value,
         if (forceUploadOnMessage) 'forceUpload': true,
@@ -479,8 +499,8 @@ mixin IsmChatPageSendMessageDocumentMixin {
     required String conversationId,
     required PlatformFile file,
   }) async {
-    final bytes = await _pickedFileBytes(file);
-    final fileBytes = bytes.length;
+    final source = await _documentUploadSource(file);
+    final fileBytes = source.body.length;
     final allowed = await IsmChatStorageQuotaGuard.ensureAttachmentSizeAllowed(
       fileBytes: fileBytes,
     );
@@ -490,10 +510,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
     final mediaId = sentAt.toString();
     final isPdf = _pickedDocumentIsPdf(file);
     final pdfThumbnail = isPdf
-        ? await _renderPdfPageThumbnail(
-            file,
-            Uint8List.fromList(bytes),
-          )
+        ? await _renderPdfPageThumbnail(file, _pdfRenderBytes(source.bytes))
         : null;
     final thumbnailBytes = pdfThumbnail?.bytes ??
         (isPdf ? null : _officeDocumentThumbnailJpeg(file));
@@ -513,13 +530,13 @@ mixin IsmChatPageSendMessageDocumentMixin {
         AttachmentModel(
           attachmentType: IsmChatMediaType.file,
           thumbnailUrl: thumbnailBytes?.toString(),
-          size: bytes.length,
+          size: fileBytes,
           name: nameWithExtension,
           mimeType: mimeTypeForAttachmentExtension(
             file.extension,
             mediaType: IsmChatMediaType.file,
           ),
-          mediaUrl: kIsWeb ? bytes.toString() : file.path,
+          mediaUrl: source.bytes?.toString() ?? file.path,
           mediaId: mediaId,
           extension: file.extension,
         )
@@ -579,7 +596,7 @@ mixin IsmChatPageSendMessageDocumentMixin {
     // Note: ismPostMediaUrl is provided by send_message_media mixin
     await _controller.ismPostMediaUrl(
       imageAndFile: false,
-      bytes: bytes,
+      body: source.body,
       createdAt: sentAt,
       ismChatChatMessageModel: documentMessage,
       mediaId: mediaId,

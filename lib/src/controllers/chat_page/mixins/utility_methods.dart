@@ -66,6 +66,8 @@ mixin IsmChatPageUtilityMethodsMixin on GetxController {
   /// Adds a freshly built outgoing [message] to whichever list should show it:
   /// the open thread panel for a thread reply, otherwise the channel list.
   void addLocalOutgoingRow(IsmChatMessageModel message) {
+    // Replying means the unread messages were seen.
+    _controller._unreadDividerKey = null;
     if (IsmChatThreadCoordinator.isThreadTargetedEcho(message)) {
       final thread = IsmChatThreadController.instance;
       if (thread != null && thread.addLocalReply(message)) {
@@ -131,6 +133,26 @@ mixin IsmChatPageUtilityMethodsMixin on GetxController {
           onlyUnsent: onlyUnsent,
         ) ??
         false;
+  }
+
+  /// Removes the un-sent local row created at [sentAt], wherever it lives.
+  /// Returns whether a row was removed.
+  bool removeLocalOutgoingRow(int sentAt) {
+    bool matches(IsmChatMessageModel row) =>
+        row.sentAt == sentAt && row.messageId?.isEmpty == true;
+
+    final index = _controller.messages.indexWhere(matches);
+    if (index != -1) {
+      _controller.messages = List.of(_controller.messages)..removeAt(index);
+      _generateIndexedMessageList();
+      _controller.update();
+      return true;
+    }
+    final thread = IsmChatThreadController.instance;
+    if (thread == null) return false;
+    final before = thread.replies.length;
+    thread.replies.removeWhere(matches);
+    return thread.replies.length != before;
   }
 
   /// Updates the indexed message list mapping.

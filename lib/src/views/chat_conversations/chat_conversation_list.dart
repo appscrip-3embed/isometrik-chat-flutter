@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 /// `ChatConversationList` can be used to show the list of all the conversations user has done.
 class IsmChatConversationList extends StatelessWidget {
@@ -73,7 +72,7 @@ class IsmChatConversationList extends StatelessWidget {
   }
 }
 
-/// One stable [ListView] under [SmartRefresher] so [conversationScrollController]
+/// One stable [ListView] under [IsmChatPullToRefresh] so [conversationScrollController]
 /// is not re-bound after pull-to-refresh (GetX used to rebuild a new list).
 class _ConversationPullRefresh extends StatefulWidget {
   const _ConversationPullRefresh({
@@ -126,8 +125,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     super.dispose();
   }
 
-  int _itemCount(List<IsmChatConversationModel> items) =>
-      items.isNotEmpty ? items.length : 1;
+  /// The conversations, then the load-more footer; or one placeholder.
+  int _itemCount(List<IsmChatConversationModel> items) => items.isEmpty
+      ? 1
+      : items.length + (widget.enablePullToRefresh ? 1 : 0);
 
   double _placeholderExtent(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -217,7 +218,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
         parent: ClampingScrollPhysics(),
       ),
       separatorBuilder: (context, index) {
-        if (showingPlaceholder) return const SizedBox.shrink();
+        // None before the load-more footer either.
+        if (showingPlaceholder || index >= items.length - 1) {
+          return const SizedBox.shrink();
+        }
         return IsmChatProperties.conversationProperties.conversationDivider ??
             IsmChatDimens.boxHeight2;
       },
@@ -226,6 +230,7 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
         if (showingPlaceholder) {
           return _placeholderTile(context);
         }
+        if (index == items.length) return const RefreshFooter();
         return _conversationTile(context, items, index);
       },
     );
@@ -239,20 +244,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       return list;
     }
 
-    return RefreshConfiguration(
-      enableScrollWhenRefreshCompleted: true,
-      // Don't reserve footer space when the list is shorter than the screen.
-      hideFooterWhenNotFull: true,
-      child: IsmChatPullToRefresh(
-        header: const RefreshHeader(),
-        footer: const RefreshFooter(),
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: ClampingScrollPhysics(),
-        ),
-        onRefresh: widget.onRefresh,
-        onLoading: widget.onLoading,
-        child: list,
-      ),
+    return IsmChatPullToRefresh(
+      onRefresh: widget.onRefresh,
+      onLoading: widget.onLoading,
+      child: list,
     );
   }
 }

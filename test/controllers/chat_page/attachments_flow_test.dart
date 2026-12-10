@@ -290,4 +290,62 @@ void main() {
     await settle(tester, rounds: 2);
     expect(ctx.api.requestsTo('/chat/message', method: 'POST'), isEmpty);
   }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('cancelling an upload removes the message for good',
+      (tester, ctx) async {
+    await tester.runAsync(
+      () => ctx.db!.saveConversation(conversation: directConversation()),
+    );
+    await _seed(ctx);
+    // A slow upload, so there is time to cancel it.
+    ctx.api.on(
+      'PUT',
+      '/upload',
+      const FakeResponse('{}', delay: Duration(seconds: 2)),
+    );
+    const sentAt = 5150;
+    final msg = message(
+      customType: IsmChatCustomMessageType.image,
+      attachments: [attachment(IsmChatMediaType.image)],
+      sentAt: sentAt,
+    )
+      ..messageId = ''
+      ..isUploading = true;
+    ctx.page.messages.add(msg);
+    await tester.runAsync(
+      () => ctx.db!.saveMessage(msg, IsmChatDbBox.pending),
+    );
+
+    var done = false;
+    ctx.page
+        .ismPostMediaUrl(
+          ismChatChatMessageModel: msg,
+          notificationBody: 'photo',
+          notificationTitle: kMeName,
+          nameWithExtension: 'a.jpg',
+          createdAt: sentAt,
+          mediaType: IsmChatMediaType.image.value,
+          bytes: Uint8List.fromList(const [1, 2, 3]),
+          imageAndFile: true,
+          mediaId: '$sentAt',
+        )
+        .whenComplete(() => done = true);
+    await pumpUntil(tester, () => IsmChatUploads.of(sentAt) != null);
+    IsmChatUploads.cancel(sentAt);
+    await pumpUntil(tester, () => done);
+    await settle(tester, rounds: 2);
+
+    expect(ctx.page.messages.where((m) => m.sentAt == sentAt), isEmpty);
+    expect(IsmChatUploads.of(sentAt), isNull);
+    expect(ctx.api.requestsForPath('/chat/message', method: 'POST'), isEmpty);
+    // Gone from the unsent queue too: a reconnect will not upload it again.
+    final pending = await tester.runAsync(
+      () => ctx.db!.getConversation(
+        kDirectConversationId,
+        dbBox: IsmChatDbBox.pending,
+      ),
+    );
+    expect(pending?.messages?.values.where((m) => m.sentAt == sentAt) ?? [],
+        isEmpty);
+  }, setUpApi: (api) => api.registerSendDefaults());
 }

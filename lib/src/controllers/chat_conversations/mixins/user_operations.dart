@@ -45,7 +45,7 @@ mixin IsmChatConversationsUserOperationsMixin on GetxController {
     }
     if (conversationId.isEmpty) return;
 
-    // Persists messagingDisabled=false and removes banner rows in Hive.
+    // Persists messagingDisabled=false and removes banner rows in the local DB.
     await IsmChatBlockUnblockCoordinator.applyUnblock(
       conversationId: conversationId,
       syncServerMetadataClear: true,

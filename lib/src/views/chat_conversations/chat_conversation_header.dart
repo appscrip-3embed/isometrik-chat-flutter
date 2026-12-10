@@ -244,7 +244,7 @@ class _MoreIcon extends StatelessWidget {
           conversationTypeList[index - 6].goToRoute();
         }
       },
-      itemBuilder: (_) => [
+      itemBuilder: (menuContext) => [
         if (IsmChatProperties
             .conversationProperties.enableManageStorageInChatListMenu) ...[
           PopupMenuItem(
@@ -262,7 +262,7 @@ class _MoreIcon extends StatelessWidget {
                   IsmChatProperties
                       .conversationProperties.storageQuotaListBannerProperties
                       .resolveMenuLabel(
-                    _,
+                    menuContext,
                     Get.isRegistered<IsmChatStorageQuotaController>()
                         ? Get.find<IsmChatStorageQuotaController>().usage
                         : null,

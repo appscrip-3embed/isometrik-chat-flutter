@@ -337,6 +337,11 @@ class IsmChatStrings {
   static String threadReplyCountLabel(int count) =>
       '$count ${count == 1 ? threadReplySingular : threadReplyPlural}';
 
+  /// `3 unread messages` / `1 unread message`: the divider above the first
+  /// message that was unread when the chat opened.
+  static String unreadMessagesLabel(int count) =>
+      '$count ${IsmChatL10n.get(count == 1 ? 'unreadMessageSingular' : 'unreadMessagePlural')}';
+
   static String get threadNoReplies => IsmChatL10n.get('threadNoReplies');
   static String get threadAlsoSendToChannel =>
       IsmChatL10n.get('threadAlsoSendToChannel');

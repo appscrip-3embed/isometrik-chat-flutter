@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -13,7 +13,7 @@ import '../helpers/fake_api.dart';
 import '../helpers/test_bootstrap.dart';
 
 /// Covers the `IsmChatConfig.onEvent` plumbing: sanitizing, dedupe, topic
-/// hashing, debug-log masking, the media Dio hook and repository events.
+/// hashing, debug-log masking, media downloads and repository events.
 void main() {
   late List<IsmChatSdkEvent> events;
 
@@ -194,25 +194,66 @@ void main() {
     });
   });
 
-  group('media download hook', () {
-    DioException dioError(DioExceptionType type, {int? status}) {
-      final options = RequestOptions(
-        path: 'https://cdn.test/media/secret-file.jpg?sig=abc',
-        headers: {'userToken': 'tok-secret'},
-      );
-      return DioException(
-        requestOptions: options,
-        type: type,
-        response: status == null
-            ? null
-            : Response(requestOptions: options, statusCode: status),
-      );
-    }
+  group('media download', () {
+    late Directory dir;
+    late HttpServer server;
+    late Future<void> Function(HttpRequest request) handle;
+    HttpOverrides? overrides;
 
-    test('emits media_download_failed without the URL', () {
-      IsmChatMediaHttp.reportDownloadError(
-        dioError(DioExceptionType.badResponse, status: 403),
+    setUp(() async {
+      // The test binding answers every request with 400; these talk to a
+      // real local server.
+      overrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      dir = await Directory.systemTemp.createTemp('ism_download_');
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+        ..listen((request) => handle(request));
+    });
+
+    tearDown(() async {
+      HttpOverrides.global = overrides;
+      await server.close(force: true);
+      await dir.delete(recursive: true);
+    });
+
+    String url() => 'http://127.0.0.1:${server.port}/media/secret.jpg?sig=abc';
+
+    test('streams to the file, with progress, leaving no temp file', () async {
+      final bytes = List<int>.generate(300 * 1024, (i) => i % 251);
+      handle = (request) async {
+        request.response.contentLength = bytes.length;
+        for (var i = 0; i < bytes.length; i += 64 * 1024) {
+          request.response.add(bytes.sublist(i, min(i + 64 * 1024, bytes.length)));
+          await request.response.flush();
+        }
+        await request.response.close();
+      };
+      final seen = <int>[];
+      final file = await IsmChatMediaHttp.download(
+        url(),
+        '${dir.path}/photo.jpg',
+        onProgress: (received, total) {
+          expect(total, bytes.length);
+          seen.add(received);
+        },
       );
+      expect(await file.readAsBytes(), bytes);
+      expect(seen.last, bytes.length);
+      expect(File('${dir.path}/photo.jpg.part').existsSync(), isFalse);
+      expect(events, isEmpty);
+    });
+
+    test('a refused download reports its status, without the URL', () async {
+      handle = (request) async {
+        request.response.statusCode = 403;
+        request.response.write('denied');
+        await request.response.close();
+      };
+      await expectLater(
+        IsmChatMediaHttp.download(url(), '${dir.path}/photo.jpg'),
+        throwsA(isA<http.ClientException>()),
+      );
+      expect(dir.listSync(), isEmpty);
       final e = events.single;
       expect(e.source, IsmChatEventSource.media);
       expect(e.name, 'media_download_failed');
@@ -221,29 +262,39 @@ void main() {
       expect(e.endpoint, isNull);
       expect(e.exception, isA<IsmChatSdkException>());
       final dump = '${e.toMap()} ${e.exception}';
-      expect(dump, isNot(contains('cdn.test')));
-      expect(dump, isNot(contains('tok-secret')));
+      expect(dump, isNot(contains('127.0.0.1')));
+      expect(dump, isNot(contains('sig=abc')));
+    });
+
+    test('a stalled download times out and leaves nothing', () async {
+      handle = (request) async {
+        request.response
+          ..contentLength = 1000
+          ..add(List<int>.filled(10, 1));
+        await request.response.flush();
+        // Never sends the rest.
+      };
+      await expectLater(
+        IsmChatMediaHttp.download(
+          url(),
+          '${dir.path}/clip.mp4',
+          idleTimeout: const Duration(milliseconds: 300),
+        ).timeout(const Duration(seconds: 10)),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(dir.listSync(), isEmpty);
+      expect(events.single.errorType, IsmChatEventErrorType.timeout);
     });
 
     test('maps timeouts and connection errors', () {
+      IsmChatMediaHttp.reportDownloadError(TimeoutException('slow'));
       IsmChatMediaHttp.reportDownloadError(
-          dioError(DioExceptionType.receiveTimeout));
-      IsmChatMediaHttp.reportDownloadError(
-          dioError(DioExceptionType.connectionError));
+        const SocketException('refused'),
+      );
       expect(events.map((e) => e.errorType), [
         IsmChatEventErrorType.timeout,
         IsmChatEventErrorType.socket,
       ]);
-    });
-
-    test('user cancellation is not reported', () {
-      IsmChatMediaHttp.reportDownloadError(dioError(DioExceptionType.cancel));
-      expect(events, isEmpty);
-    });
-
-    test('createDio installs the hook', () {
-      final dio = IsmChatMediaHttp.createDio();
-      expect(dio.interceptors.whereType<InterceptorsWrapper>(), isNotEmpty);
     });
   });
 

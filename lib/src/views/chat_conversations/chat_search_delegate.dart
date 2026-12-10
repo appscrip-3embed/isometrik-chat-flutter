@@ -60,12 +60,12 @@ class IsmChatSearchDelegate extends SearchDelegate<void> {
           : SizedBox(
               child: ListView.builder(
                 itemCount: _controller.suggestions.length,
-                itemBuilder: (_, index) {
+                itemBuilder: (itemContext, index) {
                   var conversation = _controller.suggestions[index];
                   return GestureDetector(
                     onTap: () async {
                       await _controller.updateLocalConversation(conversation);
-                      onChatTap(_, conversation, false);
+                      onChatTap(itemContext, conversation, false);
                     },
                     child: IsmChatConversationCard(
                       _controller.suggestions[index],

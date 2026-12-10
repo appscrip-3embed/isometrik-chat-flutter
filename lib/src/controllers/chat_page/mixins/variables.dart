@@ -172,12 +172,35 @@ mixin IsmChatPageVariablesMixin on GetxController {
 
   /// Bumped when the open chat inserts a message or saves its message map.
   ///
-  /// Message loading records this before reading Hive and ignores that
+  /// Message loading records this before reading the local DB and ignores that
   /// snapshot if the counter moved, so a burst of group MQTT events cannot
   /// replace the list with an older copy.
   int _messagesGeneration = 0;
   int get messagesGeneration => _messagesGeneration;
   void bumpMessagesGeneration() => _messagesGeneration++;
+
+  /// Bumped each time a database read replaces [messages].
+  ///
+  /// An incoming message shown in memory needs no reload from the database,
+  /// unless a read replaced the list between showing it and saving it: that
+  /// read could have missed it.
+  int _messagesReplacedFromDb = 0;
+
+  /// The chat's unread count when it opened, before it is marked read.
+  int unreadAtOpen = 0;
+
+  /// The chat's last message when it opened: the divider is placed once the
+  /// list holds it (an earlier read can still miss the new messages).
+  String _unreadThroughMessageId = '';
+
+  /// The row the unread divider sits above, fixed once placed.
+  String? _unreadDividerKey;
+  bool _unreadDividerPlaced = false;
+
+  /// [IsmChatMessageModel.listWidgetKey] of the first message that was
+  /// unread when the chat opened; null when there is no divider.
+  String? get unreadDividerKey => _unreadDividerKey;
+  int get messagesReplacedFromDb => _messagesReplacedFromDb;
 
   /// Coalesces scheduleMessagesReload so a burst schedules one DB reload.
   Timer? _messagesReloadTimer;
@@ -562,9 +585,6 @@ mixin IsmChatPageVariablesMixin on GetxController {
   List<Emoji> reactions = [];
 
   bool didReactedLast = false;
-
-  /// Media Dio with the SDK's `media_download_failed` error hook.
-  final Dio dio = IsmChatMediaHttp.createDio();
 
   final ismChatDebounce = IsmChatDebounce();
 

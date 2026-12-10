@@ -6,6 +6,9 @@ analyzer:
     - lib/domain/entities/*.dart
     - lib/domain/entities/models/*.dart
     - lib/app/utils/strings/polyglot.dart
+    - build/**
+    - android/**
+    - ios/**
   # strong-mode:
   # implicit-casts: false
   # implicit-dynamic: true

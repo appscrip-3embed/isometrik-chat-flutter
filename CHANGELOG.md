@@ -1,6 +1,58 @@
 ## Unreleased
 
+### Breaking
+
+- **Flutter 3.38 / Dart 3.10 or later.** Needed by the SQLite engine, which
+  ships its native library through build hooks.
+- **`IsmChatDBWrapper` no longer exposes Hive types.** `collection`,
+  `chatConversationBox` and `pendingMessageBox` are removed.
+  `userDetailsBox` is now an `IsmChatKeyValueBox` with the same methods
+  (`get`, `put`, `delete`, `deleteAll`, `getAll`, `getAllKeys`, `clear`), so
+  code calling them keeps compiling.
+- **`dio` and `pull_to_refresh` are no longer dependencies.** Apps that
+  import either without declaring it must add it to their own pubspec.
+  - `IsmChatPageController.dio` is removed (it was unused).
+  - `IsmChatConversationsController.refreshController`,
+    `refreshControllerOnEmptyList` and `searchConversationrefreshController`,
+    and `IsmChatBroadcastController.refreshController`, are removed. They
+    were never attached to a list.
+  - `IsmChatPullToRefresh` keeps its parameters but now runs on Flutter's
+    `RefreshIndicator`. Its child should be the scroll view itself, with
+    always-scrollable physics. A list that wants the load-more spinner puts
+    a `RefreshFooter()` as its last item. `header` now replaces the platform
+    spinner while refreshing.
+- **`http` ^1.5.0** (for aborting an upload).
+- **New dependency `flutter_secure_storage` (10.1 to 11.x)** keeps the
+  database key. With 11.x, Android builds need the API 37 platform (Gradle
+  installs it when the SDK licences are accepted); apps that cannot install
+  it can pin `flutter_secure_storage: ^10.3.0`.
+
 ### Added
+
+- **SQLite local store (drift).** On Android, iOS, macOS, Windows and Linux
+  the chat cache is SQLite on a background isolate (WAL), with conversations
+  and messages as separate, indexed rows. Web keeps Hive (IndexedDB).
+  - `IsmChatMessageScope` and `updateConversation(scope:)` /
+    `getConversation(scope:)`: load only the messages a change reads.
+  - `getConversationSummaries()`: conversations without their history.
+  - `IsmChatDBWrapper.close()` and `storeName`.
+- **Encrypted local database (Android and iOS), opt-in.** An app that adds
+  `hooks: user_defines: sqlite3: source: sqlite3mc` to its own pubspec gets
+  the chat database encrypted with SQLite3MultipleCiphers (MIT, free). The
+  key is random, made on the phone and kept in the Keychain / Keystore; there
+  is nothing to configure. Existing plain databases are encrypted in place
+  with their data. A database the key cannot read (restored onto a new
+  phone) is replaced by a new one that the server refills. The unencrypted
+  Hive copy of older versions is deleted right after the move instead of
+  being kept 14 days. `IsmChatDBWrapper.isEncrypted` reports it. See the README, "Encrypt the
+  local database".
+- **Automatic, safe move from Hive.** The first launch after upgrading moves
+  chats, drafts and unsent messages to SQLite (unsent messages first). It is
+  resumable and idempotent, verifies row counts, skips unreadable rows, and on
+  any failure keeps the app on Hive for that session and retries next launch.
+  Hive's copy is kept 14 days, and cleared at logout. Reported as
+  `db_migration_started` / `db_migration_completed` / `db_migration_failed`
+  through `onEvent`.
 
 - **Error and analytics events (`onEvent`).** New optional
   `IsmChat.i.initialize(onEvent: ...)` / `IsmChatConfig.onEvent` receives an
@@ -59,6 +111,37 @@
 
 ### Changed
 
+- **Uploads stream from disk, with progress and cancel.** Photos, videos,
+  documents and albums are sent in 64 KB chunks straight from the file
+  instead of being read into memory first. A ring on the bubble shows
+  progress; tapping it cancels the upload, which removes the message and its
+  queued retry and restores the chat preview. An upload gives up only after
+  60 s without progress, so large files on slow networks are no longer cut
+  off by a fixed total timeout. New: `IsmChatUploadBody`, `IsmChatUploads`,
+  `IsmChatUploadIndicator`, `IsmChatApiWrapper.upload`.
+- **Unread divider.** A chat opened with unread messages shows an "N unread
+  messages" band above the first of them, and scrolls up to it when they do
+  not fit on screen. It goes away once you send a message. New:
+  `IsmChatUnreadDivider`, `IsmChatStrings.unreadMessagesLabel`.
+- **A new message or receipt no longer rebuilds the whole chat.** The
+  message list is a `CustomScrollView` that shrink-wraps only while the chat
+  is shorter than the screen. An incoming message is added in one update,
+  and read and delivery receipts are applied to the shown messages in place
+  instead of reloading the chat from disk.
+- **Media downloads stream to disk over `http`.** Same
+  `media_download_failed` event; a partial file is never left behind, and a
+  download gives up after 60 s without data rather than at a fixed total.
+
+- **Incoming messages no longer touch the chat's history.** Each one used to
+  decode and re-encode every stored message of its chat (twice), then reload
+  the open chat from disk. It now reads the conversation details plus the
+  few rows it can merge with, writes one row, and the open chat skips the
+  reload when the message is already on screen.
+- **Chat list loads summaries.** Loading the list no longer decodes every
+  message of every chat; list rows no longer hold message history in memory.
+  A chat is read in full only when its preview needs repair.
+- **Receipts, deletes and list sync** read and write only their own rows.
+
 - **Minimum Dart 3.6 / Flutter 3.27.** The code already needed them
   (`Color.withValues`, `PopScope.onPopInvokedWithResult`); older versions
   resolved the package and then failed to compile.
@@ -91,6 +174,23 @@
   are unaffected.
 
 ### Fixed
+
+- **Broadcast documents were uploaded twice** (file and thumbnail each sent
+  a second time).
+- **Global search "load more" replaced the results** with the next page
+  instead of adding it.
+- **Closing the database returned before Hive's files were released**, so
+  deleting or reopening them right after failed.
+- **Logging in again leaked the previous database.** A second `initialize`
+  (the next login) now closes the open store first; before, each login left
+  a background isolate and a database connection running.
+- **Logout left deleted chats readable on disk.** Clearing now rebuilds the
+  SQLite file and empties its log, and truncates the old Hive files instead
+  of only marking their entries deleted (Hive's collection `clear()` kept
+  every old value in the file).
+- **An app rolled back to an older build lost its local cache** until it
+  updated again (the newer database file could not be opened). It now
+  starts a new file; the server refills it.
 
 - **Security.** Attachment names chosen by the sender are reduced to a safe
   file name before saving (`../` could overwrite app files, the chat database
