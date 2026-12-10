@@ -120,6 +120,18 @@ void main() {
     },
   );
 
+  test('close returns only once the Hive files are released', () async {
+    // Hive's BoxCollection.close() does not wait for its boxes. Their files
+    // were still being released after close() returned, so deleting them
+    // right after (as a wipe does) made the late cleanup fail.
+    final db = await IsmChatDBWrapper.create(dbName, dir.path);
+    await db.saveConversation(conversation: directConversation());
+    await db.close();
+    await dir.delete(recursive: true);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    await dir.create();
+  });
+
   test('a second launch does not move again and keeps newer data', () async {
     await seedLegacy();
     var db = await IsmChatDBWrapper.create(dbName, dir.path);

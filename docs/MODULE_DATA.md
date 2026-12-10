@@ -159,6 +159,42 @@ once, before anything reads it:
 Reported through `onEvent` as `db_migration_started`,
 `db_migration_completed` and `db_migration_failed`.
 
+#### Encryption (Android and iOS)
+
+Apps turn it on by selecting SQLite3MultipleCiphers in their own
+`pubspec.yaml` (README, "Encrypt the local database"). Flutter reads that
+setting only from the app's pubspec, never a package's. This package's own
+pubspec selects it too, so the test suite runs on the cipher build.
+
+At each `create()` (`db_wrapper.dart`, `store/sqlite/`):
+
+1. Encrypt only on Android and iOS, and only if the loaded SQLite can
+   (`PRAGMA cipher` returns a row). Otherwise the file stays plain, as before,
+   and a one-line hint is logged.
+2. The key: 32 random bytes as 64 hex digits, made on first use and kept by
+   `IsmChatDbKeyStore` in `flutter_secure_storage`, under its own namespace
+   (Android `storageNamespace`, iOS `accountName`). On iOS it is readable
+   after the first unlock, so background pushes can open the database, and
+   is never copied to backups or another device. If the key cannot be read,
+   no new one is made and the file is left alone; the open fails like any
+   other SQLite failure (Hive before the move, otherwise no cache this
+   session).
+3. Before drift opens the file, `prepareIsmChatSqliteFile` checks it on a
+   short-lived isolate:
+   - plain file: encrypted in place (`journal_mode = DELETE`, then
+     `PRAGMA rekey`), data kept; a crash midway rolls back to the plain file;
+   - encrypted file the key cannot read (`SQLITE_NOTADB`, key lost after a
+     backup restore): deleted and started again. With no key (app removed the
+     setting), any encrypted file is.
+4. Every connection runs `PRAGMA cipher = 'chacha20'` and the raw key before
+   any other statement. The cipher is named so a change of the library's
+   default cannot strand existing files; the raw key skips the slow password
+   derivation (about 25 ms per open).
+
+After a reset the Hive move is not repeated: Hive's marker says the data
+already moved, so the new file starts empty and the server refills it.
+`IsmChatDBWrapper.isEncrypted` tells the app whether the file is encrypted.
+
 ## Data Flow
 
 ### API Flow
@@ -225,6 +261,7 @@ IsmChatLocalStore
 
 - **HTTP Client**: For API calls
 - **drift / sqlite3**: SQLite store (native platforms)
+- **flutter_secure_storage**: keeps the database key (Keychain / Keystore)
 - **hive**: web store, and the source of the one-time migration
 - **Models**: Data models for serialization
 

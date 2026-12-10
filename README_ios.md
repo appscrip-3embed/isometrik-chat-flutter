@@ -2,6 +2,10 @@
 
 ## iOS
 
+> **Encryption:** to encrypt chats stored on the phone, add the four lines from
+> [Encrypt the local database](./README.md#encrypt-the-local-database-recommended)
+> to your app's `pubspec.yaml`. Nothing else is needed on iOS.
+
 ### Make these changes to your `info.plist`
 
 Path: `ios` > `Runner` > `info.plist`

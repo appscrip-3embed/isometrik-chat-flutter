@@ -22,6 +22,10 @@
     a `RefreshFooter()` as its last item. `header` now replaces the platform
     spinner while refreshing.
 - **`http` ^1.5.0** (for aborting an upload).
+- **New dependency `flutter_secure_storage` (10.1 to 11.x)** keeps the
+  database key. With 11.x, Android builds need the API 37 platform (Gradle
+  installs it when the SDK licences are accepted); apps that cannot install
+  it can pin `flutter_secure_storage: ^10.3.0`.
 
 ### Added
 
@@ -32,6 +36,15 @@
     `getConversation(scope:)`: load only the messages a change reads.
   - `getConversationSummaries()`: conversations without their history.
   - `IsmChatDBWrapper.close()` and `storeName`.
+- **Encrypted local database (Android and iOS), opt-in.** An app that adds
+  `hooks: user_defines: sqlite3: source: sqlite3mc` to its own pubspec gets
+  the chat database encrypted with SQLite3MultipleCiphers (MIT, free). The
+  key is random, made on the phone and kept in the Keychain / Keystore; there
+  is nothing to configure. Existing plain databases are encrypted in place
+  with their data. A database the key cannot read (restored onto a new
+  phone) is replaced by a new one that the server refills.
+  `IsmChatDBWrapper.isEncrypted` reports it. See the README, "Encrypt the
+  local database".
 - **Automatic, safe move from Hive.** The first launch after upgrading moves
   chats, drafts and unsent messages to SQLite (unsent messages first). It is
   resumable and idempotent, verifies row counts, skips unreadable rows, and on
@@ -165,6 +178,8 @@
   a second time).
 - **Global search "load more" replaced the results** with the next page
   instead of adding it.
+- **Closing the database returned before Hive's files were released**, so
+  deleting or reopening them right after failed.
 
 - **Security.** Attachment names chosen by the sender are reduced to a safe
   file name before saving (`../` could overwrite app files, the chat database

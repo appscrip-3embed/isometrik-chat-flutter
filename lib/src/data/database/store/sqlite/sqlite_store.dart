@@ -71,9 +71,31 @@ class IsmChatSqliteStore implements IsmChatLocalStore {
 
   /// Opens the database file at [path] (created if missing) and checks that
   /// it is usable. Throws when it is not.
-  static Future<IsmChatSqliteStore> open(String path) async {
+  ///
+  /// With a [key] (64 hex digits) the file is encrypted: a plain file is
+  /// encrypted in place, and one the key cannot read is replaced by a new
+  /// one (see [prepareIsmChatSqliteFile]).
+  static Future<IsmChatSqliteStore> open(String path, {String? key}) async {
     await prepareIsmChatSqliteDirectory(path);
-    return _opened(IsmChatSqliteDatabase(openIsmChatSqliteFile(path)));
+    switch (await prepareIsmChatSqliteFile(path, key)) {
+      case IsmChatSqliteFileState.encrypted:
+        IsmChatLog.success('[ENCRYPTED] - IsmChat database, data kept');
+      case IsmChatSqliteFileState.reset:
+        IsmChatLog.error(
+          key == null
+              ? 'IsmChat DB: the stored database is encrypted, but this app '
+                    'build cannot read it (sqlite3mc missing from pubspec.yaml); '
+                    'starting a new one. Chats reload from the server.'
+              : 'IsmChat DB: the stored database cannot be read with this '
+                    "device's key (restored from a backup?); starting a new "
+                    'one. Chats reload from the server.',
+        );
+      case IsmChatSqliteFileState.ready:
+        break;
+    }
+    return _opened(
+      IsmChatSqliteDatabase(openIsmChatSqliteFile(path, key: key)),
+    );
   }
 
   /// A private in-memory database, for tests.

@@ -201,7 +201,22 @@ class IsmChatHiveStore implements IsmChatLocalStore {
   }
 
   @override
-  Future<void> close() async => _collection.close();
+  Future<void> close() async {
+    // BoxCollection.close() does not wait for its boxes: their files are
+    // still being released after it returns, and deleting or reopening them
+    // then fails. Close the boxes here and wait; the collection then has
+    // nothing left to close. (On web the boxes are not in Hive's registry,
+    // and only the collection is closed.)
+    final prefix = _collection.name;
+    String box(String name) => '${prefix}_$name';
+    await Future.wait([
+      for (final name in [_userBoxName, _conversationBoxName])
+        if (Hive.isBoxOpen(box(name))) Hive.lazyBox<String>(box(name)).close(),
+      if (Hive.isBoxOpen(box(_pendingBoxName)))
+        Hive.lazyBox<Map<dynamic, dynamic>>(box(_pendingBoxName)).close(),
+    ]);
+    _collection.close();
+  }
 
   // ------------------------------------------------- raw access (migration)
 

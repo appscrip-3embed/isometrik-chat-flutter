@@ -8,6 +8,7 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/hive_migration.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/hive_store.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/local_store.dart';
+import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/db_key_store.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/open_connection.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/sqlite_store.dart';
 import 'package:path/path.dart' as p;
@@ -20,6 +21,10 @@ import 'package:path_provider/path_provider.dart';
 ///   isolate. Conversations and messages are separate rows, so an incoming
 ///   message, a receipt or a list sync touches only its own rows.
 /// - Web: Hive (IndexedDB), as in earlier versions.
+///
+/// On Android and iOS the SQLite file is encrypted when the app bundles
+/// SQLite3MultipleCiphers (README, "Encrypt the local database"); see
+/// [isEncrypted]. The key is random and kept in the Keychain or Keystore.
 ///
 /// An install that used the Hive store of earlier versions is moved to
 /// SQLite once, the first time [create] runs (see `IsmChatHiveMigration`).
@@ -39,9 +44,12 @@ import 'package:path_provider/path_provider.dart';
 /// - [MODULE_DATA.md] - Data module documentation
 /// - [ARCHITECTURE.md] - Architecture documentation
 class IsmChatDBWrapper {
-  IsmChatDBWrapper._(this._store, {IsmChatHiveStore? legacy})
-    : _legacy = legacy,
-      userDetailsBox = IsmChatKeyValueBox._(_store);
+  IsmChatDBWrapper._(
+    this._store, {
+    IsmChatHiveStore? legacy,
+    this.isEncrypted = false,
+  }) : _legacy = legacy,
+       userDetailsBox = IsmChatKeyValueBox._(_store);
 
   /// A wrapper over [store], for tests.
   @visibleForTesting
@@ -65,6 +73,21 @@ class IsmChatDBWrapper {
   /// The engine in use: `sqlite`, or `hive` on web (and for a session whose
   /// move to SQLite failed; it is retried at the next launch).
   String get storeName => _store.name;
+
+  /// Whether the database file is encrypted on disk.
+  ///
+  /// True on Android and iOS when the app bundles SQLite3MultipleCiphers
+  /// (README, "Encrypt the local database"). Web and desktop are not
+  /// encrypted.
+  final bool isEncrypted;
+
+  /// Overrides the platform check of [create] (Android and iOS only), so
+  /// tests on a desktop host can encrypt.
+  @visibleForTesting
+  static bool? debugEncryptOnThisPlatform;
+
+  /// Logged once per process when encryption is available but not set up.
+  static bool _toldNotEncrypted = false;
 
   /// In-flight read-modify-save chains, one per conversation and box.
   ///
@@ -115,11 +138,15 @@ class IsmChatDBWrapper {
     }
 
     final IsmChatSqliteStore sqlite;
+    String? key;
     try {
       final support =
           directoryPath ?? (await getApplicationSupportDirectory()).path;
+      final fileName = _fileNameFor(dbName);
+      key = await _databaseKey(fileName);
       sqlite = await IsmChatSqliteStore.open(
-        p.join(support, '${_fileNameFor(dbName)}.sqlite'),
+        p.join(support, '$fileName.sqlite'),
+        key: key,
       );
     } catch (e, st) {
       // Until its data has moved, Hive still holds everything: keep using it.
@@ -139,8 +166,34 @@ class IsmChatDBWrapper {
       await sqlite.close();
       return IsmChatDBWrapper._(store);
     }
-    IsmChatLog.success('[OPENED] - IsmChat database (SQLite)');
-    return IsmChatDBWrapper._(sqlite, legacy: legacy);
+    IsmChatLog.success(
+      '[OPENED] - IsmChat database (SQLite'
+      '${key != null ? ', encrypted' : ''})',
+    );
+    return IsmChatDBWrapper._(sqlite, legacy: legacy, isEncrypted: key != null);
+  }
+
+  /// The key to encrypt the database file [fileName] with, or null to keep
+  /// it plain: on web and desktop, and when the app does not bundle
+  /// SQLite3MultipleCiphers.
+  ///
+  /// Throws when the key cannot be read from secure storage; the file is
+  /// then left alone.
+  static Future<String?> _databaseKey(String fileName) async {
+    if (!(debugEncryptOnThisPlatform ?? ismChatSqliteEncryptsHere)) {
+      return null;
+    }
+    if (!ismChatSqliteCanEncrypt()) {
+      if (!_toldNotEncrypted) {
+        _toldNotEncrypted = true;
+        IsmChatLog.info(
+          'IsmChat DB: stored unencrypted. To encrypt it, add sqlite3mc to '
+          'your pubspec.yaml (README, "Encrypt the local database").',
+        );
+      }
+      return null;
+    }
+    return IsmChatDbKeyStore.instance.keyFor(fileName);
   }
 
   /// [dbName] as a file name.
