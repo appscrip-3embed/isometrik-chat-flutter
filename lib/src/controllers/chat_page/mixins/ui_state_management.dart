@@ -150,7 +150,11 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
         break;
       case IsmChatAttachmentType.location:
         _controller.textEditingController.clear();
-        await IsmChatRoute.goToRoute(const IsmChatLocationWidget());
+        if (IsmChatLocationModule.isRegistered) {
+          await IsmChatLocationModule.openLocationPicker();
+        } else {
+          await IsmChatRoute.goToRoute(const IsmChatBuiltinLocationPicker());
+        }
         break;
       case IsmChatAttachmentType.contact:
         // Avoid re-entrancy: if a previous permission/contact fetch is still

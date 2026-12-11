@@ -107,6 +107,11 @@ This directory contains comprehensive documentation for the Isometrik Chat Flutt
   - Known limitations
   - Feature flags
 
+- **[LOCATION_HOST_SETUP.md](./LOCATION_HOST_SETUP.md)** - Enable / disable location from the host app
+  - Standard (built-in picker) vs premium (GPS + native map)
+  - iOS / Android and multi-host feature flags
+  - Copy-paste Cursor prompts for host integration
+
 - **[KNOWN_ISSUES.md](./KNOWN_ISSUES.md)** - Known issues and workarounds
   - Issue status tracking
   - Platform-specific issues

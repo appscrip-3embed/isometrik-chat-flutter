@@ -161,7 +161,11 @@ class IsmChatPageProperties {
   /// It is an optional parameter which take List of `IsmChatAttachmentType` which is an enum.
   /// Pass in the types of attachments that you want to allow.
   ///
-  /// Defaults to all
+  /// Defaults to all.
+  ///
+  /// If you include [IsmChatAttachmentType.location], the SDK opens its
+  /// built-in picker (static map + Places API, no extra host dependency).
+  /// Optionally add `isometrik_chat_flutter_location` for GPS + Google Map.
   final List<IsmChatAttachmentType> attachments;
 
   /// It is an optional parameter which take List of `IsmChatFeature` which is an enum.

@@ -11,6 +11,9 @@ Path: `ios` > `Runner` > `info.plist`
 <string>This app needs access to your media</string>
 <key>NSCameraUsageDescription</key>
 <string>This app needs access to you camera</string>
+<!-- Location keys: only when using the optional location add-on
+     (isometrik_chat_flutter_location + IsmChatAttachmentType.location).
+     Omit these if location is disabled and you do not depend on that package. -->
 <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 <string>This app needs access to your location permisison</string>
 <key>NSLocationAlwaysUsageDescription</key>

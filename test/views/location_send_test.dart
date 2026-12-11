@@ -1,14 +1,13 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:geocoding/geocoding.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/location/ism_chat_send_pinned_location.dart';
+import 'package:isometrik_chat_flutter/src/utilities/ism_chat_geocode_http.dart';
 
 import '../helpers/fixtures.dart';
 import '../helpers/test_bootstrap.dart';
 import '../helpers/ui_test_helpers.dart';
 
-/// Installs a host allow-check that answers [allow] and records each call.
-/// [chatTestWidgets] restores the original page properties afterwards.
 List<IsmChatCustomMessageType> _useAllowCheck({required bool allow}) {
   final checked = <IsmChatCustomMessageType>[];
   final current = IsmChatProperties.chatPageProperties;
@@ -27,13 +26,11 @@ List<IsmChatCustomMessageType> _useAllowCheck({required bool allow}) {
   return checked;
 }
 
-Future<List<Placemark>> _office(double latitude, double longitude) async => [
-      const Placemark(
-        name: 'Office',
-        subLocality: 'MG Road',
-        subAdministrativeArea: 'Bengaluru',
-      ),
-    ];
+Future<IsmChatReverseGeocodeResult?> _office(
+  double latitude,
+  double longitude,
+) async =>
+    (name: 'Office', subName: 'MG Road, Bengaluru');
 
 bool _hasLocationMessage(IsmChatPageController page) =>
     page.messages.any((m) => m.customType == IsmChatCustomMessageType.location);
@@ -91,7 +88,7 @@ void main() {
       controller: ctx.page,
       latitude: 12.97,
       longitude: 77.59,
-      reverseGeocode: (_, __) async => const [],
+      reverseGeocode: (_, __) async => null,
     );
     await settle(tester);
 

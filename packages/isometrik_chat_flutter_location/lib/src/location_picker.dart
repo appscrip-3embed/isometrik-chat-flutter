@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
-/// show the Forward Message View
+import 'package:isometrik_chat_flutter/src/location/ism_chat_send_pinned_location.dart';
+
+/// Full-screen map picker for sending a location message.
 class IsmChatLocationWidget extends StatefulWidget {
   const IsmChatLocationWidget({super.key});
 
@@ -29,8 +30,6 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
   final List<Marker> _markers = <Marker>[];
 
   Future<void> loadData() async {
-    // Permission denied or location services off used to throw out of
-    // initState (unhandled), and setState could run after the page closed.
     final Position value;
     try {
       final position = await getUserCurrentLocation();
@@ -43,26 +42,29 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
     if (!mounted) return;
     _markers.add(
       Marker(
-          markerId: const MarkerId('2'),
-          position: LatLng(value.latitude, value.longitude),
-          infoWindow: const InfoWindow(title: 'Current Location')),
+        markerId: const MarkerId('2'),
+        position: LatLng(value.latitude, value.longitude),
+        infoWindow: const InfoWindow(title: 'Current Location'),
+      ),
     );
 
-    var cameraPosition = CameraPosition(
-        zoom: 14, target: LatLng(value.latitude, value.longitude));
+    final cameraPosition = CameraPosition(
+      zoom: 14,
+      target: LatLng(value.latitude, value.longitude),
+    );
 
     final controller = await mapController.future;
     if (!mounted) return;
     await controller
         .animateCamera(CameraUpdate.newCameraPosition(cameraPosition));
     await ismChatPageController.getLocation(
-        latitude: value.latitude.toString(),
-        longitude: value.longitude.toString());
+      latitude: value.latitude.toString(),
+      longitude: value.longitude.toString(),
+    );
     if (!mounted) return;
     setState(() {});
   }
 
-  /// Current position, or null when location is off or not permitted.
   Future<Position?> getUserCurrentLocation() async {
     if (!await Geolocator.isLocationServiceEnabled()) return null;
     var permission = await Geolocator.checkPermission();
@@ -105,15 +107,16 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
     );
     if (allowed) {
       controller.sendLocation(
-          conversationId: controller.conversation?.conversationId ?? '',
-          userId: controller.conversation?.opponentDetails?.userId ?? '',
-          latitude:
-              controller.predictionList[index].geometry?.location?.lat ?? 0,
-          longitude:
-              controller.predictionList[index].geometry?.location?.lng ?? 0,
-          placeId: controller.predictionList[index].placeId ?? '',
-          locationName: controller.predictionList[index].name ?? '',
-          locationSubName: controller.predictionList[index].vicinity ?? '');
+        conversationId: controller.conversation?.conversationId ?? '',
+        userId: controller.conversation?.opponentDetails?.userId ?? '',
+        latitude:
+            controller.predictionList[index].geometry?.location?.lat ?? 0,
+        longitude:
+            controller.predictionList[index].geometry?.location?.lng ?? 0,
+        placeId: controller.predictionList[index].placeId ?? '',
+        locationName: controller.predictionList[index].name ?? '',
+        locationSubName: controller.predictionList[index].vicinity ?? '',
+      );
     }
   }
 
@@ -150,8 +153,9 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
 
                     if (!controller.isSearchSelect) {
                       await controller.getLocation(
-                          latitude: latLng!.latitude.toString(),
-                          longitude: latLng!.longitude.toString());
+                        latitude: latLng!.latitude.toString(),
+                        longitude: latLng!.longitude.toString(),
+                      );
                     }
                   },
                 ),
@@ -164,8 +168,9 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
                     }
 
                     await controller.getLocation(
-                        latitude: latLng!.latitude.toString(),
-                        longitude: latLng!.longitude.toString());
+                      latitude: latLng!.latitude.toString(),
+                      longitude: latLng!.longitude.toString(),
+                    );
                   },
                 ),
               ],
@@ -175,17 +180,19 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
                       fillColor: onBar.withValues(alpha: .16),
                       onFieldSubmitted: (input) async {
                         await controller.getLocation(
-                            searchKeyword: input,
-                            latitude: latLng!.latitude.toString(),
-                            longitude: latLng!.longitude.toString());
+                          searchKeyword: input,
+                          latitude: latLng!.latitude.toString(),
+                          longitude: latLng!.longitude.toString(),
+                        );
                       },
                       onChanged: (value) {
                         controller.ismChatDebounce.run(
                           () async {
                             await controller.getLocation(
-                                searchKeyword: value.isNotEmpty ? value : '',
-                                latitude: latLng!.latitude.toString(),
-                                longitude: latLng!.longitude.toString());
+                              searchKeyword: value.isNotEmpty ? value : '',
+                              latitude: latLng!.latitude.toString(),
+                              longitude: latLng!.longitude.toString(),
+                            );
                           },
                         );
                       },
@@ -222,8 +229,9 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
             body: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Stack(children: [
-                  SizedBox(
+                Stack(
+                  children: [
+                    SizedBox(
                       height: IsmChatDimens.percentHeight(.35),
                       width: IsmChatDimens.percentWidth(1),
                       child: GoogleMap(
@@ -233,37 +241,41 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
                         myLocationButtonEnabled: false,
                         onCameraMove: (position) {
                           controller.ismChatDebounce.run(() async {
-                            latLng = LatLng(position.target.latitude,
-                                position.target.longitude);
+                            latLng = LatLng(
+                              position.target.latitude,
+                              position.target.longitude,
+                            );
                             setState(() {});
                           });
                         },
-                      )),
-                  Positioned(
-                    right: IsmChatDesignTokens.gutter,
-                    bottom: IsmChatDesignTokens.gutter,
-                    child: Material(
-                      color: tokens.surface,
-                      shape: const CircleBorder(),
-                      elevation: 3,
-                      shadowColor: Colors.black26,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () async {
-                          await loadData();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Icon(
-                            Icons.my_location_rounded,
-                            color: tokens.accent,
-                            size: 22,
+                      ),
+                    ),
+                    Positioned(
+                      right: IsmChatDesignTokens.gutter,
+                      bottom: IsmChatDesignTokens.gutter,
+                      child: Material(
+                        color: tokens.surface,
+                        shape: const CircleBorder(),
+                        elevation: 3,
+                        shadowColor: Colors.black26,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () async {
+                            await loadData();
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Icon(
+                              Icons.my_location_rounded,
+                              color: tokens.accent,
+                              size: 22,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ]),
+                  ],
+                ),
                 Flexible(
                   child: SingleChildScrollView(
                     keyboardDismissBehavior:
@@ -345,65 +357,4 @@ class _IsmLocationWidgetViewState extends State<IsmChatLocationWidget> {
           ).withUnfocusGestureDetctor(context);
         },
       );
-}
-
-/// Reverse geocoder for [ismChatSendPinnedLocation]; tests inject a fake.
-typedef IsmChatReverseGeocoder = Future<List<Placemark>> Function(
-  double latitude,
-  double longitude,
-);
-
-/// "Send your current location" flow of [IsmChatLocationWidget].
-///
-/// Same order as picking a nearby place: resolve the address, close the
-/// picker, then run the host's [MessageAllowedConfig] check and send only
-/// when it allows. The loader always closes; when no address resolves the
-/// user stays on the picker and sees a toast. Returns whether a message was
-/// sent.
-@visibleForTesting
-Future<bool> ismChatSendPinnedLocation({
-  required IsmChatPageController controller,
-  required double latitude,
-  required double longitude,
-  IsmChatReverseGeocoder? reverseGeocode,
-}) async {
-  IsmChatUtility.showLoader();
-  List<Placemark>? addresses;
-  try {
-    addresses = await (reverseGeocode?.call(latitude, longitude) ??
-        GeocodingPlatform.instance
-            ?.placemarkFromCoordinates(latitude, longitude));
-  } catch (error, stackTrace) {
-    IsmChatLog.error(error, stackTrace);
-  } finally {
-    IsmChatUtility.closeLoader();
-  }
-  if (addresses == null || addresses.isEmpty) {
-    IsmChatUtility.showToast(IsmChatStrings.errorGeneric);
-    return false;
-  }
-  final place = addresses.first;
-
-  IsmChatRoute.goBack<void>();
-  final allowed = await IsmChatProperties
-      .chatPageProperties.messageAllowedConfig
-      .shouldAllowOutboundSend(
-    context:
-        IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
-    conversation: controller.conversation,
-    customType: IsmChatCustomMessageType.location,
-    messageText: controller.chatInputController.text.trim(),
-  );
-  if (!allowed) return false;
-
-  controller.sendLocation(
-    conversationId: controller.conversation?.conversationId ?? '',
-    userId: controller.conversation?.opponentDetails?.userId ?? '',
-    latitude: latitude,
-    longitude: longitude,
-    placeId: '',
-    locationName: '${place.name}',
-    locationSubName: '${place.subLocality} ${place.subAdministrativeArea}',
-  );
-  return true;
 }

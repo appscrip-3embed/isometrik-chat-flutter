@@ -1,4 +1,5 @@
 export 'geomentry_model.dart';
+export 'ism_chat_lat_lng.dart';
 export 'lat_long_model.dart';
 export 'matched_string_model.dart';
 export 'prediction_model.dart';

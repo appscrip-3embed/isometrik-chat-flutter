@@ -18,7 +18,6 @@ library;
 export 'extensions_datetime.dart';
 export 'extensions_duration.dart';
 export 'extensions_list.dart';
-export 'extensions_location.dart';
 export 'extensions_map.dart';
 export 'extensions_model.dart';
 export 'extensions_number.dart';

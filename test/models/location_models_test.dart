@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 /// Covers every model under `lib/src/models/location_models/`:
@@ -19,7 +18,7 @@ void main() {
       expect(model, northeast);
       expect(model.hashCode, northeast.hashCode);
       expect(model.toMap(), {'lat': 13.0, 'lng': 78.0});
-      expect(model.latlng, const LatLng(13.0, 78.0));
+      expect(model.latlng, const IsmChatLatLng(13.0, 78.0));
       expect(model.copyWith(), model);
       expect(model.copyWith(lat: 1, lng: 2),
           IsmChatLatLongModel(lat: 1, lng: 2));
@@ -183,7 +182,7 @@ void main() {
 
     test('fromMap with latlng computes the distance to the location', () {
       final model = IsmChatPrediction.fromMap(placeMap(),
-          latlng: const LatLng(12.0, 77.0));
+          latlng: const IsmChatLatLng(12.0, 77.0));
       expect(model.distance, 0);
     });
 

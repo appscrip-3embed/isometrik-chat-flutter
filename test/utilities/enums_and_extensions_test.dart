@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 import '../helpers/fixtures.dart';
@@ -166,7 +165,7 @@ void main() {
       expect(
         'https://www.google.com/maps/search/?api=1&query=12.0%2C77.0&rest=1'
             .position,
-        const LatLng(12.0, 77.0),
+        const IsmChatLatLng(12.0, 77.0),
       );
       expect(
         () => 'https://example.com'.position,

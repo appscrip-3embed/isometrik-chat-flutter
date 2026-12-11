@@ -4,7 +4,6 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 class IsmChatPrediction {
@@ -110,7 +109,7 @@ class IsmChatPrediction {
       }.removeNullValues();
 
   factory IsmChatPrediction.fromMap(Map<String, dynamic> map,
-      {LatLng? latlng}) {
+      {IsmChatLatLng? latlng}) {
     var predictaion = IsmChatPrediction(
       description:
           map['description'] != null ? map['description'] as String : null,
@@ -164,7 +163,7 @@ class IsmChatPrediction {
       return predictaion;
     }
     return predictaion.copyWith(
-        distance: latlng.getDistance(predictaion.geometry!.location!.latlng));
+        distance: latlng.distanceInKmTo(predictaion.geometry!.location!.latlng));
   }
 
   String toJson() => json.encode(toMap());

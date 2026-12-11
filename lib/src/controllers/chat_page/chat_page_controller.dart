@@ -27,6 +27,7 @@ import 'package:isometrik_chat_flutter/src/utilities/composer_keyboard.dart';
 import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/utilities/message_frame_cache.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/location_picker.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/profile_change.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:pdfx/pdfx.dart';

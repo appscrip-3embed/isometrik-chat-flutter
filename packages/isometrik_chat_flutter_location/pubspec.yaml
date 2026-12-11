@@ -1,0 +1,30 @@
+name: isometrik_chat_flutter_location
+description: >-
+  Optional location picker add-on for isometrik_chat_flutter (geolocator,
+  geocoding, Google Maps). Omit this package when location attachments are
+  disabled to avoid iOS location Info.plist requirements.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.2.0 <4.0.0"
+  flutter: ">=3.16.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  geocoding: ^4.0.0
+  geolocator: ^14.0.0
+  get: ^4.7.3
+  google_maps_flutter: ^2.10.0
+  isometrik_chat_flutter:
+    path: ../../
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.4
+
+flutter:
+  uses-material-design: true

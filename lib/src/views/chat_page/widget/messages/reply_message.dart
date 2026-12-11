@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:isometrik_chat_flutter/src/widgets/ism_chat_static_map_preview.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/utilities/message_frame_cache.dart';
@@ -382,31 +382,11 @@ class ReplayParentMessage extends StatelessWidget {
         return SizedBox(
           height: _height,
           width: _width,
-          child: GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: position,
-              zoom: 10,
-            ),
-            markers: {
-              Marker(
-                markerId: const MarkerId('1'),
-                position: position,
-                infoWindow: const InfoWindow(title: 'Shared Location'),
-              )
-            },
-            myLocationButtonEnabled: false,
-            myLocationEnabled: false,
-            rotateGesturesEnabled: false,
-            scrollGesturesEnabled: false,
-            buildingsEnabled: true,
-            mapToolbarEnabled: false,
-            tiltGesturesEnabled: false,
-            zoomControlsEnabled: false,
-            zoomGesturesEnabled: false,
-            trafficEnabled: false,
-            // Android renders a static bitmap: this map is not interactive, and a
-            // live map view per row is costly while the chat scrolls.
-            liteModeEnabled: true,
+          child: IsmChatStaticMapPreview(
+            position: position,
+            height: _height,
+            width: _width,
+            zoom: 10,
           ),
         );
       }

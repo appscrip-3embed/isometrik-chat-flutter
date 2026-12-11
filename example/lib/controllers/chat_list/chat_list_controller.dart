@@ -142,7 +142,6 @@ class ChatListController extends GetxController {
       // Sentry (see docs/ANALYTICS_EVENTS.md); the example just prints them.
       onEvent: _printChatEvent,
     );
-
     // Keep SDK UI language in sync with example config after SDK init.
     await AppConfig.applyLocale();
 

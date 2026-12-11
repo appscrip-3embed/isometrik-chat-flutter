@@ -10,7 +10,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 /// Extension for nullable String to check if it's null or empty.
@@ -117,7 +116,7 @@ extension GetLink on String {
   /// The URL format should be: <BaseUrl>?<Params>&query=`Lat`%2C`Lng`&<Rest Params>
   ///
   /// Throws [IsmChatInvalidMapUrlException] if the URL doesn't contain a map link.
-  LatLng get position {
+  IsmChatLatLng get position {
     if (!contains('map')) {
       throw const IsmChatInvalidMapUrlException(
           "Invalid url, link doesn't contains map link to extract position coordinates");
@@ -130,12 +129,12 @@ extension GetLink on String {
         .map(double.parse)
         .toList();
 
-    return LatLng(position.first, position.last);
+    return IsmChatLatLng(position.first, position.last);
   }
 
   /// [position], or null when this is not a parsable map link (short links,
   /// other map providers) instead of throwing.
-  LatLng? get tryPosition {
+  IsmChatLatLng? get tryPosition {
     try {
       return position;
     } catch (_) {

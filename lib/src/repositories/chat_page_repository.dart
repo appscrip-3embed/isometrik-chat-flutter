@@ -2,7 +2,6 @@
 // Remaining branches need plugins, a live broker, or are documented parsing bugs.
 import 'dart:convert';
 
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
@@ -807,7 +806,10 @@ class IsmChatPageRepository {
         return null;
       }
       var data = jsonDecode(response.data);
-      var latlgn = LatLng(double.parse(latitude), double.parse(longitude));
+      var latlgn = IsmChatLatLng(
+        double.parse(latitude),
+        double.parse(longitude),
+      );
       var predictionList = (data['results'] as List)
           .map((e) => IsmChatPrediction.fromMap(
                 e as Map<String, dynamic>,
