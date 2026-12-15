@@ -217,7 +217,9 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
     required bool isMultiple,
   }) async {
     // The durable copy is streamed; stored bytes are the fallback (web).
-    final body = await IsmChatUploadBody.file(attachment.mediaUrl) ??
+    final body = await IsmChatUploadBody.file(
+          await IsmChatPendingMediaStore.resolveLocalPath(attachment.mediaUrl),
+        ) ??
         await _pendingAttachmentBytes(
           attachment.mediaUrl,
           stored: attachment.bytes,

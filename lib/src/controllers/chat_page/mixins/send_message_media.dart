@@ -2099,7 +2099,9 @@ Future<IsmChatUploadBody?> _uploadBodyForOutgoingMedia(
 Future<IsmChatUploadBody?> _uploadBodyFromStoredAttachment(
   AttachmentModel? attachment,
 ) async {
-  final fromFile = await IsmChatUploadBody.file(attachment?.mediaUrl);
+  final fromFile = await IsmChatUploadBody.file(
+    await IsmChatPendingMediaStore.resolveLocalPath(attachment?.mediaUrl),
+  );
   if (fromFile != null) return fromFile;
   final bytes = await IsmChatPendingMediaStore.bytesFromSource(
     source: attachment?.mediaUrl,

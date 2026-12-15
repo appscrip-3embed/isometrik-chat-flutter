@@ -104,5 +104,78 @@ void main() {
       );
       expect(result, isEmpty);
     });
+
+    test('reads the copy after the app folder moved (iOS update)', () async {
+      final root = await Directory.systemTemp.createTemp('ism_pending_moved_');
+      addTearDown(() => root.delete(recursive: true));
+      File('${root.path}/7_0_photo.jpg').writeAsBytesSync([7, 8], flush: true);
+
+      final result = await IsmChatPendingMediaStore.bytesFromSource(
+        source: '/old/Application/OLD-UUID/Library/Caches/'
+            '${IsmChatPendingMediaStore.folderName}/7_0_photo.jpg',
+        directory: root,
+      );
+      expect(result, [7, 8]);
+    });
+  });
+
+  group('IsmChatPendingMediaStore.resolveLocalPath', () {
+    late Directory root;
+
+    setUp(() async {
+      root = await Directory.systemTemp.createTemp('ism_pending_resolve_');
+    });
+    tearDown(() => root.delete(recursive: true));
+
+    test('keeps a path that exists', () async {
+      final file = File('${root.path}/here.jpg')..writeAsBytesSync([1]);
+      expect(
+        await IsmChatPendingMediaStore.resolveLocalPath(
+          file.path,
+          directory: root,
+        ),
+        file.path,
+      );
+    });
+
+    test('finds a moved copy by name in the current folder', () async {
+      File('${root.path}/9_0_a.jpg').writeAsBytesSync([1]);
+      expect(
+        await IsmChatPendingMediaStore.resolveLocalPath(
+          '/gone/${IsmChatPendingMediaStore.folderName}/9_0_a.jpg',
+          directory: root,
+        ),
+        '${root.path}/9_0_a.jpg',
+      );
+    });
+
+    test('leaves a missing path outside the folder unchanged', () async {
+      File('${root.path}/b.jpg').writeAsBytesSync([1]);
+      const source = '/gone/elsewhere/b.jpg';
+      expect(
+        await IsmChatPendingMediaStore.resolveLocalPath(
+          source,
+          directory: root,
+        ),
+        source,
+      );
+    });
+
+    test('leaves a moved path unchanged when the copy is gone too', () async {
+      final source = '/gone/${IsmChatPendingMediaStore.folderName}/c.jpg';
+      expect(
+        await IsmChatPendingMediaStore.resolveLocalPath(
+          source,
+          directory: root,
+        ),
+        source,
+      );
+    });
+
+    test('passes empty and byte-string sources through', () async {
+      expect(await IsmChatPendingMediaStore.resolveLocalPath(null), isNull);
+      expect(await IsmChatPendingMediaStore.resolveLocalPath(''), '');
+      expect(await IsmChatPendingMediaStore.resolveLocalPath('[1, 2]'), '[1, 2]');
+    });
   });
 }

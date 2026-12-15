@@ -76,6 +76,7 @@ class IsmChatPendingMediaStore {
   static Future<Uint8List> bytesFromSource({
     String? source,
     Uint8List? stored,
+    Directory? directory,
   }) async {
     if (stored != null && stored.isNotEmpty) {
       return stored;
@@ -91,13 +92,53 @@ class IsmChatPendingMediaStore {
       return Uint8List(0);
     }
     try {
-      final file = File(value);
+      final file = File(
+        await resolveLocalPath(value, directory: directory) ?? value,
+      );
       if (!await file.exists()) {
         return Uint8List(0);
       }
       return file.readAsBytes();
     } catch (_) {
       return Uint8List(0);
+    }
+  }
+
+  /// Where the file saved at [source] is now.
+  ///
+  /// Rows keep the absolute path of their durable copy, and on iOS that path
+  /// changes when the app is updated or reinstalled: the app's data folder
+  /// moves, with its files. A path that is gone but points into the
+  /// pending-media folder is looked up by name in the folder's current
+  /// location. Otherwise [source] comes back unchanged.
+  ///
+  /// Pass [directory] in unit tests to avoid `path_provider`.
+  static Future<String?> resolveLocalPath(
+    String? source, {
+    Directory? directory,
+  }) async {
+    final value = source?.trim() ?? '';
+    if (kIsWeb || value.isEmpty || value.startsWith('[')) {
+      return source;
+    }
+    try {
+      if (await File(value).exists()) {
+        return value;
+      }
+      const marker = '/$folderName/';
+      final at = value.lastIndexOf(marker);
+      if (at < 0) {
+        return source;
+      }
+      final name = value.substring(at + marker.length);
+      if (name.isEmpty || name.contains('/')) {
+        return source;
+      }
+      final root = directory ?? await _pendingMediaDirectory();
+      final moved = '${root.path}/$name';
+      return await File(moved).exists() ? moved : source;
+    } catch (_) {
+      return source;
     }
   }
 
