@@ -107,6 +107,7 @@ class IsmChatCommonViewModel {
         isLoading: isLoading,
       ),
       mediaBytes: bytes ?? Uint8List(0),
+      isCancelled: () => upload?.isCancelled ?? false,
     );
   }
 

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 import '../../helpers/fake_api.dart';
@@ -347,5 +348,75 @@ void main() {
     );
     expect(pending?.messages?.values.where((m) => m.sentAt == sentAt) ?? [],
         isEmpty);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets(
+      'cancelling while the presign runs: no duplicate dialog, message gone',
+      (tester, ctx) async {
+    await tester.runAsync(
+      () => ctx.db!.saveConversation(conversation: directConversation()),
+    );
+    await _seed(ctx);
+    // Storage quota on, and the server reports the file as a duplicate after
+    // a slow presign: the cancel is tapped before it answers.
+    Get.find<IsmChatStorageQuotaController>().usage =
+        const IsmChatStorageUsageModel(
+      quotaEnabled: true,
+      canUpload: true,
+      usedBytes: 60,
+      quotaBytes: 100,
+      remainingBytes: 40,
+    );
+    ctx.api.on(
+      'POST',
+      '/presignedurls',
+      FakeResponse.json({
+        'presignedUrls': [
+          {
+            'duplicate': true,
+            'mediaUrl': 'https://cdn.test/older.bin',
+            'mediaPresignedUrl': 'https://chat.test/upload',
+            'mediaId': 'media-1',
+            'ttl': 60,
+          }
+        ]
+      }, delay: const Duration(seconds: 2)),
+    );
+    const sentAt = 5250;
+    final msg = message(
+      customType: IsmChatCustomMessageType.image,
+      attachments: [attachment(IsmChatMediaType.image)],
+      sentAt: sentAt,
+    )
+      ..messageId = ''
+      ..isUploading = true;
+    ctx.page.messages.add(msg);
+    await tester.runAsync(
+      () => ctx.db!.saveMessage(msg, IsmChatDbBox.pending),
+    );
+
+    var done = false;
+    ctx.page
+        .ismPostMediaUrl(
+          ismChatChatMessageModel: msg,
+          notificationBody: 'photo',
+          notificationTitle: kMeName,
+          nameWithExtension: 'a.jpg',
+          createdAt: sentAt,
+          mediaType: IsmChatMediaType.image.value,
+          bytes: Uint8List.fromList(const [1, 2, 3]),
+          imageAndFile: true,
+          mediaId: '$sentAt',
+        )
+        .whenComplete(() => done = true);
+    await pumpUntil(tester, () => IsmChatUploads.of(sentAt) != null);
+    IsmChatUploads.cancel(sentAt);
+    await pumpUntil(tester, () => done);
+    await settle(tester, rounds: 2);
+
+    expect(find.text(IsmChatStrings.sameNameUploadTitle), findsNothing);
+    expect(ctx.page.messages.where((m) => m.sentAt == sentAt), isEmpty);
+    expect(ctx.api.requestsForPath('/upload', method: 'PUT'), isEmpty);
+    expect(ctx.api.requestsForPath('/chat/message', method: 'POST'), isEmpty);
   }, setUpApi: (api) => api.registerSendDefaults());
 }
