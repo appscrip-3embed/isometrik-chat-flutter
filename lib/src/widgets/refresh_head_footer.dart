@@ -251,10 +251,27 @@ const double _kIndicatorHeight = 60;
 /// Pass it as [IsmChatPullToRefresh.header] to show it in place of the
 /// platform's pull-to-refresh spinner.
 class RefreshHeader extends StatelessWidget {
-  const RefreshHeader({super.key});
+  const RefreshHeader({
+    super.key,
+    this.holdSpaceWhileRefreshing = true,
+    this.showIndicator = true,
+  });
+
+  /// Whether the spinner (or the host's
+  /// [IsmChatConversationProperties.refreshHeader]) is drawn at all.
+  ///
+  /// When `false` the pull still fires the refresh, but nothing is painted
+  /// above the first row. Use it when the refresh runs in the background and
+  /// the call site returns at once.
+  final bool showIndicator;
+
+  /// Kept for source compatibility; has no effect. [IsmChatPullToRefresh]
+  /// draws the header over the list, so it never reserves layout space.
+  final bool holdSpaceWhileRefreshing;
 
   @override
-  Widget build(BuildContext context) => const _LoadingBox();
+  Widget build(BuildContext context) =>
+      showIndicator ? const _LoadingBox() : const SizedBox.shrink();
 }
 
 /// The last item of a list inside [IsmChatPullToRefresh]: a spinner while

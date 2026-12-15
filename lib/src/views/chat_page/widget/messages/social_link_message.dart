@@ -36,6 +36,7 @@ class IsmChatSocialMessage extends StatelessWidget {
                 : IsmChatDimens.edgeInsets4,
             child: IsmChatMentionRichText(
               body: message.body,
+              searchHighlight: true,
               style: message.style,
               message: message,
               trailingSpan: ismChatInlineTimeSpacer(context),

@@ -2,6 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
+/// Standalone search results screen. The SDK no longer opens it: search now
+/// runs inside the chat ([IsmChatPageController.startMessageSearch]).
+@Deprecated(
+  'Search runs inside the chat now: call '
+  'IsmChatPageController.startMessageSearch(). Will be removed in a future '
+  'major version.',
+)
 class IsmChatSearchMessgae extends StatefulWidget {
   const IsmChatSearchMessgae({super.key});
 

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -12,17 +14,50 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
   final VoidCallback? onTap;
 
   @override
-  Size get preferredSize {
-    if (IsmChatUtility.chatPageControllerRegistered) {
-      return Size.fromHeight(IsmChatProperties.chatPageProperties.header?.height
-              ?.call(
-                  IsmChatConfig.kNavigatorKey.currentContext ??
-                      IsmChatConfig.context,
-                  IsmChatUtility.chatPageController.conversation) ??
-          IsmChatDimens.appBarHeight);
-    }
+  Size get preferredSize => Size.fromHeight(barHeight());
 
-    return Size.fromHeight(IsmChatDimens.appBarHeight);
+  /// Header height: the host `header.height` when set, else
+  /// [IsmChatDimens.appBarHeight]. Shared with [IsmChatMessageSearchHeader].
+  static double barHeight() {
+    if (IsmChatUtility.chatPageControllerRegistered) {
+      return IsmChatProperties.chatPageProperties.header?.height?.call(
+              IsmChatConfig.kNavigatorKey.currentContext ??
+                  IsmChatConfig.context,
+              IsmChatUtility.chatPageController.conversation) ??
+          IsmChatDimens.appBarHeight;
+    }
+    return IsmChatDimens.appBarHeight;
+  }
+
+  /// Most names the group subtitle lists before "and others".
+  static const int maxGroupSubtitleNames = 3;
+
+  /// Group subtitle: "You" first, then members' full names A–Z; past
+  /// [maxGroupSubtitleNames] it ends with "and others"
+  /// (e.g. "You, Rasika, Mahi and others").
+  ///
+  /// The chat opens with the member preview from the chat list and swaps in
+  /// the full list from conversation details a moment later. Sorting by name
+  /// (not server order) and counting from [membersCount] (the group size,
+  /// known from the start) keep the line from changing when that happens.
+  static String groupMembersSubtitle(
+    List<UserDetails> members, {
+    required String myUserId,
+    int? membersCount,
+  }) {
+    final others = [
+      for (final member in members)
+        if (member.userId != myUserId) member.displayName,
+    ]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final names = [
+      if (members.any((m) => m.userId == myUserId)) IsmChatStrings.you,
+      ...others,
+    ];
+    final total = math.max(names.length, membersCount ?? 0);
+    if (total <= maxGroupSubtitleNames) return names.join(', ');
+    return IsmChatStrings.groupMembersAndOthers(
+      names.take(maxGroupSubtitleNames).join(', '),
+    );
   }
 
   final issmChatConversationsController = IsmChatUtility.conversationController;
@@ -64,6 +99,13 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
           // If luminance <= 0.5, it's a dark color, use light icons
           final isLightBackground = backgroundColor.computeLuminance() > 0.5;
           final avatarColors = _avatarColors(backgroundColor);
+          // Multi-select (WhatsApp): same header, no back / profile tap /
+          // actions; a close button on the right ends selection.
+          final isSelecting = controller.isMessageSeleted;
+          final headerTap = isSelecting ? null : onTap;
+          final iconColor =
+              IsmChatConfig.chatTheme.chatPageHeaderTheme?.iconColor ??
+                  IsmChatColors.whiteColor;
           final iconBrightness = isLightBackground
               ? Brightness.dark // Dark icons for light backgrounds
               : Brightness.light; // Light icons for dark backgrounds
@@ -122,7 +164,8 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.max,
                             children: [
-                              if (!IsmChatResponsive.isWeb(context)) ...[
+                              if (!IsmChatResponsive.isWeb(context) &&
+                                  !isSelecting) ...[
                                 IconButton(
                                   onPressed: () async {
                                     var updateLastMessage = false;
@@ -150,7 +193,7 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                                 IsmChatDimens.boxWidth16,
                               ],
                               IsmChatTapHandler(
-                                onTap: onTap,
+                                onTap: headerTap,
                                 child: IsmChatProperties
                                         .chatPageProperties.header
                                         ?.profileImageBuilder
@@ -207,11 +250,19 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                               IsmChatDimens.boxWidth8,
                               Expanded(
                                 child: _TitleSubTitleWidget(
-                                  onTap: onTap,
+                                  onTap: headerTap,
                                   controller: controller,
                                 ),
                               ),
-                              if (IsmChatProperties.chatPageProperties.header
+                              if (isSelecting) ...[
+                                IsmChatHeaderCloseButton(
+                                  color: iconColor,
+                                  background: backgroundColor,
+                                  onTap: controller.exitMessageSelection,
+                                ),
+                                IsmChatDimens.boxWidth12,
+                              ] else if (IsmChatProperties
+                                      .chatPageProperties.header
                                       ?.actionBuilder !=
                                   null) ...[
                                 IsmChatProperties.chatPageProperties.header
@@ -222,9 +273,21 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
                                     ) ??
                                     const SizedBox.square()
                               ],
-                              _PopupMenuWidget(
-                                controller: controller,
-                              ),
+                              // Host can hide it via
+                              // IsmChatPageHeaderProperties.showMoreMenu.
+                              if (isSelecting)
+                                const SizedBox.shrink()
+                              else if (IsmChatProperties
+                                      .chatPageProperties.header
+                                      ?.showMoreMenu !=
+                                  false)
+                                _PopupMenuWidget(
+                                  controller: controller,
+                                )
+                              else
+                                // Keeps the title / member list off the
+                                // screen edge when the menu is hidden.
+                                IsmChatDimens.boxWidth16,
                             ],
                           ),
                         ),
@@ -241,6 +304,47 @@ class IsmChatPageHeader extends StatelessWidget implements PreferredSizeWidget {
             ),
           );
         },
+      );
+}
+
+/// Round "X" on the chat header (WhatsApp's close button): ends
+/// multi-select and in-chat search, so both look the same.
+///
+/// [color] is the header icon color; the circle is a light veil of it over
+/// [background] (the header color), visible on any header color.
+class IsmChatHeaderCloseButton extends StatelessWidget {
+  const IsmChatHeaderCloseButton({
+    super.key,
+    required this.color,
+    required this.background,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  final Color color;
+  final Color background;
+  final VoidCallback onTap;
+
+  /// Semantics label. Null uses the platform "Close" label.
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: tooltip ?? MaterialLocalizations.of(context).closeButtonTooltip,
+        child: IsmChatTapHandler(
+          onTap: onTap,
+          child: Container(
+            width: IsmChatDimens.forty,
+            height: IsmChatDimens.forty,
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(color.applyIsmOpacity(0.12), background),
+              shape: BoxShape.circle,
+            ),
+            alignment: Alignment.center,
+            child: Icon(Icons.close_rounded, color: color, size: 24),
+          ),
+        ),
       );
 }
 
@@ -389,23 +493,15 @@ class _TitleSubTitleWidget extends StatelessWidget {
                                   ? controller.isBroadcast
                                       ? '${controller.conversation?.membersCount} ${IsmChatStrings.participants.toUpperCase()}'
                                       : IsmChatStrings.tapInfo
-                                  : (controller.conversation?.members ?? [])
-                                      .map(
-                                      (e) {
-                                        if (e.userId ==
-                                            IsmChatConfig.communicationConfig
-                                                .userConfig.userId) {
-                                          return IsmChatStrings.you;
-                                        }
-                                        final name =
-                                            '${e.metaData?.firstName ?? ''} ${e.metaData?.lastName ?? ''} ';
-                                        if (name.trim().isNotEmpty) {
-                                          return name;
-                                        } else {
-                                          return e.userName;
-                                        }
-                                      },
-                                    ).join(', '),
+                                  : IsmChatPageHeader.groupMembersSubtitle(
+                                      controller.conversation?.members ?? [],
+                                      myUserId: IsmChatConfig
+                                          .communicationConfig
+                                          .userConfig
+                                          .userId,
+                                      membersCount:
+                                          controller.conversation?.membersCount,
+                                    ),
                               style: IsmChatConfig.chatTheme.chatPageHeaderTheme
                                       ?.subtileStyle ??
                                   IsmChatStyles.w400White12,
@@ -646,12 +742,14 @@ class _PopupMenuWidget extends StatelessWidget {
           } else if (value == 2) {
             controller.addWallpaper();
           } else if (value == 1) {
-            if (IsmChatResponsive.isWeb(context)) {
+            // Search inside the chat itself (header field + match bar).
+            if (IsmChatResponsive.isWeb(context) &&
+                IsmChatUtility.conversationController.isRenderChatPageaScreen ==
+                    IsRenderChatPageScreen.messageSearchView) {
               IsmChatUtility.conversationController.isRenderChatPageaScreen =
-                  IsRenderChatPageScreen.messageSearchView;
-            } else {
-              IsmChatRoute.goToRoute(const IsmChatSearchMessgae());
+                  IsRenderChatPageScreen.none;
             }
+            controller.startMessageSearch();
           } else {
             IsmChatProperties.chatPageProperties.header?.popupItems
                 ?.call(context, controller.conversation)[value - 6]

@@ -55,6 +55,10 @@ class IsmChatAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) => AppBar(
+        // Fill the reserved [preferredSize]; the default 56px toolbar would sit
+        // at the top and leave an empty band under the title. With a [bottom]
+        // the toolbar keeps its default height (it shares the bar with it).
+        toolbarHeight: bottom == null ? preferredSize.height : null,
         bottom: bottom,
         titleSpacing: titleSpacing,
         centerTitle: centerTitle ?? true,

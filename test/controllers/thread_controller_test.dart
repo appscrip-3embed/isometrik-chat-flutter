@@ -367,6 +367,29 @@ void main() {
       expect(controller.root?.replyCount, 12);
       expect(controller.replyCount, 12);
     });
+
+    test('a full first page lowers a stale badge to the server count',
+        () async {
+      // Replies were removed elsewhere (e.g. storage screen): the cached root
+      // still says 30, the server now has 21.
+      stubThread(
+        List.generate(
+          IsmChatThreadController.pageLimit,
+          (i) => threadReplyJson(messageId: 'r$i', sentAt: 2000 + i),
+        ),
+      );
+      api.on(
+        'GET',
+        '/chat/messages/count',
+        FakeResponse.json(const {'messagesCount': 21}),
+      );
+      await controller.openThread(root: threadRoot(replyCount: 30));
+      await pumpEventQueue();
+
+      expect(controller.hasMore, isTrue);
+      expect(controller.root?.replyCount, 21);
+      expect(controller.replyCount, 21);
+    });
   });
 
   group('sendReply', () {
@@ -412,6 +435,52 @@ void main() {
       expect(controller.replies.single.showInConversation, isTrue);
     });
 
+    test('sends metaData.messageSentAt matching the local row key', () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'keyed once';
+
+      expect(await controller.sendReply(), isTrue);
+
+      final body = api.requestsForPath('/chat/message', method: 'POST').last.json
+          as Map<String, dynamic>;
+      final meta = body['metaData'] as Map<String, dynamic>?;
+      final reply = controller.replies.single;
+      // Same key on server and device → an API sync overwrites, no duplicate.
+      expect(meta?['messageSentAt'], reply.sentAt);
+      expect(reply.key, '${reply.sentAt}');
+    });
+
+    test('"also send to channel" unchecks after a successful send', () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'once to channel';
+
+      expect(await controller.sendReply(), isTrue);
+      expect(controller.alsoSendToChannel, isFalse);
+    });
+
+    test('"also send to channel" stays checked when the send is rejected',
+        () async {
+      await controller.openThread(root: threadRoot(replyCount: 0));
+      api.on(
+        'POST',
+        '/chat/message',
+        FakeResponse.json(
+          const {'errorCode': 1, 'error': 'Parent message not found.'},
+          status: 404,
+        ),
+      );
+      controller
+        ..alsoSendToChannel = true
+        ..replyController.text = 'try again';
+
+      expect(await controller.sendReply(), isFalse);
+      expect(controller.alsoSendToChannel, isTrue);
+    });
+
     test('also-send text is mirrored onto the live chat page', () async {
       final pageApi = FakeChatApi();
       final ctrls = registerChatControllers(pageApi);
@@ -452,6 +521,61 @@ void main() {
           .firstWhere((e) => (e.messageId ?? '') == 'also-sent-id');
       expect(channelRow.threadRootId, 'root-1');
       expect(channelRow.showInConversation, isTrue);
+    });
+
+    test('also-send never shows twice in the chat (double tap, re-toggle)',
+        () async {
+      final pageApi = FakeChatApi();
+      final ctrls = registerChatControllers(pageApi);
+      final page = ctrls.page;
+      final root = threadRoot(messageId: 'root-1', replyCount: 0);
+      final conversation = directConversation();
+      page
+        ..conversation = conversation
+        ..messages = [root];
+      pageApi
+        ..on('GET', '/chat/messages', FakeResponse.json({'messages': []}))
+        ..on(
+          'POST',
+          '/chat/message',
+          FakeResponse.json({'messageId': 'also-sent-id'}),
+        );
+      final threadCtrl = IsmChatThreadController(
+        IsmChatThreadViewModel(
+          IsmChatThreadRepository(apiWrapper: pageApi.wrapper()),
+        ),
+      );
+      Get.put(threadCtrl);
+
+      await threadCtrl.openThread(root: root, conversation: conversation);
+      // Checkbox tapped twice (off again) and once more → on.
+      threadCtrl
+        ..alsoSendToChannel = true
+        ..alsoSendToChannel = false
+        ..alsoSendToChannel = true
+        ..replyController.text = 'only once';
+
+      // Send tapped twice before the first request returns.
+      final results = await Future.wait([
+        threadCtrl.sendReply(),
+        threadCtrl.sendReply(),
+      ]);
+
+      expect(results.where((e) => e), hasLength(1));
+      expect(
+        pageApi.requestsForPath('/chat/message', method: 'POST'),
+        hasLength(1),
+      );
+      expect(page.messages.where((e) => e.body == 'only once'), hasLength(1));
+      expect(
+        threadCtrl.replies.where((e) => e.body == 'only once'),
+        hasLength(1),
+      );
+      // The optimistic row was replaced by the confirmed one, not added to.
+      expect(
+        page.messages.where((e) => e.body == 'only once').single.messageId,
+        'also-sent-id',
+      );
     });
 
     test('a nested reply targets the reply, not the root', () async {
@@ -718,6 +842,32 @@ void main() {
       // Real Hive in a temp directory: plain `test()` runs on the real event
       // loop, so no pumping is needed for file IO.
       db = await openTestDatabase();
+    });
+
+    test('replies removed elsewhere lower the badge on open and in the cache',
+        () async {
+      // Root cached with 3 replies; two media replies were deleted from the
+      // storage screen, so the server thread now holds one.
+      final root = threadRoot(messageId: 'root-1', replyCount: 3);
+      await db.saveConversation(
+        conversation: directConversation(messages: {'1000': root}),
+      );
+      stubThread([
+        threadReplyJson(messageId: 'r1', threadRootId: 'root-1', sentAt: 2000),
+      ]);
+
+      await controller.openThread(
+        root: root,
+        conversation: directConversation(),
+      );
+      await pumpEventQueue();
+
+      expect(controller.root?.replyCount, 1);
+      expect(controller.replyCount, 1);
+      final stored = await db.getConversation(kDirectConversationId);
+      final storedRoot = stored?.messages?.values
+          .firstWhere((e) => e.messageId == 'root-1');
+      expect(storedRoot?.replyCount, 1);
     });
 
     test('an own reply persists the root badge so a reload keeps it', () async {
@@ -1041,7 +1191,16 @@ void main() {
 
     test('syncOpenThreadFromChannel merges reactions without clobbering badge',
         () async {
-      stubThread([]);
+      stubThread(
+        List.generate(
+          5,
+          (i) => threadReplyJson(
+            messageId: 'r$i',
+            threadRootId: 'root-1',
+            sentAt: 2000 + i,
+          ),
+        ),
+      );
       final panelRoot = threadRoot(replyCount: 5, messageId: 'root-1');
       await controller.openThread(root: panelRoot);
       final channelRoot = threadRoot(

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 
@@ -113,6 +114,10 @@ class IsmChatMqttController extends GetxController
   /// When the broker's current auto-reconnect cycle started, for the
   /// `mqtt_reconnect_completed` event duration.
   DateTime? _reconnectStartedAt;
+
+  /// Whether [IsmChatHistorySyncTracker] was told about the current
+  /// connection (see [_markConnected]).
+  bool _historySessionLive = false;
 
   AppLifecycleListener? _lifecycleListener;
 
@@ -469,6 +474,14 @@ class IsmChatMqttController extends GetxController
   /// Applies the connected state immediately, cancels any pending disconnect
   /// debounce, resets the nudge counter, and re-asserts topic subscriptions.
   void _markConnected() {
+    // A new session may follow a window with no connection (first connect
+    // after a chat already synced, or a reconnect): live messages no longer
+    // prove a chat's history complete until it syncs again. Only on the
+    // transition: this also runs while already connected (resume, ensure).
+    if (!_historySessionLive) {
+      _historySessionLive = true;
+      IsmChatHistorySyncTracker.connectionLost();
+    }
     _disconnectDebounceTimer?.cancel();
     _disconnectDebounceTimer = null;
     _consecutiveNudges = 0;
@@ -493,6 +506,9 @@ class IsmChatMqttController extends GetxController
   /// flicker the UI indicator. After the grace window, if the broker is still
   /// down, surfaces the disconnected state and triggers an app-level reconnect.
   void _markDisconnected(String reason) {
+    // Messages published while down are not replayed (QoS 0).
+    _historySessionLive = false;
+    IsmChatHistorySyncTracker.connectionLost();
     _disconnectDebounceTimer?.cancel();
     _disconnectDebounceTimer = Timer(_disconnectDebounce, () {
       _disconnectDebounceTimer = null;

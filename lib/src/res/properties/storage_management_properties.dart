@@ -22,10 +22,12 @@ class IsmChatStorageManagementProperties {
     this.title,
     this.selectionTitleBuilder,
     this.selectAllTooltip,
+    this.deselectAllTooltip,
     this.sortLargestFirstTooltip,
     this.sortNewestFirstTooltip,
     this.closeIcon,
     this.selectAllIcon,
+    this.deselectAllIcon,
     this.sortIcon,
     this.sortByDateIcon,
     this.emptyPlaceholder,
@@ -51,6 +53,8 @@ class IsmChatStorageManagementProperties {
   static const String defaultTitle = 'Storage';
 
   static const String defaultSelectAllTooltip = 'Select all';
+
+  static const String defaultDeselectAllTooltip = 'Deselect all';
 
   static const String defaultSortLargestFirstTooltip = 'Largest first';
 
@@ -88,12 +92,19 @@ class IsmChatStorageManagementProperties {
   final StorageManagementSelectionTitleBuilder? selectionTitleBuilder;
 
   final String? selectAllTooltip;
+
+  /// Tooltip for the selection app bar action once every visible row is
+  /// selected (tapping it deselects them).
+  final String? deselectAllTooltip;
   final String? sortLargestFirstTooltip;
   final String? sortNewestFirstTooltip;
 
   /// Header action icons. Null → Material defaults used today.
   final IconData? closeIcon;
   final IconData? selectAllIcon;
+
+  /// Shown in place of [selectAllIcon] once every visible row is selected.
+  final IconData? deselectAllIcon;
   final IconData? sortIcon;
   final IconData? sortByDateIcon;
 
@@ -129,6 +140,9 @@ class IsmChatStorageManagementProperties {
 
   String resolveSelectAllTooltip() =>
       selectAllTooltip ?? defaultSelectAllTooltip;
+
+  String resolveDeselectAllTooltip() =>
+      deselectAllTooltip ?? defaultDeselectAllTooltip;
 
   String resolveSortLargestFirstTooltip() =>
       sortLargestFirstTooltip ?? defaultSortLargestFirstTooltip;

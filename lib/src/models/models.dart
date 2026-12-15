@@ -27,6 +27,7 @@ export 'paid_media_send_result.dart';
 export 'mqtt_models/mqtt_models.dart';
 export 'platformfile_model.dart';
 export 'popup_item_model.dart';
+export 'profile_action.dart';
 export 'presigned_url_model.dart';
 export 'reaction_model.dart';
 export 'reply_message_model.dart';

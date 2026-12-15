@@ -156,10 +156,12 @@ class IsmChatConversationsViewModel {
   Future<bool> leaveConversation(
     String conversationId, {
     bool isLoading = false,
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
   }) async {
     final response = await _repository.leaveConversation(
       conversationId,
       isLoading: isLoading,
+      mode: mode,
     );
     return response != null && !response.hasError;
   }

@@ -40,11 +40,21 @@ class _IsmChatGlobalSearchViewState extends State<IsmChatGlobalSearchView>
                   mainAxisSize: MainAxisSize.max,
                   children: [
                     IsmChatInputField(
-                      fillColor: IsmChatConfig.chatTheme.primaryColor,
+                      padding: IsmChatConfig.chatTheme.searchBarTheme?.padding,
+                      border: IsmChatConfig.chatTheme.searchBarTheme?.border,
+                      fillColor: IsmChatConfig
+                              .chatTheme.searchBarTheme?.backgroundColor ??
+                          IsmChatConfig.chatTheme.primaryColor,
+                      cursorColor:
+                          IsmChatConfig.chatTheme.searchBarTheme?.cursorColor,
                       controller: controller.globalSearchController,
-                      style: IsmChatStyles.w400White16,
+                      style:
+                          IsmChatConfig.chatTheme.searchBarTheme?.inputStyle ??
+                              IsmChatStyles.w400White16,
                       hint: IsmChatStrings.globalSearch,
-                      hintStyle: IsmChatStyles.w400White16,
+                      hintStyle:
+                          IsmChatConfig.chatTheme.searchBarTheme?.hintStyle ??
+                              IsmChatStyles.w400White16,
                       onChanged: (value) {
                         // Intentionally keep behavior lightweight here:
                         // - Each tab (Conversations / Messages / People) can decide how to

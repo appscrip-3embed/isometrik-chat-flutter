@@ -65,9 +65,17 @@ mixin IsmChatDelegateThreadsMixin {
   /// Mobile pushes [IsmChatThreadView] as a route; web shows it in a dialog so
   /// the chat stays visible behind it. No-op when threading is off or the
   /// message cannot root a thread (no server id, deleted, system row).
+  ///
+  /// The panel is presented right away; replies load inside it (the panel
+  /// shows its loader meanwhile), so the tap never waits on the network.
+  ///
+  /// [autofocusComposer] puts the cursor in the reply field once the panel is
+  /// on screen (Slack's "Reply in thread"). Pass `false` when the user is only
+  /// going to read the replies (the "N replies" footer).
   Future<void> openThread(
     IsmChatMessageModel message, {
     IsmChatConversationModel? conversation,
+    bool autofocusComposer = true,
   }) async {
     final timeline = IsmChatUtility.chatPageControllerRegistered
         ? IsmChatUtility.chatPageController.messages
@@ -85,13 +93,19 @@ mixin IsmChatDelegateThreadsMixin {
           (IsmChatUtility.chatPageControllerRegistered
               ? IsmChatUtility.chatPageController.conversation
               : null);
-      await _threadController.openThread(
-        root: panelRoot,
-        conversation: resolvedConversation,
+      // Target the controller synchronously (root, conversation, cleared
+      // state) but do not wait for the draft read or the replies request:
+      // awaiting them here delayed the push until the API answered.
+      unawaited(
+        _threadController.openThread(
+          root: panelRoot,
+          conversation: resolvedConversation,
+        ),
       );
       final view = IsmChatThreadView(
         rootMessage: panelRoot,
         conversation: resolvedConversation,
+        autofocusComposer: autofocusComposer,
       );
       final context =
           IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context;

@@ -46,6 +46,8 @@ void main() {
     expect(ctx.page.selectedMessage, contains(msg));
     ctx.page.onMessageSelect(msg);
     expect(ctx.page.selectedMessage, isEmpty);
+    // WhatsApp: deselecting the last message keeps selection mode open.
+    expect(ctx.page.isMessageSeleted, isTrue);
   }, setUpApi: (api) => api.registerSendDefaults());
 
   chatTestWidgets(

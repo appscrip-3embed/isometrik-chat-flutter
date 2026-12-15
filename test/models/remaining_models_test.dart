@@ -152,6 +152,25 @@ void main() {
     });
   });
 
+  group('IsmChatUserOwnDetails left state', () {
+    test('parses hasLeft / leftAt and defaults to not left', () {
+      final left = IsmChatUserOwnDetails.fromMap({
+        'memberId': kMeId,
+        'isAdmin': false,
+        'hasLeft': true,
+        'leftAt': 1700000000000,
+      });
+      expect(left.hasLeft, isTrue);
+      expect(left.leftAt, 1700000000000);
+      expect(IsmChatUserOwnDetails.fromJson(left.toJson()), left);
+
+      final active = IsmChatUserOwnDetails.fromMap({'memberId': kMeId});
+      expect(active.hasLeft, isFalse);
+      expect(active.leftAt, isNull);
+      expect(active == left, isFalse);
+    });
+  });
+
   group('PaidMediaSendResult', () {
     test('handled and send factories', () {
       expect(const PaidMediaSendResult.handled().handled, isTrue);

@@ -113,7 +113,11 @@ enum IsmChatCustomMessageType {
   groupCall(103),
   livestream(104),
   story(105),
-  multipleAttachments(106);
+  multipleAttachments(106),
+
+  /// Teams-style plain-text / code block. `body` holds the block verbatim;
+  /// an optional caption lives in `metaData.captionMessage`.
+  plainText(107);
 
   const IsmChatCustomMessageType(this.number);
 
@@ -200,6 +204,8 @@ enum IsmChatCustomMessageType {
       'Story': IsmChatCustomMessageType.story,
       'AttachmentMessage:Multiple':
           IsmChatCustomMessageType.multipleAttachments,
+      'Plain Text': IsmChatCustomMessageType.plainText,
+      'plainText': IsmChatCustomMessageType.plainText,
     };
     var type = value.split('.').last;
     return map[type] ?? IsmChatCustomMessageType.text;
@@ -443,6 +449,8 @@ enum IsmChatCustomMessageType {
         return 'Story';
       case IsmChatCustomMessageType.multipleAttachments:
         return 'AttachmentMessage:Multiple';
+      case IsmChatCustomMessageType.plainText:
+        return 'Plain Text';
     }
   }
 }
@@ -793,6 +801,10 @@ enum IsmChatFocusMenuType {
   info,
   edit,
   copy,
+
+  /// No longer shown: multi-select now starts from [forward] / [delete]
+  /// (WhatsApp style). Kept so exhaustive `switch`es in host apps compile.
+  @Deprecated('Selection now starts from Forward / Delete; never shown.')
   selectMessage,
   reply,
 
@@ -817,6 +829,7 @@ enum IsmChatFocusMenuType {
         return IsmChatStrings.focusMenuEdit;
       case IsmChatFocusMenuType.copy:
         return IsmChatStrings.focusMenuCopy;
+      // ignore: deprecated_member_use_from_same_package
       case IsmChatFocusMenuType.selectMessage:
         return IsmChatStrings.focusMenuSelectMessage;
       case IsmChatFocusMenuType.reply:
@@ -938,6 +951,10 @@ enum IsmChatEmoji {
       'IsmChatEmoji(value: $value, emojiKeyword: $emojiKeyword)';
 }
 
+/// Which action the multi-select bar offers. Set by the long-press menu item
+/// (Forward / Delete) that started selection.
+enum IsmChatMessageSelectionAction { forward, delete }
+
 enum IsmChatFeature {
   reply,
   forward,
@@ -950,6 +967,9 @@ enum IsmChatFeature {
   clearChat,
   deleteMessage,
   copyMessage,
+
+  /// Multi-select: long-press Forward / Delete open WhatsApp-style selection
+  /// with the message pre-selected. Without it they act on that one message.
   selectMessage,
   emojiIcon,
   audioMessage,

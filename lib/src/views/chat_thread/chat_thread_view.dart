@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_controller.dart'
+    show IsmChatInlineGallery;
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
 
 /// The Slack-style thread panel: one root message and all of its replies.
 ///
@@ -28,6 +31,7 @@ class IsmChatThreadView extends StatefulWidget {
   const IsmChatThreadView({
     required this.rootMessage,
     this.conversation,
+    this.autofocusComposer = true,
     super.key,
   });
 
@@ -37,6 +41,11 @@ class IsmChatThreadView extends StatefulWidget {
   /// Conversation the thread belongs to. Falls back to the live chat page's
   /// conversation when omitted.
   final IsmChatConversationModel? conversation;
+
+  /// Whether to put the cursor (and keyboard) in the reply field on open.
+  /// `true` for "Reply in thread"; `false` when opened to read the replies
+  /// (the "N replies" footer, "replied to a thread" context).
+  final bool autofocusComposer;
 
   @override
   State<IsmChatThreadView> createState() => _IsmChatThreadViewState();
@@ -62,7 +71,24 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     _controller = Get.find<IsmChatThreadController>();
     _scrollController.addListener(_onScroll);
     _controller.onScrollRepliesToBottom = _scrollRepliesToBottom;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncPanelIfNeeded());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Focus on the first frame: do not wait for the replies to load.
+      if (widget.autofocusComposer) _focusComposer();
+      unawaited(_syncPanelIfNeeded());
+    });
+  }
+
+  /// Slack: "Reply in thread" puts the cursor in the reply field.
+  /// Skipped when [IsmChatThreadView.autofocusComposer] is off (opened from
+  /// the "N replies" footer to read), when the composer is not shown (e.g. the
+  /// "left group" banner), or when an emoji / attachment panel already owns
+  /// the keyboard area.
+  void _focusComposer() {
+    if (!mounted) return;
+    final focusNode = _controller.replyFocusNode;
+    if (focusNode.context == null || focusNode.hasFocus) return;
+    if (_controller.isComposerPanelOpen) return;
+    focusNode.requestFocus();
   }
 
   @override
@@ -206,17 +232,49 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
       return PopScope(
         canPop: !(panelOpen && GetPlatform.isAndroid),
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _controller.closeComposerPanels();
+          if (didPop) return;
+          // An expanded inline gallery collapses to the panel first.
+          if (IsmChatInlineGallery.handleBack()) return;
+          _controller.closeComposerPanels();
         },
         child: page,
       );
     });
   }
 
+  /// Same rule as the chat page: when the user has left or was removed from
+  /// the group, show the "left / removed" banner instead of the composer.
+  ///
+  /// Prefers the live chat page state for this conversation (updated on leave
+  /// and by the details API); falls back to the conversation the thread
+  /// opened with.
+  Widget _threadComposerShell(BuildContext context) => Obx(() {
+        final conversationId = _controller.conversationId;
+        final chatPage = IsmChatUtility.chatPageControllerRegistered &&
+                conversationId.isNotEmpty &&
+                IsmChatUtility.chatPageController.conversation
+                        ?.conversationId ==
+                    conversationId
+            ? IsmChatUtility.chatPageController
+            : null;
+        final conversation = chatPage?.conversation ?? _controller.conversation;
+        if (IsmChatMessageNotAllowedBanner.isOutOfGroup(
+          conversation,
+          isActionAllowed: chatPage?.isActionAllowed ?? false,
+        )) {
+          return IsmChatMessageNotAllowedBanner(
+            key: const Key('ism-thread-not-allowed'),
+            showMessage:
+                IsmChatMessageNotAllowedBanner.outOfGroupMessage(conversation),
+          );
+        }
+        return _threadComposer(context);
+      });
+
   /// Outer composer chrome matches [_IsmChatPageView._defaultComposer].
   /// Field background, border, emoji, and attach icons use the same
   /// [IsmChatPageTheme.textFiledTheme] as [IsmChatMessageField].
-  Widget _threadComposerShell(BuildContext context) => Container(
+  Widget _threadComposer(BuildContext context) => Container(
         padding: IsmChatConfig
             .chatTheme.chatPageTheme?.textFiledTheme?.textfieldInsets,
         decoration:
@@ -246,6 +304,8 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     final attachmentBoard = IsmChatAttachmentBoard(
       key: const Key('ism-thread-attachment-board'),
       onSelected: _controller.onAttachmentBoardItemTapped,
+      onAssetsPicked: _controller.onInlineGalleryAssetsPicked,
+      onClose: _controller.closeComposerPanels,
     );
     return Obx(
       () => IsmChatComposerPanelLayout(

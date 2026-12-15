@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 
 import '../../helpers/fake_api.dart';
 import '../../helpers/fixtures.dart';
@@ -17,6 +18,12 @@ void main() {
       ..conversation = conversation
       ..currentUser = me();
   }
+
+  Map<String, IsmChatMessageModel> fullCache() => {
+        for (var i = 0; i < IsmChatPageController.messagesApiPageLimit; i++)
+          message(sentAt: 1000 + i, messageId: 'msg-$i').key:
+              message(sentAt: 1000 + i, messageId: 'msg-$i'),
+      };
 
   group('message history paging', () {
     chatTestWidgets(
@@ -49,14 +56,13 @@ void main() {
     );
 
     chatTestWidgets(
-      'full cache → open sync still uses lastMessageTimestamp',
+      'full cache with a synced-through mark → open sync starts from it',
       (tester, ctx) async {
-        final map = <String, IsmChatMessageModel>{};
-        for (var i = 0; i < IsmChatPageController.messagesApiPageLimit; i++) {
-          final m = message(sentAt: 1000 + i, messageId: 'msg-$i');
-          map[m.key] = m;
-        }
-        await tester.runAsync(() => seedDbConversation(ctx, messages: map));
+        final map = fullCache();
+        await tester.runAsync(() async {
+          await seedDbConversation(ctx, messages: map);
+          await ctx.db!.saveSyncedThrough(kDirectConversationId, 1019);
+        });
         ctx.api.on(
           'GET',
           '/chat/messages',
@@ -69,7 +75,108 @@ void main() {
         final query =
             ctx.api.requestsTo('/chat/messages').last.url.queryParameters;
         expect(query['skip'], '0');
-        expect(query.containsKey('lastMessageTimestamp'), isTrue);
+        expect(query['lastMessageTimestamp'], '1019');
+      },
+      setUpApi: (api) => api.registerSendDefaults(),
+    );
+
+    chatTestWidgets(
+      'full cache without a synced-through mark → latest page, then marks it',
+      (tester, ctx) async {
+        await tester.runAsync(
+          () => seedDbConversation(ctx, messages: fullCache()),
+        );
+        ctx.api.on(
+          'GET',
+          '/chat/messages',
+          FakeResponse.json({
+            'messages': [
+              messageJson(messageId: 'newest', sentAt: 9999),
+              messageJson(messageId: 'msg-19', sentAt: 1019),
+            ],
+          }),
+        );
+
+        await drive(tester, () => ctx.page.getMessagesFromDB(kDirectConversationId));
+        await drive(tester, ctx.page.getMessagesFromAPI);
+
+        final query =
+            ctx.api.requestsTo('/chat/messages').last.url.queryParameters;
+        expect(query['skip'], '0');
+        expect(query.containsKey('lastMessageTimestamp'), isFalse);
+        final mark = await drive(
+          tester,
+          () => ctx.db!.getSyncedThrough(kDirectConversationId),
+        );
+        expect(mark, 9999);
+      },
+      setUpApi: (api) => api.registerSendDefaults(),
+    );
+
+    chatTestWidgets(
+      'live message after a dropped connection → sync starts below it, '
+      'so messages missed while offline are fetched',
+      (tester, ctx) async {
+        // History synced through 1019, then the connection dropped and a
+        // live message (5000) was stored on top of messages that never
+        // arrived (2000-4000).
+        final map = fullCache();
+        final live = message(sentAt: 5000, messageId: 'live', sentByMe: false);
+        map[live.key] = live;
+        await tester.runAsync(() async {
+          await seedDbConversation(ctx, messages: map);
+          await ctx.db!.saveSyncedThrough(kDirectConversationId, 1019);
+        });
+        IsmChatHistorySyncTracker.connectionLost();
+        expect(
+          IsmChatHistorySyncTracker.recordLiveMessage(
+            kDirectConversationId,
+            5000,
+          ),
+          isNull,
+        );
+        ctx.api.on(
+          'GET',
+          '/chat/messages',
+          FakeResponse.json({
+            'messages': [
+              messageJson(messageId: 'live', sentAt: 5000),
+              messageJson(messageId: 'missed-2', sentAt: 4000),
+              messageJson(messageId: 'missed-1', sentAt: 2000),
+            ],
+          }),
+        );
+
+        await drive(tester, () => ctx.page.getMessagesFromDB(kDirectConversationId));
+        await drive(tester, ctx.page.getMessagesFromAPI);
+
+        final query =
+            ctx.api.requestsTo('/chat/messages').last.url.queryParameters;
+        expect(query['lastMessageTimestamp'], '1019');
+        final ids = ctx.page.messages.map((m) => m.messageId).toList();
+        expect(ids, containsAll(['missed-1', 'missed-2', 'live']));
+        expect(ids.where((id) => id == 'live').length, 1);
+        final mark = await drive(
+          tester,
+          () => ctx.db!.getSyncedThrough(kDirectConversationId),
+        );
+        expect(mark, 5000);
+
+        // The held live row is not counted twice in the older-page offset:
+        // 20 cached + 1 live already held + 2 new rows.
+        ctx.api.on(
+          'GET',
+          '/chat/messages',
+          FakeResponse.json({'messages': [messageJson(sentAt: 500)]}),
+        );
+        await drive(
+          tester,
+          () => ctx.page.getMessagesFromAPI(forPagination: true),
+        );
+        expect(
+          ctx.api.requestsTo('/chat/messages').last.url.queryParameters['skip'],
+          '23',
+        );
       },
       setUpApi: (api) => api.registerSendDefaults(),
     );
@@ -186,7 +293,10 @@ void main() {
           final m = message(sentAt: 1000 + i, messageId: 'old-$i');
           map[m.key] = m;
         }
-        await tester.runAsync(() => seedDbConversation(ctx, messages: map));
+        await tester.runAsync(() async {
+          await seedDbConversation(ctx, messages: map);
+          await ctx.db!.saveSyncedThrough(kDirectConversationId, 1000 + limit - 1);
+        });
         await drive(tester, () => ctx.page.getMessagesFromDB(kDirectConversationId));
 
         // A whole page newer than the cache, newest first like the real API.
@@ -218,6 +328,12 @@ void main() {
         // Not 40 (cache + page): rows between the page and the cache would be
         // skipped.
         expect(query['skip'], '$limit');
+        // A full forward page proves nothing below it: the mark stays.
+        final mark = await drive(
+          tester,
+          () => ctx.db!.getSyncedThrough(kDirectConversationId),
+        );
+        expect(mark, 1000 + limit - 1);
       },
       setUpApi: (api) => api.registerSendDefaults(),
     );

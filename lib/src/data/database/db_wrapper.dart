@@ -11,6 +11,7 @@ import 'package:isometrik_chat_flutter/src/data/database/store/local_store.dart'
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/db_key_store.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/open_connection.dart';
 import 'package:isometrik_chat_flutter/src/data/database/store/sqlite/sqlite_store.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -246,6 +247,7 @@ class IsmChatDBWrapper {
   /// messages, drafts and other values.
   Future<void> clearChatLocalDb() async {
     _sessionEpoch++;
+    IsmChatHistorySyncTracker.reset();
     await _store.clear();
     final legacy = _legacy;
     if (legacy != null && !identical(legacy, _store)) {
@@ -380,6 +382,38 @@ class IsmChatDBWrapper {
       );
     } catch (e, st) {
       IsmChatLog.error('IsmChat saveKeyboardHeight error :- $e', st);
+    }
+  }
+
+  /// User-box key prefix of a conversation's synced-through watermark.
+  static const String _syncedThroughKeyPrefix = 'syncedThrough_';
+
+  /// Message time up to which [conversationId]'s stored history is known to
+  /// match the server (see [IsmChatHistorySyncTracker]), if any.
+  ///
+  /// In the user box for the same reason as drafts (see [getDraft]).
+  Future<int?> getSyncedThrough(String conversationId) async {
+    if (conversationId.isEmpty) return null;
+    try {
+      final raw =
+          await userDetailsBox.get('$_syncedThroughKeyPrefix$conversationId');
+      return raw == null ? null : int.tryParse(raw);
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat getSyncedThrough error :- $e', st);
+      return null;
+    }
+  }
+
+  /// Saves [conversationId]'s synced-through [watermark].
+  Future<void> saveSyncedThrough(String conversationId, int watermark) async {
+    if (conversationId.isEmpty) return;
+    try {
+      await userDetailsBox.put(
+        '$_syncedThroughKeyPrefix$conversationId',
+        watermark.toString(),
+      );
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat saveSyncedThrough error :- $e', st);
     }
   }
 
@@ -761,7 +795,18 @@ class IsmChatDBWrapper {
     IsmChatMessageModel incoming,
   ) {
     if (!incoming.isSdkCallBubbleMessage || incoming.meetingId.isNullOrEmpty) {
-      messages[storageKeyFor(messages, incoming)] = incoming;
+      // One row per server messageId. A copy stored under another key (local
+      // sentAt vs. server sentAt when `messageSentAt` was missing) would
+      // otherwise show the same message twice.
+      final incomingId = (incoming.messageId ?? '').trim();
+      final storageKey = storageKeyFor(messages, incoming);
+      if (incomingId.isNotEmpty) {
+        messages.removeWhere(
+          (key, value) =>
+              key != storageKey && (value.messageId ?? '').trim() == incomingId,
+        );
+      }
+      messages[storageKey] = incoming;
       return messages;
     }
 
@@ -1007,6 +1052,11 @@ class IsmChatDBWrapper {
     }
     if (dbBox == IsmChatDbBox.main) {
       await removeDraftsOfConversation(conversationId);
+      try {
+        await userDetailsBox.delete('$_syncedThroughKeyPrefix$conversationId');
+      } catch (e, st) {
+        IsmChatLog.error('IsmChat remove syncedThrough error :- $e', st);
+      }
     }
   }
 

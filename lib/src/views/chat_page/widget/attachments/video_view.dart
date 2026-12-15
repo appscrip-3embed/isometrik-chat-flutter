@@ -227,6 +227,11 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
                       cursorColor: IsmChatColors.whiteColor,
                       style: IsmChatStyles.w400White16,
                       controller: textEditingController,
+                      // Grow up to 5 lines, then scroll inside the field
+                      // so long captions don't cover the media.
+                      minLines: 1,
+                      maxLines: 5,
+                      textInputAction: TextInputAction.newline,
                       onChanged: (value) {
                         webMediaModel?.caption = value;
                         controller.refreshCaptionMentions(value);

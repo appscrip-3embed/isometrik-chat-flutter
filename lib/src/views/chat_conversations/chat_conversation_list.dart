@@ -12,20 +12,44 @@ class IsmChatConversationList extends StatelessWidget {
     super.key,
   });
 
+  /// Pull-to-refresh returns at once, so the list springs back without a
+  /// loader; the sync runs in the background and rows update in place when
+  /// it lands. Awaiting it here held the pulled list (and the spinner) until
+  /// the API, the database writes and the list reload had all finished.
   Future<void> _onRefresh() async {
     if (!IsmChatUtility.conversationControllerRegistered) {
       return;
     }
-    final controller = IsmChatUtility.conversationController;
     FocusManager.instance.primaryFocus?.unfocus();
-    controller.searchConversationTEC.clear();
-    await controller.getChatConversations(
-      origin: ApiCallOrigin.referesh,
-    );
-    if (Get.isRegistered<IsmChatMqttController>()) {
-      await Get.find<IsmChatMqttController>().getChatConversationsUnreadCount();
+    unawaited(_refreshInBackground());
+  }
+
+  /// The background refresh that is running now. Pulling again while it runs
+  /// joins it instead of firing another round of requests.
+  static Future<void>? _backgroundRefresh;
+
+  static Future<void> _refreshInBackground() =>
+      _backgroundRefresh ??= _runBackgroundRefresh()
+          .whenComplete(() => _backgroundRefresh = null);
+
+  /// Never throws: it runs unawaited.
+  static Future<void> _runBackgroundRefresh() async {
+    try {
+      if (!IsmChatUtility.conversationControllerRegistered) {
+        return;
+      }
+      final controller = IsmChatUtility.conversationController;
+      controller.searchConversationTEC.clear();
+      unawaited(IsmChat.i.getStorageUsage(forceRefresh: true));
+      // Independent calls: run them side by side.
+      await Future.wait<void>([
+        controller.getChatConversations(origin: ApiCallOrigin.referesh),
+        if (Get.isRegistered<IsmChatMqttController>())
+          Get.find<IsmChatMqttController>().getChatConversationsUnreadCount(),
+      ]);
+    } catch (e, st) {
+      IsmChatLog.error('Chat list pull-to-refresh failed: $e', st);
     }
-    unawaited(IsmChat.i.getStorageUsage(forceRefresh: true));
   }
 
   Future<bool> _onLoading() async {

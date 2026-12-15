@@ -8,6 +8,65 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 enum _ComposerPanel { none, emoji, attachment }
 
+/// SDK-internal: lets the attachment panel move the shared area with a drag
+/// (drag down to close) and learn when it is being closed. Get it with
+/// [IsmChatComposerPanelScope.maybeOf]; null outside an
+/// [IsmChatComposerPanelSlot].
+abstract class IsmChatComposerPanelHandle {
+  /// True from the moment the attachment panel is asked to close until it is
+  /// gone (its slide-out still shows it).
+  ValueListenable<bool> get attachmentClosing;
+
+  /// Distance the panel travels between open and closed.
+  double get travel;
+
+  /// Moves the open attachment panel down by [dy] (negative moves it back
+  /// up, never past fully open). Returns false, without moving, while the
+  /// keyboard is up or the panel is not settled open.
+  bool dragBy(double dy);
+
+  /// Ends a [dragBy] drag that does not close the panel: slides back open.
+  void settleOpen();
+}
+
+/// SDK-internal: provides [IsmChatComposerPanelHandle] to the panels.
+class IsmChatComposerPanelScope extends InheritedWidget {
+  const IsmChatComposerPanelScope({
+    required this.handle,
+    required super.child,
+    super.key,
+  });
+
+  final IsmChatComposerPanelHandle handle;
+
+  static IsmChatComposerPanelHandle? maybeOf(BuildContext context) => context
+      .getInheritedWidgetOfExactType<IsmChatComposerPanelScope>()
+      ?.handle;
+
+  @override
+  bool updateShouldNotify(IsmChatComposerPanelScope oldWidget) => false;
+}
+
+class _SlotHandle implements IsmChatComposerPanelHandle {
+  _SlotHandle(this._state);
+
+  final _IsmChatComposerPanelSlotState _state;
+
+  final ValueNotifier<bool> closing = ValueNotifier(false);
+
+  @override
+  ValueListenable<bool> get attachmentClosing => closing;
+
+  @override
+  double get travel => math.max(_state._panelHeight - _state._restingExtent, 0);
+
+  @override
+  bool dragBy(double dy) => _state._dragBy(dy);
+
+  @override
+  void settleOpen() => _state._settleOpen();
+}
+
 /// [child] (messages + composer) above one shared bottom area for the
 /// keyboard, the emoji board and the attachment panel (WhatsApp style).
 ///
@@ -168,6 +227,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   ModalRoute<Object?>? _route;
   Timer? _settleTimer;
   Timer? _handoffTimer;
+  late final _SlotHandle _handle = _SlotHandle(this);
 
   _ComposerPanel _panelOf(IsmChatComposerPanelSlot w) => w.showEmoji
       ? _ComposerPanel.emoji
@@ -226,6 +286,8 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
     }
     final previous = _panelOf(oldWidget);
     if (previous == _requested) return;
+    _handle.closing.value = _shown == _ComposerPanel.attachment &&
+        _requested != _ComposerPanel.attachment;
     if (_requested == _ComposerPanel.none) {
       _close();
     } else {
@@ -242,6 +304,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
     _handoffTimer?.cancel();
     _presence.dispose();
     _search.dispose();
+    _handle.closing.dispose();
     super.dispose();
   }
 
@@ -369,7 +432,28 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
     _slideAway();
   }
 
+  /// See [IsmChatComposerPanelHandle.dragBy].
+  bool _dragBy(double dy) {
+    if (_shown != _ComposerPanel.attachment ||
+        _requested != _ComposerPanel.attachment ||
+        _handoff ||
+        _keyboard > 0) {
+      return false;
+    }
+    _presence
+      ..stop()
+      ..value = _presenceAt(_panelExtent - dy);
+    return true;
+  }
+
+  /// See [IsmChatComposerPanelHandle.settleOpen].
+  void _settleOpen() {
+    if (_requested == _ComposerPanel.none || _presence.value >= 1) return;
+    unawaited(_presence.animateTo(1, curve: _slideCurve));
+  }
+
   void _removePanel() {
+    _handle.closing.value = false;
     setState(() {
       _shown = _ComposerPanel.none;
       _panelHeight = IsmChatUtility.composerPanelHeight(context);
@@ -506,16 +590,19 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
               skipTraversal: true,
               includeSemantics: false,
               onFocusChange: _onPanelFocusChanged,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Offstage(
-                    offstage: _shown != _ComposerPanel.emoji,
-                    child: widget.emojiBoard,
-                  ),
-                  if (_shown == _ComposerPanel.attachment)
-                    widget.attachmentBoard,
-                ],
+              child: IsmChatComposerPanelScope(
+                handle: _handle,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Offstage(
+                      offstage: _shown != _ComposerPanel.emoji,
+                      child: widget.emojiBoard,
+                    ),
+                    if (_shown == _ComposerPanel.attachment)
+                      widget.attachmentBoard,
+                  ],
+                ),
               ),
             ),
           ),
