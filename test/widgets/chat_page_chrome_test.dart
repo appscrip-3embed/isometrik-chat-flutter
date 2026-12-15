@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 import '../helpers/fixtures.dart';
@@ -66,4 +67,29 @@ void main() {
     );
     expect(find.byTooltip('Chat settings'), findsOneWidget);
   }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets(
+      'IsmChatListHeader rebuilds without MQTT after logout deletes it',
+      (tester, ctx) async {
+    seedConversationListForUi(ctx.conversations);
+    final mqtt = Get.find<IsmChatMqttController>()
+      ..connectionState = IsmChatConnectionState.connected;
+    await pumpSdkScreen(
+      tester,
+      size: const Size(900, 800),
+      child: Scaffold(
+        appBar: IsmChatListHeader(onSearchTap: (_, __, ___) {}),
+      ),
+    );
+
+    // Logout: the state changes, the controller goes, then the frame runs.
+    mqtt.connectionState = IsmChatConnectionState.disconnected;
+    await Get.delete<IsmChatMqttController>(force: true);
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+  }, setUpApi: (api) {
+    api.registerSendDefaults();
+    registerMqttForUiTests(api);
+  });
 }
