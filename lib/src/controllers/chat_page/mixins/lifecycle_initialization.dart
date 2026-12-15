@@ -168,7 +168,8 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
       .._unreadThroughMessageId =
           conversation?.lastMessageDetails?.messageId.trim() ?? ''
       .._unreadDividerKey = null
-      .._unreadDividerPlaced = false;
+      .._unreadDividerPlaced = false
+      .._unreadDividerAwaitsSync = true;
   }
 
   void _clearPerChatCaches() {
@@ -320,6 +321,12 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
       if (openGeneration != null &&
           openGeneration != _controller.chatOpenGeneration) {
         return;
+      }
+      // The open sync has filled any hole below the newest message.
+      _controller._unreadDividerAwaitsSync = false;
+      if (!_controller._unreadDividerPlaced) {
+        _controller._placeUnreadDivider();
+        _controller.update();
       }
       await _controller.getMessageForStatus();
       await _controller.readAllMessages();

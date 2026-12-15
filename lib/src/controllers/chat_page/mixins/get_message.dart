@@ -183,10 +183,14 @@ mixin IsmChatPageGetMessageMixin on GetxController {
 
   /// Places the "N unread messages" divider above the oldest of the
   /// [IsmChatPageController.unreadAtOpen] newest incoming messages, once the
-  /// list holds the chat's last message as of opening. Fixed from then on,
-  /// so messages arriving later do not move it; long unread runs scroll to it.
+  /// open sync is done and the list holds the chat's last message as of
+  /// opening. Fixed from then on, so messages arriving later do not move it;
+  /// long unread runs scroll to it.
   void _placeUnreadDivider() {
-    if (_controller._unreadDividerPlaced) return;
+    if (_controller._unreadDividerPlaced ||
+        _controller._unreadDividerAwaitsSync) {
+      return;
+    }
     final unread = _controller.unreadAtOpen;
     final messages = _controller.messages;
     if (unread <= 0) {

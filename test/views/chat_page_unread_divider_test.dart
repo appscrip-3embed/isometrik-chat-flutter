@@ -115,6 +115,31 @@ void main() {
     expect(dividerAbove(incoming(2)), findsOneWidget);
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  chatTestWidgets('waits for the sync when only the newest arrived live', (
+    tester,
+    ctx,
+  ) async {
+    // Back online: in-5 came over MQTT, but in-3 and in-4 were missed and
+    // only come with the open sync. Placing it on the first read would count
+    // in-5, in-2 and in-1 and sit above in-1, which was already read.
+    await openChat(
+      tester,
+      ctx,
+      unread: 3,
+      newestId: 'in-5',
+      stored: [mine, incoming(1), incoming(2), incoming(5)],
+      server: [mine, for (var n = 1; n <= 5; n++) incoming(n)],
+    );
+    await pumpUntil(
+      tester,
+      () => ctx.page.messages.any((m) => m.messageId == 'in-3'),
+    );
+    await settle(tester);
+
+    expect(find.byType(IsmChatUnreadDivider), findsOneWidget);
+    expect(dividerAbove(incoming(3)), findsOneWidget);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
   chatTestWidgets('a read chat shows none', (tester, ctx) async {
     await openChat(
       tester,

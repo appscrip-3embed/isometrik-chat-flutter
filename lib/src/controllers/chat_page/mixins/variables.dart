@@ -197,6 +197,12 @@ mixin IsmChatPageVariablesMixin on GetxController {
   String? _unreadDividerKey;
   bool _unreadDividerPlaced = false;
 
+  /// True from opening until the open sync ([getMessagesFromAPI]) is done.
+  /// Until then the local history can have a hole below the chat's last
+  /// message (it came live after a dropped connection), so counting unread
+  /// rows back from it would put the divider on messages already read.
+  bool _unreadDividerAwaitsSync = false;
+
   /// [IsmChatMessageModel.listWidgetKey] of the first message that was
   /// unread when the chat opened; null when there is no divider.
   String? get unreadDividerKey => _unreadDividerKey;
