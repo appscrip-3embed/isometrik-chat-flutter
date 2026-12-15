@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:hive/hive.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Database wrapper for local data storage.
@@ -219,6 +220,7 @@ class IsmChatDBWrapper {
 
   Future<void> clearChatLocalDb() async {
     _sessionEpoch++;
+    IsmChatHistorySyncTracker.reset();
     await userDetailsBox.clear();
     await chatConversationBox.clear();
     await pendingMessageBox.clear();
@@ -342,6 +344,38 @@ class IsmChatDBWrapper {
       );
     } catch (e, st) {
       IsmChatLog.error('IsmChat saveKeyboardHeight error :- $e', st);
+    }
+  }
+
+  /// User-box key prefix of a conversation's synced-through watermark.
+  static const String _syncedThroughKeyPrefix = 'syncedThrough_';
+
+  /// Message time up to which [conversationId]'s stored history is known to
+  /// match the server (see [IsmChatHistorySyncTracker]), if any.
+  ///
+  /// In the user box for the same reason as drafts (see [getDraft]).
+  Future<int?> getSyncedThrough(String conversationId) async {
+    if (conversationId.isEmpty) return null;
+    try {
+      final raw =
+          await userDetailsBox.get('$_syncedThroughKeyPrefix$conversationId');
+      return raw == null ? null : int.tryParse(raw);
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat getSyncedThrough error :- $e', st);
+      return null;
+    }
+  }
+
+  /// Saves [conversationId]'s synced-through [watermark].
+  Future<void> saveSyncedThrough(String conversationId, int watermark) async {
+    if (conversationId.isEmpty) return;
+    try {
+      await userDetailsBox.put(
+        '$_syncedThroughKeyPrefix$conversationId',
+        watermark.toString(),
+      );
+    } catch (e, st) {
+      IsmChatLog.error('IsmChat saveSyncedThrough error :- $e', st);
     }
   }
 
@@ -1072,6 +1106,11 @@ class IsmChatDBWrapper {
     }
     if (dbBox == IsmChatDbBox.main) {
       await removeDraftsOfConversation(conversationId);
+      try {
+        await userDetailsBox.delete('$_syncedThroughKeyPrefix$conversationId');
+      } catch (e, st) {
+        IsmChatLog.error('IsmChat remove syncedThrough error :- $e', st);
+      }
     }
   }
 

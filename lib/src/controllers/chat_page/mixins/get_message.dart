@@ -299,7 +299,18 @@ mixin IsmChatPageGetMessageMixin on GetxController {
       nextSkip = rawCount;
     } else {
       // Forward sync got every new row: they sit above what we counted.
-      nextSkip = skipBefore + rawCount;
+      // A sync from the synced-through mark also returns rows we already
+      // hold (live messages stored after it); the response had every row
+      // newer than the mark, so those are counted once. The view model may
+      // have dropped them from [fetched], hence counting from [before]. Own
+      // rows carry device time and may not have been in it: counting them
+      // can only make the next older page overlap, never skip.
+      final from = paging.lastMessageTimestamp ?? 0;
+      var alreadyHeld = before
+          .where((m) => _isServerBackedRow(m) && m.sentAt > from)
+          .length;
+      if (alreadyHeld > rawCount) alreadyHeld = rawCount;
+      nextSkip = skipBefore + rawCount - alreadyHeld;
     }
     var anchor = _newestRealMessageTimestamp(before) ?? 0;
     for (final m in fetched) {
@@ -335,6 +346,8 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     required bool forPagination,
     required List<IsmChatMessageModel> messages,
     int? lastMessageTimestamp,
+    bool tracksSync = false,
+    int? syncedThrough,
   }) {
     final realCount = _realMessageCount(messages);
 
@@ -360,8 +373,87 @@ mixin IsmChatPageGetMessageMixin on GetxController {
       return (skip: 0, lastMessageTimestamp: null);
     }
 
+    if (tracksSync) {
+      // The newest stored row may sit above a hole (a live message after a
+      // dropped connection, a send from the offline queue): fetch from the
+      // point the history is known complete, or the latest page when that
+      // is unknown (first open after upgrading, never synced).
+      if (syncedThrough == null) return (skip: 0, lastMessageTimestamp: null);
+      return (
+        skip: 0,
+        lastMessageTimestamp: syncedThrough < newest ? syncedThrough : newest,
+      );
+    }
+
     // Full local window → fetch anything newer than what we already have.
     return (skip: 0, lastMessageTimestamp: newest);
+  }
+
+  /// [conversationId]'s synced-through mark: in memory, else from storage.
+  Future<int?> _syncedThroughOf(String conversationId) async {
+    final known = IsmChatHistorySyncTracker.watermarkOf(conversationId);
+    if (known != null) return known;
+    final stored =
+        await IsmChatConfig.dbWrapper?.getSyncedThrough(conversationId);
+    IsmChatHistorySyncTracker.seed(conversationId, stored);
+    return IsmChatHistorySyncTracker.watermarkOf(conversationId);
+  }
+
+  /// Moves the synced-through mark after a successful open/refresh sync.
+  ///
+  /// The latest page, or a forward sync that returned fewer rows than a
+  /// page, leaves the history complete up to the newest row fetched. A full
+  /// forward page proves nothing about the rows between it and the mark, so
+  /// the mark stays and the next sync starts from it again.
+  ///
+  /// [before]: rows held when the request started. The view model drops the
+  /// row shown last from the response, so after a complete forward sync the
+  /// held rows from other users newer than the start also count: the server
+  /// has them, and their time is the server's. Own rows never count — their
+  /// time is the device clock, which may run ahead of the server.
+  void _recordHistorySync({
+    required String conversationId,
+    required ({int skip, int? lastMessageTimestamp}) paging,
+    required List<IsmChatMessageModel> before,
+    required List<IsmChatMessageModel> fetched,
+    required int? rawCount,
+    required int startedEpoch,
+  }) {
+    if (rawCount == null) return; // request failed
+    int? newest;
+    void consider(IsmChatMessageModel m) {
+      if ((m.messageId ?? '').isEmpty) return;
+      if (newest == null || m.sentAt > newest!) newest = m.sentAt;
+    }
+
+    fetched.forEach(consider);
+    final from = paging.lastMessageTimestamp;
+    final complete =
+        from == null || rawCount < IsmChatPageController.messagesApiPageLimit;
+    int? through;
+    if (complete && from != null) {
+      for (final m in before) {
+        if (!m.sentByMe && m.sentAt > from && _isServerBackedRow(m)) {
+          consider(m);
+        }
+      }
+      final newestSeen = newest;
+      through = newestSeen != null && newestSeen > from ? newestSeen : from;
+    } else if (complete) {
+      through = newest;
+    }
+    final saved = IsmChatHistorySyncTracker.recordSync(
+      conversationId,
+      startedEpoch: startedEpoch,
+      through: through,
+      contiguous: complete,
+    );
+    if (saved != null) {
+      unawaited(
+        IsmChatConfig.dbWrapper?.saveSyncedThrough(conversationId, saved) ??
+            Future<void>.value(),
+      );
+    }
   }
 
   /// Real chat rows for pagination (shared with scroll/lifecycle mixins).
@@ -397,11 +489,18 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         if (_controller.messages.isEmpty) {
           _controller.isMessagesLoading = true;
         }
+        // Read before the request: a drop during it must not count as synced.
+        final startedEpoch = IsmChatHistorySyncTracker.epoch;
+        final tracksSync = !forPagination && !isBroadcast;
+        final syncedThrough =
+            tracksSync ? await _syncedThroughOf(conversationID) : null;
         final messagesList = List<IsmChatMessageModel>.from(_controller.messages);
         final paging = _resolveMessagesApiPaging(
           forPagination: forPagination,
           messages: messagesList,
           lastMessageTimestamp: lastMessageTimestamp,
+          tracksSync: tracksSync,
+          syncedThrough: syncedThrough,
         );
 
         final page = await _controller.viewModel.getChatMessagesPage(
@@ -430,6 +529,16 @@ mixin IsmChatPageGetMessageMixin on GetxController {
           fetched: data,
           rawCount: page.rawCount,
         );
+        if (tracksSync) {
+          _recordHistorySync(
+            conversationId: conversationID,
+            paging: paging,
+            before: messagesList,
+            fetched: data,
+            rawCount: page.rawCount,
+            startedEpoch: startedEpoch,
+          );
+        }
 
         // An older page made only of rows we already hold adds nothing to
         // the list, so no further scroll event would arrive — keep going.

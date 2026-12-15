@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 
 import 'fake_api.dart';
 import 'ui_test_helpers.dart';
@@ -293,6 +294,7 @@ Future<void> resetChatSdk() async {
   await Get.deleteAll(force: true);
   Get.reset();
   IsmChatConfig.dbWrapper = null;
+  IsmChatHistorySyncTracker.reset();
   IsmChatConfig.onEvent = null;
   IsmChatConfig.httpClient = null;
   IsmChat.i.chatPageTag = null;

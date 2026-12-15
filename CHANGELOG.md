@@ -92,6 +92,14 @@
 
 ### Fixed
 
+- **Messages missed while offline stayed missing.** When a user came back
+  online and a new message arrived before they opened the chat, opening it
+  fetched only messages newer than that new one, so everything sent while
+  they were offline never appeared (the chat list still counted them as
+  unread). Each chat now keeps the point up to which its history is known
+  complete, and opening it fetches from there. A message sent from the
+  offline queue no longer hides missed messages either. Chats cached before
+  this update fetch their latest page once on first open.
 - **Security.** Attachment names chosen by the sender are reduced to a safe
   file name before saving (`../` could overwrite app files, the chat database
   included). Tapping a location opens only map links or coordinates.
