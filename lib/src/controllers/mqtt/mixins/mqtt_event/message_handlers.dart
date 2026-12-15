@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/utilities.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event/variables.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 
 /// Message handlers mixin for IsmChatMqttEventMixin.
@@ -34,6 +35,13 @@ mixin IsmChatMqttEventMessageHandlersMixin {
       if (!isFromCurrentUser) {
         utils.handleUnreadMessages(message.senderInfo?.userId ?? '');
       }
+    }
+    if (self is IsmChatMqttEventVariablesMixin) {
+      // Their message is here: stop showing them as typing (WhatsApp).
+      (self as IsmChatMqttEventVariablesMixin).stopTyping(
+        message.conversationId ?? '',
+        message.senderInfo?.userName ?? '',
+      );
     }
     // No early return when the SDK chat list is not mounted: host apps with
     // their own list still need the message stored and the delivered ack
@@ -70,10 +78,16 @@ mixin IsmChatMqttEventMessageHandlersMixin {
           }
           controller.update();
         } else {
+          final incomingId = message.messageId?.trim() ?? '';
+          // Already on screen, e.g. fetched by the reconnect catch-up while
+          // this copy was in flight: keep the shown row (it may already
+          // carry receipts) instead of adding the message twice.
+          final alreadyShown = incomingId.isNotEmpty &&
+              controller.messages.any((m) => m.messageId == incomingId);
           if (controller.messages.isEmpty) {
             controller.messages =
                 controller.commonController.sortMessages([message]);
-          } else {
+          } else if (!alreadyShown) {
             controller.messages.add(message);
           }
           // Same rules as [getMessagesFromDB]: merge call events into one bubble.
@@ -236,10 +250,32 @@ mixin IsmChatMqttEventMessageHandlersMixin {
         update: save,
       );
     }
+    // Moves the chat's synced-through mark only while the connection has
+    // stayed up since the chat last synced; after a drop this message may
+    // sit above messages that never arrived (see IsmChatHistorySyncTracker).
+    final syncedThrough = IsmChatHistorySyncTracker.recordLiveMessage(
+      conversationId,
+      message.sentAt,
+    );
+    if (syncedThrough != null) {
+      unawaited(
+        IsmChatConfig.dbWrapper?.saveSyncedThrough(
+              conversationId,
+              syncedThrough,
+            ) ??
+            Future<void>.value(),
+      );
+    }
     final mqtt = this as IsmChatMqttController;
     if (mqtt.isMqttDisposed) return;
     if (IsmChatUtility.conversationControllerRegistered) {
-      unawaited(IsmChatUtility.conversationController.getConversationsFromDB());
+      final list = IsmChatUtility.conversationController;
+      // updateConversationRow already changed and re-sorted a row on screen.
+      // A reload decodes every stored message of every chat, and it ran for
+      // each incoming message; keep it for chats not listed yet.
+      if (list.getConversation(conversationId) == null) {
+        unawaited(list.getConversationsFromDB());
+      }
     }
     if (_isChatOpen(conversationId)) {
       IsmChatUtility.chatPageController.scheduleMessagesReload(conversationId);

@@ -163,6 +163,24 @@ void main() {
     );
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  chatTestWidgets('typing is sent on the first keystroke, then throttled',
+      (tester, ctx) async {
+    await _seedDirect(ctx);
+    ctx.page.notifyTyping();
+    // Sent right away: it used to wait 2 s, so a short message could
+    // arrive before its "typing…".
+    await tester.pump();
+    await tester.pump();
+    expect(ctx.api.requestsTo('/indicator/typing', method: 'POST'), hasLength(1));
+
+    // Further keystrokes within the interval send nothing more.
+    ctx.page
+      ..notifyTyping()
+      ..notifyTyping();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(ctx.api.requestsTo('/indicator/typing', method: 'POST'), hasLength(1));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
   chatTestWidgets('read / typing / block hit the right endpoints',
       (tester, ctx) async {
     await drive(

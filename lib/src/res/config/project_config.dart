@@ -58,7 +58,9 @@ class IsmChatProjectConfig {
         'appName': appName,
       }.removeNullValues();
 
+  // Secrets are redacted: a config interpolated into a log line or captured
+  // by a crash reporter must not leak the app/user secrets or keys.
   @override
   String toString() =>
-      'IsmChatProjectConfig(accountId: $accountId, appSecret: $appSecret, userSecret: $userSecret, keySetId: $keySetId, licenseKey: $licenseKey, projectId: $projectId, deviceId: $deviceId, chatApisBaseUrl: $chatApisBaseUrl, googleApiKey: $googleApiKey, appName: $appName)';
+      'IsmChatProjectConfig(accountId: $accountId, appSecret: <redacted>, userSecret: <redacted>, keySetId: $keySetId, licenseKey: <redacted>, projectId: $projectId, deviceId: $deviceId, chatApisBaseUrl: $chatApisBaseUrl, googleApiKey: ${googleApiKey == null ? null : '<redacted>'}, appName: $appName)';
 }

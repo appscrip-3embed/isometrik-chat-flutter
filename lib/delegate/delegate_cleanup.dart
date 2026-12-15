@@ -11,6 +11,8 @@ mixin IsmChatDelegateCleanupMixin {
   /// in-flight handler writes into the database while (or after) it is
   /// cleared, then the local data is wiped.
   Future<void> logout() async {
+    // Taps arriving from now on belong to a session that no longer exists.
+    (this as IsmChatDelegate)._onChatSessionEnded();
     try {
       IsmChatCallMeetingLiveness.clear();
       if (Get.isRegistered<IsmChatMqttController>()) {
@@ -31,9 +33,16 @@ mixin IsmChatDelegateCleanupMixin {
         // Drop any open thread panel state (replies are memory-only).
         _deleteIfRegistered<IsmChatThreadController>(),
       ]);
+      // Aborts the previous account's in-flight requests; the next request
+      // opens a new connection.
+      IsmChatApiWrapper.closeSharedClient();
       await IsmChatConfig.dbWrapper?.clearChatLocalDb();
       // Decoded local media of the previous account.
       IsmChatLocalBytesCache.clear();
+      // Decrypted message bodies and downloaded attachments/wallpapers of
+      // the previous account.
+      IsmChatUtility.clearDecryptedBodiesCache();
+      await IsmChatUtility.clearDownloadedFiles();
     } catch (e, st) {
       IsmChatLog.error('Error $e stackTree $st');
     }

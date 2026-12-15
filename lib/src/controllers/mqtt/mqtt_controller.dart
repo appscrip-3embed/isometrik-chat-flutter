@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/controllers/mqtt/mixins/mqtt_event.dart';
+import 'package:isometrik_chat_flutter/src/utilities/history_sync_tracker.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 
@@ -113,6 +114,10 @@ class IsmChatMqttController extends GetxController
   /// When the broker's current auto-reconnect cycle started, for the
   /// `mqtt_reconnect_completed` event duration.
   DateTime? _reconnectStartedAt;
+
+  /// Whether [IsmChatHistorySyncTracker] was told about the current
+  /// connection (see [_markConnected]).
+  bool _historySessionLive = false;
 
   AppLifecycleListener? _lifecycleListener;
 
@@ -347,6 +352,16 @@ class IsmChatMqttController extends GetxController
         topicsToSubscribe.where((t) => !subscribedTopics.contains(t)),
       );
 
+      if (!kIsWeb &&
+          !(mqttConfig?.useWebSocket ?? false) &&
+          !(mqttConfig?.useTls ?? false)) {
+        IsmChatLog.error(
+          'MQTT is connecting over plain TCP: credentials and messages are '
+          'not encrypted in transit. Use the broker TLS port and '
+          'IsmChatMqttConfig(secure: true).',
+        );
+      }
+
       await mqttHelper.initialize(
         MqttConfig(
           projectConfig: ProjectConfig(
@@ -360,7 +375,9 @@ class IsmChatMqttController extends GetxController
             port: mqttConfig?.port ?? 0,
           ),
           enableLogging: enableLogging,
-          secure: false,
+          // Was hard-coded to false: mobile MQTT always ran over plain TCP,
+          // exposing the broker credentials and message payloads.
+          secure: mqttConfig?.useTls ?? false,
           autoReconnect: autoReconnect,
           maxAutoReconnectRetry: 15,
           webSocketConfig: WebSocketConfig(
@@ -457,6 +474,14 @@ class IsmChatMqttController extends GetxController
   /// Applies the connected state immediately, cancels any pending disconnect
   /// debounce, resets the nudge counter, and re-asserts topic subscriptions.
   void _markConnected() {
+    // A new session may follow a window with no connection (first connect
+    // after a chat already synced, or a reconnect): live messages no longer
+    // prove a chat's history complete until it syncs again. Only on the
+    // transition: this also runs while already connected (resume, ensure).
+    if (!_historySessionLive) {
+      _historySessionLive = true;
+      IsmChatHistorySyncTracker.connectionLost();
+    }
     _disconnectDebounceTimer?.cancel();
     _disconnectDebounceTimer = null;
     _consecutiveNudges = 0;
@@ -481,6 +506,9 @@ class IsmChatMqttController extends GetxController
   /// flicker the UI indicator. After the grace window, if the broker is still
   /// down, surfaces the disconnected state and triggers an app-level reconnect.
   void _markDisconnected(String reason) {
+    // Messages published while down are not replayed (QoS 0).
+    _historySessionLive = false;
+    IsmChatHistorySyncTracker.connectionLost();
     _disconnectDebounceTimer?.cancel();
     _disconnectDebounceTimer = Timer(_disconnectDebounce, () {
       _disconnectDebounceTimer = null;
@@ -577,6 +605,7 @@ class IsmChatMqttController extends GetxController
       if (mqttHelper.isConnected) {
         _reinitFailures = 0;
         _nextReinitAt = null;
+        _flushPendingMessages();
       } else {
         _onReinitFailed();
       }
@@ -684,8 +713,30 @@ class IsmChatMqttController extends GetxController
     } catch (e, st) {
       IsmChatLog.error('Refresh after MQTT reconnect failed: $e', st);
     }
+    _flushPendingMessages();
     // Messages sent while the socket was down are not replayed (QoS 0).
     await _refreshOpenChat();
+  }
+
+  /// Sends messages queued while the backend was unreachable.
+  ///
+  /// The queue was flushed only on connectivity events and chat open. A
+  /// reconnect where the network interface never changed (broker restart,
+  /// weak signal, server outage) fired neither, so rows stayed pending until
+  /// the chat was reopened. Concurrent flushes are de-duplicated per row.
+  void _flushPendingMessages() {
+    if (isMqttDisposed ||
+        !IsmChatConfig.shouldPendingMessageSend ||
+        !IsmChatUtility.conversationControllerRegistered) {
+      return;
+    }
+    unawaited(
+      IsmChatUtility.conversationController
+          .sendPendingMessgae()
+          .catchError((Object e, StackTrace st) {
+        IsmChatLog.error('Flushing pending messages failed: $e', st);
+      }),
+    );
   }
 
   /// No PONG for this long (keep-alive is 30 s) means the socket is dead.

@@ -45,8 +45,12 @@ class IsmChatConversationCard extends StatefulWidget {
 
 class _IsmChatConversationCardState extends State<IsmChatConversationCard>
     with AutomaticKeepAliveClientMixin {
+  /// Off: the card holds no state worth keeping. Kept alive, every row ever
+  /// scrolled past stayed in memory with its slidable controller and typing
+  /// listener, so a long chat list grew without bound. Avatars come back
+  /// from the image cache.
   @override
-  bool get wantKeepAlive => true;
+  bool get wantKeepAlive => false;
 
   @override
   Widget build(BuildContext context) {

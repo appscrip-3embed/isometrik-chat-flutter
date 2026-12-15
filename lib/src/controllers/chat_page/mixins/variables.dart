@@ -321,6 +321,11 @@ mixin IsmChatPageVariablesMixin on GetxController {
   bool get isTyping => _isTyping.value;
   set isTyping(bool value) => _isTyping.value = value;
 
+  /// When this device last sent a typing notification, and for which chat
+  /// (throttle state for `notifyTyping`).
+  DateTime? _typingNotifiedAt;
+  String _typingNotifiedConversationId = '';
+
   final RxBool _showDownSideButton = false.obs;
   bool get showDownSideButton => _showDownSideButton.value;
   set showDownSideButton(bool value) => _showDownSideButton.value = value;

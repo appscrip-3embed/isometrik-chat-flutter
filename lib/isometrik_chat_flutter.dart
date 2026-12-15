@@ -1,7 +1,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter_platform_interface.dart';
+import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 
 

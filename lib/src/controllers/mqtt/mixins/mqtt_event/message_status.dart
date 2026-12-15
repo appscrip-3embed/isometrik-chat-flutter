@@ -26,65 +26,11 @@ mixin IsmChatMqttEventMessageStatusMixin {
       if (_skipStatusUpdateForOwnUser(utils, actionModel, conversation)) return;
 
       vars.deliverdActions.add(actionModel);
-      vars.ismChatDeliveredDebounce.run(() async {
+      vars.ismChatDeliveredDebounce.run(
         // Snapshot when the debounce fires, not when the event arrived: a
         // restarted debounce would otherwise drop the earlier snapshot.
-        final actionsData =
-            List<IsmChatMqttActionModel>.from(vars.deliverdActions);
-        for (final action in actionsData) {
-          if (vars.isMqttDisposed) return;
-          final conversationId = action.conversationId ?? '';
-          // Read and write inside the per-conversation queue so a delivery
-          // receipt cannot save a snapshot that is missing a message inserted
-          // while this handler was waiting.
-          final updated = await IsmChatConfig.dbWrapper?.updateConversation(
-            conversationId: conversationId,
-            update: (conversation) {
-              if (conversation == null) return null;
-              final located = _storedMessage(
-                conversation.messages,
-                action.messageId,
-              );
-              if (located == null) return null;
-              final message = located.message;
-              final isDelivered = message.deliveredTo
-                  ?.any((e) => e.userId == action.userDetails?.userId);
-              if (isDelivered != true) {
-                message.deliveredTo?.add(
-                  MessageStatus(
-                    userId: action.userDetails?.userId ?? '',
-                    timestamp: action.sentAt,
-                  ),
-                );
-              }
-              message.deliveredToAll = message.deliveredTo?.length ==
-                  _othersToAckCount(conversation);
-              // Keep the key the row was stored under. [message.key] can
-              // differ when metadata has no messageSentAt.
-              located.messages[located.storageKey] = message;
-              return conversation.copyWith(
-                messages: located.messages,
-                lastMessageDetails: conversation.lastMessageDetails?.copyWith(
-                  deliverCount: message.deliveredTo?.length,
-                  deliveredTo: message.deliveredTo,
-                ),
-              );
-            },
-          );
-          // One debounced reload per burst of receipts instead of a full
-          // chat reload for every single tick.
-          if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-            IsmChatUtility.chatPageController
-                .scheduleMessagesReload(conversationId);
-          }
-          if (updated != null &&
-              IsmChatUtility.conversationControllerRegistered) {
-            unawaited(IsmChatUtility.conversationController
-                .getConversationsFromDB());
-          }
-          vars.deliverdActions.remove(action);
-        }
-      });
+        () => _applyReceipts(vars, vars.deliverdActions, read: false),
+      );
     }
   }
 
@@ -103,75 +49,9 @@ mixin IsmChatMqttEventMessageStatusMixin {
           await _conversationForStatusEvent(actionModel.conversationId);
       if (_skipStatusUpdateForOwnUser(utils, actionModel, conversation)) return;
       vars.readActions.add(actionModel);
-      vars.ismChatReadDebounce.run(() async {
-        final actionsData = List<IsmChatMqttActionModel>.from(vars.readActions);
-        for (var action in actionsData) {
-          if (vars.isMqttDisposed) return;
-          final conversationId = action.conversationId ?? '';
-          final updated = await IsmChatConfig.dbWrapper?.updateConversation(
-            conversationId: conversationId,
-            update: (conversation) {
-              if (conversation == null) return null;
-              final located = _storedMessage(
-                conversation.messages,
-                action.messageId,
-              );
-              if (located == null) return null;
-              final message = located.message;
-              final isRead = message.readBy
-                  ?.any((e) => e.userId == action.userDetails?.userId);
-              final isDelivered = message.deliveredTo
-                  ?.any((e) => e.userId == action.userDetails?.userId);
-              if (isDelivered != true) {
-                message.deliveredTo?.add(
-                  MessageStatus(
-                    userId: action.userDetails?.userId ?? '',
-                    timestamp: action.sentAt,
-                  ),
-                );
-              }
-              if (isRead != true) {
-                message.readBy?.add(
-                  MessageStatus(
-                    userId: action.userDetails?.userId ?? '',
-                    timestamp: action.sentAt,
-                  ),
-                );
-              }
-              message.readByAll =
-                  message.readBy?.length == _othersToAckCount(conversation);
-              // If readByAll is true, deliveredToAll must also be true
-              // (you can't read a message that hasn't been delivered)
-              if (message.readByAll == true) {
-                message.deliveredToAll = true;
-              } else {
-                message.deliveredToAll = message.deliveredTo?.length ==
-                    _othersToAckCount(conversation);
-              }
-              located.messages[located.storageKey] = message;
-              return conversation.copyWith(
-                messages: located.messages,
-                lastMessageDetails: conversation.lastMessageDetails?.copyWith(
-                  readCount: message.readBy?.length,
-                  readBy: message.readBy,
-                ),
-              );
-            },
-          );
-          // One debounced reload per burst of receipts instead of a full
-          // chat reload for every single tick.
-          if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-            IsmChatUtility.chatPageController
-                .scheduleMessagesReload(conversationId);
-          }
-          if (updated != null &&
-              IsmChatUtility.conversationControllerRegistered) {
-            unawaited(IsmChatUtility.conversationController
-                .getConversationsFromDB());
-          }
-          vars.readActions.remove(action);
-        }
-      });
+      vars.ismChatReadDebounce.run(
+        () => _applyReceipts(vars, vars.readActions, read: true),
+      );
     }
   }
 
@@ -297,7 +177,7 @@ mixin IsmChatMqttEventMessageStatusMixin {
           if (allMessages.isEmpty) return null;
           var changed = false;
           IsmChatMessageModel? patchedLastMessage;
-          final lastId = conversation.lastMessageDetails?.messageId?.trim() ?? '';
+          final lastId = conversation.lastMessageDetails?.messageId.trim() ?? '';
           for (final messageId in targetIds) {
             final located = _storedMessage(allMessages, messageId);
             if (located == null) continue;
@@ -408,6 +288,111 @@ int _othersToAckCount(IsmChatConversationModel? conversation) {
     return (conversation?.membersCount ?? 0) - 1;
   }
   return 1;
+}
+
+/// Applies a burst of delivered ([read] false) or read receipts from [queue],
+/// with one read-modify-write per conversation.
+///
+/// Each write decodes and re-encodes the whole stored conversation, every
+/// message included, and every receipt also reloaded the whole chat list. A
+/// group message read by 50 members did both 50 times. The chat-list row is
+/// now updated in place instead.
+Future<void> _applyReceipts(
+  IsmChatMqttEventVariablesMixin vars,
+  List<IsmChatMqttActionModel> queue, {
+  required bool read,
+}) async {
+  final byConversation = <String, List<IsmChatMqttActionModel>>{};
+  for (final action in List<IsmChatMqttActionModel>.from(queue)) {
+    byConversation.putIfAbsent(action.conversationId ?? '', () => []).add(action);
+  }
+  for (final MapEntry(key: conversationId, value: actions)
+      in byConversation.entries) {
+    if (vars.isMqttDisposed) return;
+    // Read and write inside the per-conversation queue so a receipt cannot
+    // save a snapshot that is missing a message inserted meanwhile.
+    IsmChatConversationModel? apply(IsmChatConversationModel? conversation) {
+      final messages = conversation?.messages;
+      if (conversation == null || messages == null || messages.isEmpty) {
+        return null;
+      }
+      // Index once: a lookup per receipt scanned every stored message.
+      final keyById = <String, String>{
+        for (final entry in messages.entries)
+          if (entry.value.messageId?.isNotEmpty == true)
+            entry.value.messageId!: entry.key,
+      };
+      final othersToAck = _othersToAckCount(conversation);
+      final lastId = conversation.lastMessageDetails?.messageId.trim() ?? '';
+      IsmChatMessageModel? previewMessage;
+      var changed = false;
+      for (final action in actions) {
+        // Keep the key the row was stored under. [message.key] can differ
+        // when metadata has no messageSentAt.
+        final storageKey = keyById[action.messageId ?? ''];
+        final message = storageKey == null ? null : messages[storageKey];
+        if (storageKey == null || message == null) continue;
+        final userId = action.userDetails?.userId ?? '';
+        final deliveredTo = message.deliveredTo ??= [];
+        if (!deliveredTo.any((e) => e.userId == userId)) {
+          deliveredTo.add(MessageStatus(userId: userId, timestamp: action.sentAt));
+        }
+        if (read) {
+          final readBy = message.readBy ??= [];
+          if (!readBy.any((e) => e.userId == userId)) {
+            readBy.add(MessageStatus(userId: userId, timestamp: action.sentAt));
+          }
+          message.readByAll = readBy.length == othersToAck;
+        }
+        // Read implies delivered: a late delivery receipt must not clear it.
+        message.deliveredToAll = message.readByAll == true ||
+            deliveredTo.length == othersToAck;
+        messages[storageKey] = message;
+        changed = true;
+        // Only the previewed message's ticks belong on the chat-list row; a
+        // late receipt for an older message used to overwrite them.
+        if (lastId.isEmpty || message.messageId == lastId) {
+          previewMessage = message;
+        }
+      }
+      if (!changed) return null;
+      return conversation.copyWith(
+        messages: messages,
+        lastMessageDetails: previewMessage == null
+            ? conversation.lastMessageDetails
+            : conversation.lastMessageDetails?.copyWith(
+                deliverCount: previewMessage.deliveredTo?.length,
+                deliveredTo: previewMessage.deliveredTo,
+                readCount: read ? previewMessage.readBy?.length : null,
+                readBy: read ? previewMessage.readBy : null,
+              ),
+      );
+    }
+
+    try {
+      final IsmChatConversationModel? updated;
+      if (IsmChatUtility.conversationControllerRegistered) {
+        updated = await IsmChatUtility.conversationController
+            .updateConversationRow(conversationId: conversationId, save: apply);
+      } else {
+        updated = await IsmChatConfig.dbWrapper?.updateConversation(
+          conversationId: conversationId,
+          update: apply,
+        );
+      }
+      // One debounced reload per burst of receipts.
+      if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
+        IsmChatUtility.chatPageController
+            .scheduleMessagesReload(conversationId);
+      }
+    } catch (e, st) {
+      // One failing chat must not hold back the others. Ticks are re-synced
+      // from the API when the chat opens.
+      IsmChatLog.error('Applying message receipts failed: $e', st);
+    }
+    final handled = actions.toSet();
+    queue.removeWhere(handled.contains);
+  }
 }
 
 /// Loads the conversation row used by deliver/read guards and receipt updates.

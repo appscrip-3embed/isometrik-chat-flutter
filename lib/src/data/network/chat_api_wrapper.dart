@@ -12,8 +12,8 @@ class IsmChatApiWrapper {
   /// Both parameters exist for test injection and are optional, so production
   /// code keeps calling `IsmChatApiWrapper()`:
   /// - `client`: an [http.Client] (e.g. `MockClient` from
-  ///   `package:http/testing.dart`). When null a fresh [http.Client] is used
-  ///   per request, matching the old top-level `http.get/post/...` behaviour.
+  ///   `package:http/testing.dart`). When null, [IsmChatConfig.httpClient]
+  ///   is used, then the SDK's shared client (see [closeSharedClient]).
   /// - `timeout`: request timeout. Tests shorten it to exercise the
   ///   timeout branch without waiting 60 seconds.
   IsmChatApiWrapper({
@@ -27,22 +27,33 @@ class IsmChatApiWrapper {
   /// (`errorCode: 1000`) is returned.
   final Duration timeout;
 
+  /// One long-lived client shared by every wrapper instance.
+  ///
+  /// A client per request (the previous behaviour) opened a new TCP and TLS
+  /// connection for every API call: a full handshake, often 100-300 ms on
+  /// mobile networks, in front of every send, receipt and page load. A
+  /// shared client keeps connections alive and reuses them.
+  static http.Client? _sharedClient;
+
+  /// Closes the SDK-owned client and aborts its in-flight requests. Called
+  /// on logout; the next request opens a new one. Never touches a client
+  /// passed to the constructor or set in [IsmChatConfig.httpClient].
+  static void closeSharedClient() {
+    _sharedClient?.close();
+    _sharedClient = null;
+  }
+
   /// Runs [request] with the injected client (constructor, then
-  /// [IsmChatConfig.httpClient], read per call), or with a short-lived client
-  /// that is closed afterwards (same as the top-level `http.*` helpers).
-  /// Injected clients are never closed here.
+  /// [IsmChatConfig.httpClient], read per call), else with the shared
+  /// client. Injected clients are never closed here.
   Future<http.Response> _withClient(
     Future<http.Response> Function(http.Client client) request,
-  ) async {
-    final injected = _client ?? IsmChatConfig.httpClient;
-    if (injected != null) return request(injected);
-    final client = http.Client();
-    try {
-      return await request(client);
-    } finally {
-      client.close();
-    }
-  }
+  ) =>
+      request(
+        _client ??
+            IsmChatConfig.httpClient ??
+            (_sharedClient ??= http.Client()),
+      );
 
   // Future<IsmChatResponseModel> _handleNoInternet(bool showDailog) async {
   //   IsmChatLog.error('----- Internet not working -----');

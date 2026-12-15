@@ -20,7 +20,8 @@ class IsmChatConversationsRepository {
     try {
       String? url;
       if (pageToken?.isNotEmpty ?? false) {
-        url = '${IsmChatAPI.allUsers}?pageToken=$pageToken&count=$count';
+        url =
+            '${IsmChatAPI.allUsers}?pageToken=${Uri.encodeComponent(pageToken ?? '')}&count=$count';
       } else {
         url = IsmChatAPI.allUsers;
       }

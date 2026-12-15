@@ -152,6 +152,9 @@ mixin IsmChatPageSendMessageMediaMixin {
       conversationId: conversationId,
       userId: userId,
     );
+    if (_controller._abortSendWithoutConversation(resolvedConversationId)) {
+      return;
+    }
 
     if (mediaList.length > 1 && !_controller.isreplying) {
       await _sendMultipleMediaMessage(
@@ -724,6 +727,7 @@ mixin IsmChatPageSendMessageMediaMixin {
         conversationId: conversationId,
         userId: userId,
       );
+      if (_controller._abortSendWithoutConversation(conversationId)) return;
     }
     final sentAt = preAssignedSentAt ?? _controller.nextUniqueMediaSentAt();
     final thumbnailBytes = webMediaModel.platformFile.thumbnailBytes;
@@ -910,6 +914,7 @@ mixin IsmChatPageSendMessageMediaMixin {
     if (!skipConversationCreate) {
       conversationId = await _controller.createConversation(
           conversationId: conversationId, userId: userId);
+      if (_controller._abortSendWithoutConversation(conversationId)) return;
     }
     final sentAt = preAssignedSentAt ?? _controller.nextUniqueMediaSentAt();
     final nameWithExtension = webMediaModel.platformFile.name;
@@ -1804,6 +1809,7 @@ mixin IsmChatPageSendMessageMediaMixin {
         conversationId: conversationId,
         userId: userId,
       );
+      if (_controller._abortSendWithoutConversation(conversationId)) return;
     }
     final sentAt = preAssignedSentAt ?? _controller.nextUniqueMediaSentAt();
     final bytes = webMediaModel.platformFile.bytes ?? Uint8List(0);

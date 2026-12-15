@@ -36,6 +36,7 @@ mixin IsmChatPageSendMessageLocationMixin {
     // Note: createConversation is provided by send_message_core mixin
     conversationId = await _controller.createConversation(
         conversationId: conversationId, userId: userId);
+    if (_controller._abortSendWithoutConversation(conversationId)) return;
     final sentAt = DateTime.now().millisecondsSinceEpoch;
     final locationMessage = IsmChatMessageModel(
       body: '',

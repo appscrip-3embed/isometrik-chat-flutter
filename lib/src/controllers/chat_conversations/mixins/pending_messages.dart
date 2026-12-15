@@ -151,9 +151,11 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
             : apiPlain;
       }(),
       createdAt: x.sentAt,
-      isBroadcast: IsmChatUtility.chatPageControllerRegistered
-          ? IsmChatUtility.chatPageController.isBroadcast
-          : false,
+      // Broadcast sends are never queued (every pending save is skipped for
+      // broadcasts). Reading the flag from the open chat page sent another
+      // chat's row down the broadcast branch while a broadcast was open: the
+      // row never left the pending box and was sent again on every flush.
+      isBroadcast: false,
     );
     if (isMessageSent && IsmChatUtility.chatPageControllerRegistered) {
       final controller = IsmChatUtility.chatPageController;
