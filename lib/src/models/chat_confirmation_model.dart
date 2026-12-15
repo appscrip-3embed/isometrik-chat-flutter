@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/src/models/chat_conversation_model.dart';
 import 'package:isometrik_chat_flutter/src/models/chat_message_model.dart';
+import 'package:isometrik_chat_flutter/src/res/theme/chat_dialog_theme.dart';
 
 /// Identifies which confirmation UI the SDK is showing (block, delete, clear, etc.).
 enum IsmChatConfirmationType {
@@ -55,6 +56,71 @@ enum IsmChatConfirmationType {
 
   /// User tapped a reaction they already added to a message.
   alreadyAddedReaction,
+
+  /// Promote a group member to admin (Group Info → member → Make admin).
+  makeAdmin,
+
+  /// Dismiss a group member as admin.
+  revokeAdmin,
+
+  /// Remove a member from the group.
+  removeMember,
+}
+
+/// Default look of the SDK dialog for each [IsmChatConfirmationType].
+extension IsmChatConfirmationTypeX on IsmChatConfirmationType {
+  IsmChatDialogTone get defaultTone => switch (this) {
+        IsmChatConfirmationType.confirmBlock ||
+        IsmChatConfirmationType.deleteMessageOwn ||
+        IsmChatConfirmationType.deleteMessageOther ||
+        IsmChatConfirmationType.deleteMultipleOwn ||
+        IsmChatConfirmationType.deleteMultipleOther ||
+        IsmChatConfirmationType.clearChatMessages ||
+        IsmChatConfirmationType.deleteGroup ||
+        IsmChatConfirmationType.deleteChat ||
+        IsmChatConfirmationType.exitGroup ||
+        IsmChatConfirmationType.exitGroupOnlyAdmin ||
+        IsmChatConfirmationType.removeMember ||
+        IsmChatConfirmationType.revokeAdmin =>
+          IsmChatDialogTone.destructive,
+        IsmChatConfirmationType.blockedByYouPromptUnblock ||
+        IsmChatConfirmationType.cannotBlockOpponent ||
+        IsmChatConfirmationType.cannotBlockWhenTheyBlockedMe =>
+          IsmChatDialogTone.warning,
+        IsmChatConfirmationType.confirmUnblock ||
+        IsmChatConfirmationType.alreadyAddedReaction ||
+        IsmChatConfirmationType.makeAdmin =>
+          IsmChatDialogTone.info,
+        IsmChatConfirmationType.changeGroupTitle => IsmChatDialogTone.neutral,
+      };
+
+  IconData? get defaultIcon => switch (this) {
+        IsmChatConfirmationType.confirmBlock => Icons.block_rounded,
+        IsmChatConfirmationType.confirmUnblock ||
+        IsmChatConfirmationType.blockedByYouPromptUnblock =>
+          Icons.lock_open_rounded,
+        IsmChatConfirmationType.cannotBlockOpponent ||
+        IsmChatConfirmationType.cannotBlockWhenTheyBlockedMe =>
+          Icons.do_not_disturb_on_outlined,
+        IsmChatConfirmationType.deleteMessageOwn ||
+        IsmChatConfirmationType.deleteMessageOther ||
+        IsmChatConfirmationType.deleteMultipleOwn ||
+        IsmChatConfirmationType.deleteMultipleOther ||
+        IsmChatConfirmationType.deleteGroup ||
+        IsmChatConfirmationType.deleteChat =>
+          Icons.delete_outline_rounded,
+        IsmChatConfirmationType.clearChatMessages =>
+          Icons.cleaning_services_outlined,
+        IsmChatConfirmationType.exitGroup => Icons.logout_rounded,
+        IsmChatConfirmationType.exitGroupOnlyAdmin ||
+        IsmChatConfirmationType.makeAdmin =>
+          Icons.admin_panel_settings_outlined,
+        IsmChatConfirmationType.revokeAdmin => Icons.remove_moderator_outlined,
+        IsmChatConfirmationType.removeMember => Icons.person_remove_outlined,
+        IsmChatConfirmationType.changeGroupTitle => null,
+        IsmChatConfirmationType.alreadyAddedReaction =>
+          Icons.emoji_emotions_outlined,
+      };
 }
 
 /// Action ids map to the same SDK handlers as default alert dialog buttons.
@@ -71,6 +137,9 @@ enum IsmChatConfirmationActionId {
   changeGroupTitle,
   dismiss,
   cannotBlockWhenTheyBlockedMe,
+  makeAdmin,
+  revokeAdmin,
+  removeMember,
 }
 
 /// One confirm/cancel control; [onPressed] runs the same logic as the default dialog.
@@ -79,11 +148,15 @@ class IsmChatConfirmationAction {
     required this.id,
     required this.label,
     required this.onPressed,
+    this.isDestructive = false,
   });
 
   final IsmChatConfirmationActionId id;
   final String label;
   final VoidCallback onPressed;
+
+  /// Hint for host custom UI: this action deletes / removes / blocks.
+  final bool isDestructive;
 }
 
 /// Payload passed to [ChatConfirmationPresenter] for confirmations.
@@ -101,6 +174,8 @@ class IsmChatConfirmationRequest {
     this.message,
     this.messages,
     this.messageCount,
+    this.tone,
+    this.icon,
   });
 
   final IsmChatConfirmationType type;
@@ -127,6 +202,16 @@ class IsmChatConfirmationRequest {
   final IsmChatMessageModel? message;
   final List<IsmChatMessageModel>? messages;
   final int? messageCount;
+
+  /// Dialog tone. Null → [IsmChatConfirmationTypeX.defaultTone] of [type].
+  final IsmChatDialogTone? tone;
+
+  /// Badge icon. Null → [IsmChatConfirmationTypeX.defaultIcon] of [type].
+  final IconData? icon;
+
+  IsmChatDialogTone get resolvedTone => tone ?? type.defaultTone;
+
+  IconData? get resolvedIcon => icon ?? type.defaultIcon;
 
   IsmChatConfirmationAction? actionById(IsmChatConfirmationActionId id) {
     for (final action in actions) {

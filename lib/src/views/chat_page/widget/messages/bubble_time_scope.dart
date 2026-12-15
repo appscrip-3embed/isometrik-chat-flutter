@@ -198,6 +198,11 @@ IsmChatTimePlacement _placementForType(
           : IsmChatTimePlacement.onMedia;
     case IsmChatCustomMessageType.contact:
       return IsmChatTimePlacement.own;
+    case IsmChatCustomMessageType.plainText:
+      // Caption ends with the inline time spacer; otherwise below the card.
+      return message.plainTextCaption.isNotEmpty
+          ? IsmChatTimePlacement.inline
+          : IsmChatTimePlacement.strip;
     case IsmChatCustomMessageType.deletedForMe:
     case IsmChatCustomMessageType.deletedForEveryone:
     case IsmChatCustomMessageType.forward:

@@ -151,7 +151,9 @@ class IsmChatSameNameAttachmentUpload {
     await IsmChatContextWidget.showDialogContext(
       content: IsmChatAlertDialogBox(
         title: IsmChatStrings.sameNameUploadTitle,
-        content: Text(warning),
+        body: warning,
+        tone: IsmChatDialogTone.info,
+        icon: Icons.file_copy_outlined,
         actionLabels: [
           IsmChatStrings.reshareOlderFile,
           IsmChatStrings.uploadACopy,

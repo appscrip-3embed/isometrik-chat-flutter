@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/widgets/composer_buttons.dart';
 
 import '../helpers/keyboard_calls.dart';
 import '../helpers/test_bootstrap.dart';
@@ -25,6 +26,7 @@ void main() {
   void enableComposerFeatures({
     Future<bool> Function(BuildContext, IsmChatConversationModel?)?
         isSendMediaAllowed,
+    IsmChatComposerIcons composerIcons = const IsmChatComposerIcons(),
   }) {
     final current = IsmChatProperties.chatPageProperties;
     IsmChatProperties.chatPageProperties = IsmChatPageProperties(
@@ -35,6 +37,7 @@ void main() {
         IsmChatFeature.audioMessage,
       ],
       isSendMediaAllowed: isSendMediaAllowed,
+      composerIcons: composerIcons,
     );
   }
 
@@ -219,7 +222,7 @@ void main() {
     ctx.page.isreplying = true;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(find.byIcon(Icons.emoji_emotions_rounded), findsOneWidget);
+    expect(find.byType(IsmChatComposerStickerIcon), findsOneWidget);
     expect(tester.element(smile), same(element));
     ctx.page.isreplying = false;
     await tester.pumpAndSettle();
@@ -241,4 +244,198 @@ void main() {
     expect(ctx.page.showEmojiBoard, isFalse);
     expect(ctx.page.messageFocusNode.hasFocus, isFalse);
   }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets(
+      'WhatsApp layout: camera hides while typing and mic becomes send',
+      (tester, ctx) async {
+    enableComposerFeatures();
+    await mountChatPageForUi(tester, ctx);
+    final field = find.descendant(
+      of: find.byType(IsmChatMessageField),
+      matching: find.byType(TextFormField),
+    );
+    final attach = find.byKey(const Key('ism-attach-button'));
+    final camera = find.byKey(const Key('ism-camera-button'));
+    final emoji = find.byKey(const ValueKey('ism-emoji-smile-icon'));
+
+    // [+] (field · emoji) [camera] (mic)
+    expect(find.byType(IsmChatComposerPlusIcon), findsOneWidget);
+    expect(tester.getCenter(attach).dx, lessThan(tester.getTopLeft(field).dx));
+    expect(
+      tester.getCenter(emoji).dx,
+      greaterThan(tester.getTopRight(field).dx),
+    );
+    expect(camera, findsOneWidget);
+    expect(
+      tester.getCenter(camera).dx,
+      greaterThan(tester.getCenter(emoji).dx),
+    );
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(
+      tester.getCenter(find.byIcon(Icons.mic_rounded)).dx,
+      greaterThan(tester.getCenter(camera).dx),
+    );
+
+    ctx.page.chatInputController.text = 'hi';
+    await tester.pumpAndSettle();
+    expect(camera, findsNothing);
+    expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    expect(find.byIcon(Icons.send_rounded), findsOneWidget);
+
+    ctx.page.chatInputController.clear();
+    await tester.pumpAndSettle();
+    expect(camera, findsOneWidget);
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('host composer icons replace the SDK icons',
+      (tester, ctx) async {
+    enableComposerFeatures(
+      composerIcons: const IsmChatComposerIcons(
+        attachment: Icon(Icons.add_circle_outline),
+        camera: Icon(Icons.photo_camera),
+        emoji: Icon(Icons.sticky_note_2_outlined),
+        mic: Icon(Icons.keyboard_voice),
+        send: Icon(Icons.arrow_upward),
+      ),
+    );
+    await mountChatPageForUi(tester, ctx);
+    expect(find.byIcon(Icons.add_circle_outline), findsOneWidget);
+    expect(find.byIcon(Icons.photo_camera), findsOneWidget);
+    expect(find.byIcon(Icons.sticky_note_2_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_voice), findsOneWidget);
+    expect(find.byType(IsmChatComposerPlusIcon), findsNothing);
+
+    ctx.page.chatInputController.text = 'hi';
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_voice), findsNothing);
+    ctx.page.chatInputController.clear();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('a host composer from chatInputAreaBuilder replaces the SDK one',
+      (tester, ctx) async {
+    final current = IsmChatProperties.chatPageProperties;
+    IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+      header: current.header,
+      attachments: current.attachments,
+      features: const [IsmChatFeature.emojiIcon, IsmChatFeature.audioMessage],
+      chatInputAreaBuilder: (context, conversation, defaultComposer) =>
+          TextField(
+        key: const Key('host-composer'),
+        controller: IsmChat.i.chatInputController,
+      ),
+    );
+    await mountChatPageForUi(tester, ctx);
+    expect(find.byKey(const Key('host-composer')), findsOneWidget);
+    expect(find.byType(IsmChatMessageField), findsNothing);
+    expect(find.byKey(const Key('ism-attach-button')), findsNothing);
+    expect(find.byKey(const Key('ism-camera-button')), findsNothing);
+
+    // Host composer still drives the SDK controller.
+    await tester.enterText(find.byKey(const Key('host-composer')), 'hi');
+    await tester.pump();
+    expect(ctx.page.chatInputController.text, 'hi');
+    ctx.page.chatInputController.clear();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('legacy messageFieldBuilder still replaces the SDK composer',
+      (tester, ctx) async {
+    final current = IsmChatProperties.chatPageProperties;
+    IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+      header: current.header,
+      attachments: current.attachments,
+      // ignore: deprecated_member_use_from_same_package
+      messageFieldBuilder: (context, conversation) =>
+          const SizedBox(key: Key('legacy-composer'), height: 48),
+    );
+    await mountChatPageForUi(tester, ctx);
+    expect(find.byKey(const Key('legacy-composer')), findsOneWidget);
+    expect(find.byType(IsmChatMessageField), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('composer matches the WhatsApp geometry', (tester, ctx) async {
+    enableComposerFeatures();
+    await mountChatPageForUi(tester, ctx);
+    final composer = tester.getRect(find.byType(IsmChatMessageField));
+    final fieldBox = tester.getRect(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(IsmChatMessageField),
+              matching: find.byType(TextFormField),
+            ),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final attach = tester.getRect(find.byKey(const Key('ism-attach-button')));
+    final camera = tester.getRect(find.byKey(const Key('ism-camera-button')));
+    final emoji = tester.getCenter(
+      find.byKey(const ValueKey('ism-emoji-smile-icon')),
+    );
+    final round = find.byType(IsmChatComposerRoundButton);
+    final circle = tester.getRect(
+      find.descendant(of: round, matching: find.byType(Container)).first,
+    );
+
+    // SDK defaults: sticker + camera glyphs, no placeholder.
+    expect(find.byType(IsmChatComposerStickerIcon), findsOneWidget);
+    expect(find.byType(IsmChatComposerCameraIcon), findsOneWidget);
+    final input = tester.widget<TextField>(
+      find.descendant(
+        of: find.byType(IsmChatMessageField),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(input.decoration?.hintText, isNull);
+
+    // Field: 32 tall single line, starts 47 from the edge.
+    expect(fieldBox.height, _M.fieldHeight);
+    expect(fieldBox.left - composer.left, _M.attachWidth);
+    // + glyph centred ~23.5 from the edge, on the field's centre line.
+    expect(attach.center.dx - composer.left, closeTo(23.5, 0.01));
+    expect(attach.center.dy, closeTo(fieldBox.center.dy, 0.01));
+    // Emoji: centre 20 in from the field's right edge.
+    expect(fieldBox.right - emoji.dx, closeTo(20, 0.01));
+    // Camera: centre 30 right of the field.
+    expect(camera.center.dx - fieldBox.right, closeTo(30, 0.01));
+    expect(camera.center.dy, closeTo(fieldBox.center.dy, 0.01));
+    // Mic: 32 circle, 2 after the camera, 9 from the edge.
+    expect(circle.size, const Size(_M.fieldHeight, _M.fieldHeight));
+    expect(circle.left - camera.right, _M.cameraTrailingGap);
+    expect(composer.right - circle.right, _M.trailingPadding);
+    expect(circle.center.dy, closeTo(fieldBox.center.dy, 0.01));
+
+    // Typing: camera gone, field grows to 8 before the send button.
+    ctx.page.chatInputController.text = 'hi';
+    await tester.pumpAndSettle();
+    final typingField = tester.getRect(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(IsmChatMessageField),
+              matching: find.byType(TextFormField),
+            ),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    final typingCircle = tester.getRect(
+      find.descendant(of: round, matching: find.byType(Container)).first,
+    );
+    expect(typingCircle.left - typingField.right, _M.fieldToSendGap);
+    expect(typingField.height, _M.fieldHeight);
+    ctx.page.chatInputController.clear();
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+  }, setUpApi: (api) => api.registerSendDefaults());
 }
+
+typedef _M = IsmChatComposerMetrics;

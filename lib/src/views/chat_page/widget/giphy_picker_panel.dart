@@ -122,6 +122,14 @@ class _GiphyPickerPanelState extends State<GiphyPickerPanel> {
     final panelColor = textFieldTheme.emojiBoardBackgroundColor ??
         textFieldTheme.backgroundColor ??
         IsmChatColors.whiteColor;
+    final searchTheme = IsmChatConfig.chatTheme.searchBarTheme;
+    final searchBorder = searchTheme?.border ??
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(IsmChatDimens.twenty),
+          borderSide: BorderSide(
+            color: IsmChatColors.greyColor.applyIsmOpacity(0.3),
+          ),
+        );
 
     if (_apiKey.isEmpty) {
       return ColoredBox(
@@ -144,31 +152,28 @@ class _GiphyPickerPanelState extends State<GiphyPickerPanel> {
       child: Column(
         children: [
           Padding(
-            padding: IsmChatDimens.edgeInsets8,
+            padding: searchTheme?.padding ?? IsmChatDimens.edgeInsets8,
             child: TextField(
               controller: _searchController,
-              style: textFieldTheme.inputTextStyle,
+              style: searchTheme?.inputStyle ?? textFieldTheme.inputTextStyle,
+              cursorColor: searchTheme?.cursorColor,
               decoration: InputDecoration(
                 isDense: true,
                 hintText: widget.stickers
                     ? IsmChatStrings.searchStickers
                     : IsmChatStrings.searchGifs,
-                hintStyle: textFieldTheme.hintTextStyle,
-                prefixIcon: const Icon(Icons.search, size: 20),
+                hintStyle:
+                    searchTheme?.hintStyle ?? textFieldTheme.hintTextStyle,
+                prefixIcon: Icon(
+                  Icons.search,
+                  size: searchTheme?.searchIconSize ?? 20,
+                  color: searchTheme?.iconColor,
+                ),
                 filled: true,
-                fillColor: panelColor,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(IsmChatDimens.twenty),
-                  borderSide: BorderSide(
-                    color: IsmChatColors.greyColor.applyIsmOpacity(0.3),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(IsmChatDimens.twenty),
-                  borderSide: BorderSide(
-                    color: IsmChatColors.greyColor.applyIsmOpacity(0.3),
-                  ),
-                ),
+                fillColor: searchTheme?.backgroundColor ?? panelColor,
+                border: searchBorder,
+                enabledBorder: searchBorder,
+                focusedBorder: searchTheme?.border,
               ),
               onChanged: _onSearchChanged,
             ),

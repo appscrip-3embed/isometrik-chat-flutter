@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/utilities/image_decode_size.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
@@ -29,21 +30,6 @@ class IsmChatMediaGridMessage extends StatefulWidget {
 }
 
 class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
-  /// Tracks expand/collapse state for long captions (show more / show less).
-  late final ValueNotifier<bool> _isExpandedNotifier;
-
-  @override
-  void initState() {
-    super.initState();
-    _isExpandedNotifier = ValueNotifier(false);
-  }
-
-  @override
-  void dispose() {
-    _isExpandedNotifier.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final messages = widget.messages;
@@ -300,14 +286,17 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
       return const SizedBox.shrink();
     }
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: _isExpandedNotifier,
-      builder: (context, isExpanded, _) => Column(
+    // Long-caption expansion lives in [IsmChatExpandedTextStore] so it
+    // survives the row being rebuilt while scrolling.
+    final expansionKey = IsmChatExpandedTextStore.keyFor(messageWithCaption);
+    final isExpanded = IsmChatExpandedTextStore.isExpanded(expansionKey);
+    return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           IsmChatMentionRichText(
             body: caption,
+            searchHighlight: true,
             style: messageWithCaption.style,
             message: messageWithCaption,
             textAlign: TextAlign.start,
@@ -329,9 +318,12 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
                   minimumSize: const Size(0, 0),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                onPressed: () {
-                  _isExpandedNotifier.value = !isExpanded;
-                },
+                onPressed: () => setState(() {
+                  IsmChatExpandedTextStore.setExpanded(
+                    expansionKey,
+                    expanded: !isExpanded,
+                  );
+                }),
                 child: Text(
                   isExpanded ? 'Show less' : 'Show more',
                   style: messageWithCaption.readTextStyle,
@@ -339,8 +331,7 @@ class _IsmChatMediaGridMessageState extends State<IsmChatMediaGridMessage> {
               ),
             ),
         ],
-      ),
-    );
+      );
   }
 
   /// Returns true if caption exceeds 3 lines so we can show "Show more" button.

@@ -73,6 +73,8 @@ class IsmChatMessageWrapper extends StatelessWidget {
         return IsmChatConversationUpdate(message);
       case IsmChatCustomMessageType.contact:
         return IsmChatContactMessage(message);
+      case IsmChatCustomMessageType.plainText:
+        return IsmChatPlainTextMessage(message);
       case IsmChatCustomMessageType.memberJoin:
         return IsmChatMemberLeaveAndJoin(message, didLeft: false);
       case IsmChatCustomMessageType.observerJoin:
@@ -186,6 +188,8 @@ class IsmChatMessageWrapperWithMetaData extends StatelessWidget {
         return IsmChatConversationUpdate(message);
       case IsmChatCustomMessageType.contact:
         return IsmChatContactMessage(message);
+      case IsmChatCustomMessageType.plainText:
+        return IsmChatPlainTextMessage(message);
       case IsmChatCustomMessageType.memberJoin:
         return IsmChatMemberLeaveAndJoin(message, didLeft: false);
       case IsmChatCustomMessageType.observerJoin:

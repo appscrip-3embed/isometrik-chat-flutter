@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -187,7 +188,7 @@ class IsmChatThreadController extends GetxController {
     isEditing = false;
     editingMessage = null;
     replyController.clear();
-    showComposerSendButton = false;
+    _refreshComposerSendButton();
     update();
   }
 
@@ -279,6 +280,9 @@ class IsmChatThreadController extends GetxController {
   /// Keeps send vs mic in sync with the thread text field.
   void handleComposerTextChanged(String text) {
     _refreshMentionSuggestions(text);
+    // The checkbox is only shown while there is text; clearing the field
+    // must not leave a hidden tick that would still apply to attachments.
+    if (text.trim().isEmpty && alsoSendToChannel) alsoSendToChannel = false;
     if (isEnableRecordingAudio) return;
     final audioOn = IsmChatProperties.threadProperties.isAudioMessageEnabled;
     showComposerSendButton = audioOn ? text.trim().isNotEmpty : true;
@@ -520,6 +524,16 @@ class IsmChatThreadController extends GetxController {
     toggleAttachmentBoard(true);
   }
 
+  /// Thread composer camera button: same checks as the attachment button,
+  /// then opens the camera for a thread reply.
+  Future<void> onCameraButtonPressed(BuildContext context) async {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    final page = IsmChatUtility.chatPageController;
+    if (!await page.canOpenAttachmentPicker(context)) return;
+    closeComposerPanels();
+    onAttachmentBoardItemTapped(IsmChatAttachmentType.camera);
+  }
+
   /// Tile tap in the thread attachment panel: closes the panel and starts the
   /// picked flow as a thread reply.
   void onAttachmentBoardItemTapped(IsmChatAttachmentType attachmentType) {
@@ -531,6 +545,16 @@ class IsmChatThreadController extends GetxController {
       IsmChatUtility.chatPageController
           .onBottomAttachmentTapped(attachmentType);
     });
+  }
+
+  /// Photos / videos picked in the thread's inline attachment gallery: sends
+  /// them as a thread reply through the chat page's media preview.
+  void onInlineGalleryAssetsPicked(List<XFile> files) {
+    if (!IsmChatUtility.chatPageControllerRegistered) return;
+    syncSendTarget();
+    unawaited(
+      IsmChatUtility.chatPageController.openInlineGalleryAssets(files),
+    );
   }
 
   // -------------------------------------------------------------- lifecycle
@@ -613,6 +637,9 @@ class IsmChatThreadController extends GetxController {
             ? IsmChatUtility.chatPageController.conversation
             : null);
     _replies.clear();
+    // Show the loader (not the "no replies" placeholder) from the first frame:
+    // the panel is pushed before the draft read and replies request finish.
+    _isLoading.value = true;
     _skip = 0;
     _hasMore.value = true;
     _loadError.value = '';
@@ -674,7 +701,10 @@ class IsmChatThreadController extends GetxController {
   Future<void> loadReplies() async {
     final rootId = threadRootId;
     final convId = conversationId;
-    if (rootId.isEmpty || convId.isEmpty) return;
+    if (rootId.isEmpty || convId.isEmpty) {
+      _isLoading.value = false;
+      return;
+    }
     _isLoading.value = true;
     _loadError.value = '';
     try {
@@ -693,7 +723,7 @@ class IsmChatThreadController extends GetxController {
       _replies.value = page;
       _skip = page.length;
       _hasMore.value = page.length >= pageLimit;
-      _syncRootReplyCount(page.length);
+      _reconcileRootReplyCount(page.length);
       // Replies still waiting to be sent (offline) are not on the server yet.
       await _mergeQueuedReplies();
     } finally {
@@ -795,6 +825,8 @@ class IsmChatThreadController extends GetxController {
     _sendError.value = '';
     hideMentionSuggestions();
     replyController.clear();
+    // clear() doesn't fire onChanged — flip send back to mic explicitly.
+    _refreshComposerSendButton();
     _replyTo.value = null;
     _replies.add(pending);
     requestScrollRepliesToBottom();
@@ -818,6 +850,10 @@ class IsmChatThreadController extends GetxController {
           senderUserName: _currentUser?.userName ?? '',
         ),
         notificationBody: body,
+        // Carries `messageSentAt`, so the server copy is stored under the same
+        // key as the local row. Without it a later API sync adds a second row
+        // for the same messageId (also-send replies showed twice in channel).
+        metaData: pending.metaData,
         mentionedUsers:
             mentions.isEmpty ? null : mentions.map((e) => e.toMap()).toList(),
       );
@@ -861,6 +897,9 @@ class IsmChatThreadController extends GetxController {
       if (sendToChannel) {
         _mirrorAlsoSendOnChannel(confirmed);
         await _persistAlsoSendReplyToDb(confirmed);
+        // Slack: "Also send to channel" is a per-message choice and unchecks
+        // after a successful send. Kept on failure/offline so a retry matches.
+        alsoSendToChannel = false;
       }
       return true;
     } finally {
@@ -1362,6 +1401,27 @@ class IsmChatThreadController extends GetxController {
     }
   }
 
+  /// Brings the root's `replyCount` in line with the server thread after the
+  /// first page loads ([loaded] = server rows, queued offline replies
+  /// excluded).
+  ///
+  /// The cached count only ever moves up on its own, so it goes stale when
+  /// replies disappear outside this panel — media replies removed from the
+  /// storage screen, or deletes from another device.
+  ///
+  /// - Whole thread fit in one page → [loaded] is the true count (raise or
+  ///   lower).
+  /// - More pages → keep the badge at least [loaded] now, then take the
+  ///   server count endpoint's figure.
+  void _reconcileRootReplyCount(int loaded) {
+    if (!_hasMore.value) {
+      _applyRootReplyCount(loaded);
+      return;
+    }
+    _syncRootReplyCount(loaded);
+    unawaited(refreshReplyCount());
+  }
+
   /// Keeps the root badge at least as high as what the panel shows.
   void _syncRootReplyCount(int loaded) {
     final rootMessage = root;
@@ -1370,11 +1430,19 @@ class IsmChatThreadController extends GetxController {
     _applyRootReplyCount(loaded);
   }
 
+  /// Sets the root's `replyCount`, mirrors it onto the channel row and writes
+  /// it to the cached conversation. The write matters when the count drops:
+  /// a chat reload keeps the higher of memory vs. database
+  /// ([IsmChatThreadCoordinator.mergeThreadRootBadgesInList]), so a stale
+  /// cached count would otherwise win back.
   void _applyRootReplyCount(int count) {
     final rootMessage = root;
     if (rootMessage == null) return;
-    root = rootMessage.copyWith(replyCount: count);
-    _publishRootToTimeline(root!);
+    if (IsmChatThreadCoordinator.replyCountOf(rootMessage) == count) return;
+    final updated = rootMessage.copyWith(replyCount: count);
+    root = updated;
+    _publishRootToTimeline(updated);
+    unawaited(_persistRootToDb(updated));
   }
 
   /// Moves the root's `replyCount` / `lastThreadReplyAt` forward for a reply
@@ -1440,26 +1508,16 @@ class IsmChatThreadController extends GetxController {
     final page = IsmChatUtility.chatPageController;
     if (page.conversation?.conversationId != conversationId) return;
 
+    // Drop every earlier copy of this reply (the optimistic row, a confirmed
+    // row, or both) and add it once. Matching by `sentAt` must skip date
+    // separators: [sortMessages] stamps them with the day's first message's
+    // `sentAt` and an empty id, so a reply that opens the day would otherwise
+    // overwrite its separator and leave the optimistic row behind (shown
+    // twice in the chat).
     final id = (reply.messageId ?? '').trim();
-    var next = List<IsmChatMessageModel>.from(page.messages);
-    var replaced = false;
-    if (id.isNotEmpty) {
-      final byId = next.indexWhere((e) => (e.messageId ?? '').trim() == id);
-      if (byId != -1) {
-        next[byId] = reply;
-        replaced = true;
-      }
-    }
-    if (!replaced) {
-      final bySentAt = next.indexWhere((e) => e.sentAt == reply.sentAt);
-      if (bySentAt != -1) {
-        next[bySentAt] = reply;
-        replaced = true;
-      }
-    }
-    if (!replaced) {
-      next.add(reply);
-    }
+    final next = List<IsmChatMessageModel>.from(page.messages)
+      ..removeWhere((e) => _isAlsoSendCopy(e, id: id, sentAt: reply.sentAt))
+      ..add(reply);
     page.messages = page.commonController.sortMessages(
       page.filterMessages(next),
     );
@@ -1473,11 +1531,23 @@ class IsmChatThreadController extends GetxController {
     final page = IsmChatUtility.chatPageController;
     if (page.conversation?.conversationId != conversationId) return;
     final next = List<IsmChatMessageModel>.from(page.messages)
-      ..removeWhere(
-        (e) => e.sentAt == sentAt && (e.messageId ?? '').isEmpty,
-      );
+      ..removeWhere((e) => _isAlsoSendCopy(e, id: '', sentAt: sentAt));
     page.messages = next;
     page.update();
+  }
+
+  /// Whether channel row [e] is a copy of the also-sent reply with server
+  /// [id] (empty while unconfirmed) sent at [sentAt]. Date separators share a
+  /// message's `sentAt` but are never a copy.
+  static bool _isAlsoSendCopy(
+    IsmChatMessageModel e, {
+    required String id,
+    required int sentAt,
+  }) {
+    if (e.customType == IsmChatCustomMessageType.date) return false;
+    final rowId = (e.messageId ?? '').trim();
+    if (id.isNotEmpty && rowId == id) return true;
+    return e.sentAt == sentAt && (rowId.isEmpty || rowId == id);
   }
 
   /// Stores a confirmed also-send reply in the main conversation cache.

@@ -339,8 +339,12 @@ class IsmChatPageViewModel {
 
   /// Leave conversation
   Future<IsmChatResponseModel?> leaveConversation(
-          String conversationId, bool isLoading) async =>
-      await _repository.leaveConversation(conversationId, isLoading);
+    String conversationId,
+    bool isLoading, {
+    IsmChatLeaveGroupMode mode = IsmChatLeaveGroupMode.deleteForMe,
+  }) async =>
+      await _repository.leaveConversation(conversationId, isLoading,
+          mode: mode);
 
   /// make admin api
   Future<IsmChatResponseModel?> makeAdmin({

@@ -8,9 +8,17 @@ class IsmChatForwardView extends StatelessWidget {
     super.key,
     required this.message,
     required this.conversation,
+    this.messages,
   });
 
+  /// Message to forward. Ignored when [messages] is given.
   final IsmChatMessageModel message;
+
+  /// Several messages to forward (e.g. from multi-select), sent in order.
+  final List<IsmChatMessageModel>? messages;
+
+  List<IsmChatMessageModel> get _messages =>
+      messages?.isNotEmpty == true ? messages! : [message];
 
   final IsmChatConversationModel conversation;
 
@@ -55,32 +63,40 @@ class IsmChatForwardView extends StatelessWidget {
           .call(context, controller.currentConversation!);
     }
 
-    // messageAllowedConfig is optional. Prefer `?.`
-    // + `?? true` (same contract as the
-    // MessageAllowedConfig? extension): no filter
-    // configured → allow. Never `?? false` — that
-    // would block every forward in hosts that do
-    // not set a safety filter.
-    final allowed = await IsmChatProperties
-            .chatPageProperties.messageAllowedConfig
-            ?.shouldAllowOutboundSend(
-          context: IsmChatConfig.kNavigatorKey.currentContext ??
-              IsmChatConfig.context,
-          conversation: conversation,
-          customType: IsmChatCustomMessageType.forward,
-          messageText: message.body,
-        ) ??
-        true;
-    if (allowed) {
-      await controller.sendForwardMessage(
-        customType: message.customType?.name ?? '',
-        userIds: controller.selectedUserList.map((e) => e.userId).toList(),
-        body: message.body,
-        metaData: message.metaData,
-        attachments: message.attachments?.map((e) => e.toMap()).toList(),
+    final userIds = controller.selectedUserList.map((e) => e.userId).toList();
+    var anySent = false;
+    for (final item in _messages) {
+      // messageAllowedConfig is optional. Prefer `?.`
+      // + `?? true` (same contract as the
+      // MessageAllowedConfig? extension): no filter
+      // configured → allow. Never `?? false` — that
+      // would block every forward in hosts that do
+      // not set a safety filter.
+      final allowed = await IsmChatProperties
+              .chatPageProperties.messageAllowedConfig
+              ?.shouldAllowOutboundSend(
+            context: IsmChatConfig.kNavigatorKey.currentContext ??
+                IsmChatConfig.context,
+            conversation: conversation,
+            customType: IsmChatCustomMessageType.forward,
+            messageText: item.body,
+          ) ??
+          true;
+      if (!allowed) continue;
+      final sent = await controller.sendForwardMessage(
+        customType: item.customType?.name ?? '',
+        userIds: userIds,
+        body: item.body,
+        metaData: item.metaData,
+        attachments: item.attachments?.map((e) => e.toMap()).toList(),
         isLoading: true,
+        closeOnSuccess: false,
       );
+      anySent = anySent || sent;
     }
+    // Close the picker once, not once per forwarded message. `true` tells
+    // the chat page it can leave selection mode.
+    if (anySent) IsmChatRoute.goBack<bool>(true);
   }
 
   @override

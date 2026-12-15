@@ -227,8 +227,6 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     if (!deleted) {
       return;
     }
-    _controller.selectedMessage.clear();
-    _controller.isMessageSeleted = false;
     final pendingOnly = IsmChatMessages.from(messages)
       ..removeWhere((key, value) => (value.messageId ?? '').trim().isNotEmpty);
     if (pendingOnly.isNotEmpty) {
@@ -247,8 +245,6 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     if (!deleted) {
       return;
     }
-    _controller.selectedMessage.clear();
-    _controller.isMessageSeleted = false;
     final pendingOnly = IsmChatMessages.from(messages)
       ..removeWhere((key, value) => (value.messageId ?? '').trim().isNotEmpty);
     if (pendingOnly.isNotEmpty) {

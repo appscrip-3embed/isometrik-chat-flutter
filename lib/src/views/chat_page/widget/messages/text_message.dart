@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/expanded_text_store.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/messages/bubble_time_scope.dart';
 
 class IsmChatTextMessage extends StatefulWidget {
@@ -19,28 +21,44 @@ class IsmChatTextMessage extends StatefulWidget {
 }
 
 class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
-  late final ValueNotifier<bool> _isExpandedNotifier;
-
-  @override
-  void initState() {
-    super.initState();
-    _isExpandedNotifier = ValueNotifier(false);
-  }
-
-  @override
-  void dispose() {
-    _isExpandedNotifier.dispose();
-    super.dispose();
+  /// Expansion is kept in [IsmChatExpandedTextStore] (not on this `State`) so
+  /// it survives the row being rebuilt while scrolling.
+  void _toggleExpanded(String key, bool isExpanded) {
+    setState(() {
+      IsmChatExpandedTextStore.setExpanded(key, expanded: !isExpanded);
+    });
   }
 
   /// Default SDK text UI (RichText, mentions, show more/less).
   ///
   /// Used when `textMessageWithLinkBuilder` is null, the message has no valid
   /// web link, or the builder returns null.
-  Widget _buildDefaultTextContent(IsmChatMessageModel message) =>
-      ValueListenableBuilder<bool>(
-        valueListenable: _isExpandedNotifier,
-        builder: (context, isExpanded, _) {
+  Widget _buildDefaultTextContent(IsmChatMessageModel message) {
+    if (!IsmChatUtility.chatPageControllerRegistered) {
+      return _buildTextContent(message, forceExpanded: false);
+    }
+    final controller = IsmChatUtility.chatPageController;
+    // The focused in-chat search match must not hide its hit behind
+    // "Show more".
+    return Obx(() {
+      final id = message.messageId ?? '';
+      final isActiveMatch = controller.isInMessageSearch &&
+          id.isNotEmpty &&
+          controller.activeMatchMessageId == id;
+      return _buildTextContent(message, forceExpanded: isActiveMatch);
+    });
+  }
+
+  Widget _buildTextContent(
+    IsmChatMessageModel message, {
+    required bool forceExpanded,
+  }) =>
+      Builder(
+        builder: (context) {
+          final expansionKey = IsmChatExpandedTextStore.keyFor(message);
+          final isExpandedByUser =
+              IsmChatExpandedTextStore.isExpanded(expansionKey);
+          final isExpanded = isExpandedByUser || forceExpanded;
           // Measure overflow with the same content max as image/document/
           // contact ([IsmChatMediaGridLayout.chatMediaBubbleMaxWidth]), without
           // LayoutBuilder — LayoutBuilder + IntrinsicWidth can trigger
@@ -64,6 +82,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
             children: [
               IsmChatMentionRichText(
                 body: message.body,
+                searchHighlight: true,
                 style: message.style,
                 message: message,
                 maxLines: isExpanded ? null : 15,
@@ -72,7 +91,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
                 // Inside [MessageBubble]: room for the time on the last line.
                 trailingSpan: ismChatInlineTimeSpacer(context),
               ),
-              if (isOverflowing)
+              if (isOverflowing && !forceExpanded)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
@@ -85,9 +104,7 @@ class _IsmChatTextMessageState extends State<IsmChatTextMessage> {
                       overlayColor: WidgetStateProperty.all(Colors.transparent),
                       splashFactory: NoSplash.splashFactory,
                     ),
-                    onPressed: () {
-                      _isExpandedNotifier.value = !isExpanded;
-                    },
+                    onPressed: () => _toggleExpanded(expansionKey, isExpanded),
                     child: Text(
                       isExpanded ? 'Show less' : 'Show more',
                       style: message.readTextStyle,

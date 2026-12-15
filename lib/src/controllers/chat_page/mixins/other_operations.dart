@@ -37,12 +37,29 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
         await _controller.makeAdmin(member.userId, member.userName, false);
       }
     }
-    final didLeft = await _controller.leaveConversation(conversationId);
+    final didLeft =
+        await _controller.leaveConversation(conversationId, mode: mode);
     if (didLeft) {
       await IsmChatLeaveGroupCoordinator.applyPostLeaveLocalState(
         conversationId: conversationId,
         mode: mode,
       );
+
+      if (mode == IsmChatLeaveGroupMode.keepHistory) {
+        // Only leave: stay on the chat read-only (history visible, composer
+        // replaced by the "left" banner). Close the conversation-info screen:
+        // a side pane on web, a pushed route on mobile.
+        _controller.isActionAllowed = true;
+        if (IsmChatResponsive.isWeb(
+          IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+        )) {
+          _controller.conversationController.isRenderChatPageaScreen =
+              IsRenderChatPageScreen.none;
+        } else {
+          IsmChatRoute.goBack(); // to Chat Page
+        }
+        return;
+      }
 
       // Clear BOTH conversation controllers. Leaving only
       // `currentConversation` null while keeping `conversation` set to the
@@ -125,18 +142,15 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     }
   }
 
-  /// Handles @-mention taps in message bodies.
+  /// Opens the 1:1 chat with [userDetails] directly (no profile sheet).
   ///
-  /// Always opens the mentioned user's 1:1 chat (same rebind flow as
-  /// [IsmChatUserInfo] → Message). Does not open contact info.
+  /// Same rebind flow as [IsmChatUserInfo] → Message.
   Future<void> onMentionUserTapped(UserDetails userDetails) async {
     await openDirectChatWithUser(userDetails);
   }
 
-  /// Resolves the user for [@mentionText] on [message] and opens their DM.
-  ///
-  /// From a thread panel row the panel is closed first: it is a route on top
-  /// of the chat page, and [openDirectChatWithUser] rebinds the page beneath.
+  /// Resolves the user for [@mentionText] on [message] and opens their
+  /// profile sheet ([showUserProfileSheet]).
   Future<void> onMentionLinkTapped(
     IsmChatMessageModel message,
     String mentionText,
@@ -144,16 +158,64 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     if (!mentionText.startsWith('@')) return;
     final user = message.resolveMentionedUser(mentionText.substring(1));
     if (user == null) return;
-    final userId = user.userId.trim().isNotEmpty
-        ? user.userId.trim()
-        : (user.memberId?.trim() ?? '');
+    await showUserProfileSheet(user, sourceMessage: message);
+  }
+
+  /// Shows [IsmChatUserProfileSheet] for [userDetails]: avatar, name,
+  /// Message + host actions, and Info (Contact Info).
+  ///
+  /// Used for @mention taps, group sender avatar / name taps and group-info
+  /// participant taps. No-op for the logged-in user, or while messages are
+  /// being selected.
+  /// [sourceMessage] is the tapped message; from a thread panel row,
+  /// Message closes the panel before switching chats.
+  /// [fromGroupInfo]: opened from a group-info participant row — Message
+  /// closes group info first, and group admins also get Make / Dismiss admin
+  /// and Remove from group.
+  Future<void> showUserProfileSheet(
+    UserDetails userDetails, {
+    IsmChatMessageModel? sourceMessage,
+    bool fromGroupInfo = false,
+  }) async {
+    if (_controller.isMessageSeleted) return;
+    final userId = userDetails.userId.trim().isNotEmpty
+        ? userDetails.userId.trim()
+        : (userDetails.memberId?.trim() ?? '');
     if (userId.isEmpty || isCurrentChatUser(userId)) return;
-    if (IsmChatThreadCoordinator.isMessageInOpenThreadPanel(message)) {
-      IsmChatUtility.hideKeyboard();
-      IsmChatRoute.goBack<void>();
+
+    final conversationId =
+        _controller.conversationController.getConversationId(userId);
+    UserDetails? cachedUser;
+    if (conversationId.isNotEmpty) {
+      final cached =
+          await IsmChatConfig.dbWrapper?.getConversation(conversationId);
+      cachedUser = cached?.opponentDetails;
     }
-    await openDirectChatWithUser(
-      user.userId.trim().isNotEmpty ? user : user.copyWith(userId: userId),
+    final user = cachedUser ??
+        (userDetails.userId.trim().isNotEmpty
+            ? userDetails
+            : userDetails.copyWith(userId: userId));
+
+    IsmChatUtility.hideKeyboard();
+    final profileTheme = IsmChatThemeResolver.inChatProfileFromConfig(
+      IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+    );
+    await IsmChatContextWidget.showBottomsheetContext<void>(
+      backgroundColor: profileTheme.scaffoldBackgroundColor,
+      constraints: const BoxConstraints(maxWidth: 480),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(IsmChatUserProfileSheet.sheetRadius),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      content: IsmChatUserProfileSheet(
+        user: user,
+        conversationId: conversationId,
+        sourceMessage: sourceMessage,
+        // The 1:1 cache above has no group role / member id; keep the row's.
+        groupMember: fromGroupInfo ? userDetails : null,
+      ),
     );
   }
 
@@ -248,7 +310,9 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
     if (!isSupported) {
       await IsmChatContextWidget.showDialogContext(
         content: IsmChatAlertDialogBox(
-          title: '${encoder.name} is not supported on this platform.',
+          title: IsmChatStrings.voiceRecordingUnsupported,
+          tone: IsmChatDialogTone.warning,
+          icon: Icons.mic_off_outlined,
           cancelLabel: IsmChatStrings.okay,
         ),
       );

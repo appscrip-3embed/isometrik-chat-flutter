@@ -58,8 +58,10 @@ class IsmChatListHeader extends StatelessWidget implements PreferredSizeWidget {
                                 IsmChatConfig.kNavigatorKey.currentContext ??
                                     IsmChatConfig.context,
                             builder: (context) => IsmChatAlertDialogBox(
-                              title: '${IsmChatStrings.logout}?',
-                              content: Text(IsmChatStrings.logoutMessage),
+                              title: IsmChatStrings.logoutTitle,
+                              body: IsmChatStrings.logoutMessage,
+                              tone: IsmChatDialogTone.destructive,
+                              icon: Icons.logout_rounded,
                               actionLabels: [
                                 IsmChatStrings.logout,
                               ],
@@ -225,8 +227,10 @@ class _MoreIcon extends StatelessWidget {
         } else if (index == 5) {
           await IsmChatContextWidget.showDialogContext(
             content: IsmChatAlertDialogBox(
-              title: '${IsmChatStrings.logout}?',
-              content: Text(IsmChatStrings.logoutMessage),
+              title: IsmChatStrings.logoutTitle,
+              body: IsmChatStrings.logoutMessage,
+              tone: IsmChatDialogTone.destructive,
+              icon: Icons.logout_rounded,
               actionLabels: [
                 IsmChatStrings.logout,
               ],

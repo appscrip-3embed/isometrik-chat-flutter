@@ -278,6 +278,8 @@ class IsmChatThreadCoordinator {
         return IsmChatStrings.location;
       case IsmChatCustomMessageType.contact:
         return IsmChatL10n.get('contact');
+      case IsmChatCustomMessageType.plainText:
+        return IsmChatStrings.plainText;
       case IsmChatCustomMessageType.deletedForEveryone:
       case IsmChatCustomMessageType.deletedForMe:
         return IsmChatStrings.wasDeletedMessage;

@@ -11,6 +11,7 @@ class IsmChatDeletedMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     // Inside [MessageBubble]: keep the time on this row (WhatsApp-style).
     final timeReserve = ismChatInlineTimeReserve(context);
+    final textStyle = message.style.copyWith(fontStyle: FontStyle.italic);
     return Padding(
       padding: timeReserve == null
           ? IsmChatDimens.edgeInsets4
@@ -20,7 +21,9 @@ class IsmChatDeletedMessage extends StatelessWidget {
         children: [
           Icon(
             Icons.remove_circle_outline_rounded,
-            color: message.textColor,
+            // Same colour as the label so it follows the host theme
+            // (e.g. dark mode) instead of a fixed white/black fallback.
+            color: textStyle.color ?? message.textColor,
           ),
           IsmChatDimens.boxWidth4,
           Flexible(
@@ -28,7 +31,7 @@ class IsmChatDeletedMessage extends StatelessWidget {
               message.sentByMe
                   ? IsmChatStrings.deletedMessage
                   : IsmChatStrings.wasDeletedMessage,
-              style: message.style.copyWith(fontStyle: FontStyle.italic),
+              style: textStyle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

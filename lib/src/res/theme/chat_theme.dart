@@ -21,6 +21,7 @@ class IsmChatThemeData with Diagnosticable {
     this.profileTheme,
     this.storageTheme,
     this.threadTheme,
+    this.searchBarTheme,
   })  : primaryColor = primaryColor ?? IsmChatThemeData.light().primaryColor,
         backgroundColor =
             backgroundColor ?? IsmChatThemeData.light().backgroundColor,
@@ -120,6 +121,12 @@ class IsmChatThemeData with Diagnosticable {
   /// Null → SDK light/dark default via [IsmChatThemeResolver.threadFromConfig].
   /// Only used while [IsmChatConfig.threadsEnabled] is `true`.
   final IsmChatThreadTheme? threadTheme;
+
+  /// Every SDK search field: conversation list, user / member pickers,
+  /// global search and GIF / sticker search.
+  ///
+  /// Null → each screen keeps its SDK default. See [IsmChatSearchBarTheme].
+  final IsmChatSearchBarTheme? searchBarTheme;
 
   // ignore: strict_top_level_inference
   lerp(IsmChatThemeData? theme, double t) {}

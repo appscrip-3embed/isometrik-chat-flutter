@@ -70,7 +70,9 @@ class IsmChatThreadFooter extends StatelessWidget {
 
   /// Opens the thread panel for [message] without awaiting it (tap handlers
   /// are synchronous).
+  ///
+  /// The user tapped "N replies" to read them, so the keyboard stays closed.
   static void unawaitedOpenThread(IsmChatMessageModel message) {
-    IsmChat.i.openThread(message);
+    IsmChat.i.openThread(message, autofocusComposer: false);
   }
 }

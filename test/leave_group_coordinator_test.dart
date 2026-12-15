@@ -35,6 +35,28 @@ void main() {
       saved.lastMessageDetails?.customType,
       IsmChatCustomMessageType.memberLeave,
     );
+    expect(saved.unreadMessagesCount, 0);
+  });
+
+  test('mode maps to server removalAction', () {
+    expect(IsmChatLeaveGroupMode.keepHistory.removalAction, 'leave');
+    expect(IsmChatLeaveGroupMode.deleteForMe.removalAction, 'leaveAndDelete');
+  });
+
+  test('hasCurrentUserLeftGroup honours usersOwnDetails.hasLeft', () {
+    configureChatSdk();
+    final conv = groupConversation();
+    expect(conv.hasCurrentUserLeftGroup, isFalse);
+    final left = conv.copyWith(
+      usersOwnDetails: IsmChatUserOwnDetails(
+        memberId: kMeId,
+        isAdmin: false,
+        isDeleted: false,
+        hasLeft: true,
+        leftAt: 1700000000000,
+      ),
+    );
+    expect(left.hasCurrentUserLeftGroup, isTrue);
   });
 
   test('deleteForMe removes conversation from local database', () async {

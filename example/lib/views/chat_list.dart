@@ -33,6 +33,40 @@ class ChatList extends StatelessWidget {
     );
   }
 
+  /// List header with the conversation search bar below it.
+  ///
+  /// Mobile: [header] sits in the Scaffold AppBar slot (tight height), so
+  /// the AppBar takes what the search bar leaves. Web: [header] sits in an
+  /// unbounded column, so both keep their natural height.
+  static Widget _conversationHeader(
+    BuildContext context,
+    ChatListController controller,
+  ) {
+    final isWeb = IsmChatResponsive.isWeb(context);
+    final listHeader = IsmChatListHeader(
+      onSignOut: controller.onSignOut,
+      onSearchTap: (p0, p1, p2) {},
+      showSearch: false,
+      // Slack-style threads demo: flip the SDK's threads switch at
+      // runtime (IsmChat.i.setThreadsEnabled) — see docs/THREADS.md.
+      actions: [
+        IconButton(
+          tooltip: 'Chat settings',
+          icon: const Icon(Icons.tune_rounded),
+          onPressed: () => _showChatSettings(context),
+        ),
+      ],
+      width: isWeb ? IsmChatDimens.percentWidth(.3) : null,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isWeb) listHeader else Expanded(child: listHeader),
+        const IsmChatSearchConversation(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => GetBuilder<ChatListController>(
         initState: (state) {
@@ -99,6 +133,9 @@ class ChatList extends StatelessWidget {
               chatPageProperties: IsmChatPageProperties(
                 // Giphy: free API key from https://developers.giphy.com/
                 giphyApiKey: 'oXf5IF53KmB99uHRcNDOkwUpxyAAAk7Y',
+                // WhatsApp-style recent photos + gallery inside the
+                // attachment panel (needs photo library permission).
+                attachmentConfig: AttachmentConfig(showInlineGallery: true),
                 features: [
                   ...ismChatDefaultPageFeatures,
                   IsmChatFeature.edit,
@@ -143,6 +180,8 @@ class ChatList extends StatelessWidget {
                 // },
 
                 header: IsmChatPageHeaderProperties(
+                    // 3-dot menu is shown by default; hidden in this example.
+                    showMoreMenu: false,
                     // Sticky banner under AppBar — see docs/HOST_CUSTOM_COMPOSER.md
                     // height: (context, conversation) =>
                     //     IsmChatDimens.appBarHeight + 40,
@@ -213,26 +252,14 @@ class ChatList extends StatelessWidget {
                 onCreateTap: () {},
                 shouldShowAppBar:
                     IsmChatResponsive.isWeb(context) ? false : true,
-                headerHeight: IsmChatDimens.appBarHeight,
-                header: IsmChatListHeader(
-                  onSignOut: () {
-                    controller.onSignOut();
-                  },
-                  onSearchTap: (p0, p1, p2) {},
-                  showSearch: false,
-                  // Slack-style threads demo: flip the SDK's threads switch at
-                  // runtime (IsmChat.i.setThreadsEnabled) — see docs/THREADS.md.
-                  actions: [
-                    IconButton(
-                      tooltip: 'Chat settings',
-                      icon: const Icon(Icons.tune_rounded),
-                      onPressed: () => _showChatSettings(context),
-                    ),
-                  ],
-                  width: IsmChatResponsive.isWeb(context)
-                      ? IsmChatDimens.percentWidth(.3)
-                      : null,
-                ),
+                // The SDK does not mount the conversation search bar; the
+                // host places [IsmChatSearchConversation]. Mobile puts
+                // [header] in a fixed-height AppBar slot, so grow it by the
+                // search bar (52 high + vertical padding).
+                headerHeight: IsmChatDimens.appBarHeight +
+                    52 +
+                    IsmChatDimens.edgeInsets10_4.vertical,
+                header: _conversationHeader(context, controller),
                 // Banner (≥90% usage) + ⋮ menu "Manage storage" when below threshold:
                 enableManageStorageInChatListMenu: true,
                 storageQuotaListBannerProperties:

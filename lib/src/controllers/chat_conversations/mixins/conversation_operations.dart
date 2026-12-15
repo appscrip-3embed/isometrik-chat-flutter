@@ -493,9 +493,13 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       return null;
     }();
 
-    // Internal refreshes (MQTT, reconnect, after a send) share one request:
-    // about 20 call sites trigger this and each run re-syncs a page.
-    if (origin == null && skip == 0 && resolvedSearch == null) {
+    // Internal refreshes (MQTT, reconnect, after a send) and pull-to-refresh
+    // share one request: about 20 call sites trigger this and each run
+    // re-syncs a page. A pull while a sync runs gets one trailing run, so it
+    // still sees the latest server state.
+    if ((origin == null || origin == ApiCallOrigin.referesh) &&
+        skip == 0 &&
+        resolvedSearch == null) {
       return _syncFirstConversationsPage();
     }
     return _fetchChatConversations(
@@ -1009,13 +1013,14 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       await IsmChatConfirmationHelper.present(
         IsmChatConfirmationRequest(
           type: IsmChatConfirmationType.exitGroupOnlyAdmin,
-          title: IsmChatStrings.areYouSure,
+          title: IsmChatStrings.onlyAdminTitle,
           body: IsmChatStrings.youAreOnlyAdmin,
           conversation: conversation,
           cancelLabel: IsmChatStrings.assignAdmin,
           actions: [
             IsmChatConfirmationAction(
               id: IsmChatConfirmationActionId.exitGroup,
+              isDestructive: true,
               label: IsmChatStrings.exit,
               onPressed: () => showExitGroupDialog(conversation, true),
             ),
@@ -1028,12 +1033,13 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     await IsmChatConfirmationHelper.present(
       IsmChatConfirmationRequest(
         type: IsmChatConfirmationType.exitGroup,
-        title: 'Exit ${conversation.chatName}?',
+        title: IsmChatStrings.exitGroupTitle(conversation.chatName),
         body: IsmChatStrings.exitGroupBody,
         conversation: conversation,
         actions: [
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.exitGroup,
+            isDestructive: true,
             label: IsmChatStrings.leaveGroup,
             onPressed: () async => leaveGroup(
               conversation: conversation,
@@ -1044,6 +1050,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
           ),
           IsmChatConfirmationAction(
             id: IsmChatConfirmationActionId.leaveGroupAndDeleteForMe,
+            isDestructive: true,
             label: IsmChatStrings.leaveAndDeleteForMe,
             onPressed: () async => leaveGroup(
               conversation: conversation,
@@ -1099,6 +1106,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
     final didLeft = await _controller.viewModel.leaveConversation(
       conversationId,
       isLoading: true,
+      mode: mode,
     );
     if (!didLeft) {
       return;
@@ -1109,9 +1117,10 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
       mode: mode,
     );
 
+    // Only leave keeps the chat open read-only; only clear for leave-and-delete.
     final isCurrentConversation =
         _controller.currentConversationId == conversationId;
-    if (isCurrentConversation) {
+    if (isCurrentConversation && mode == IsmChatLeaveGroupMode.deleteForMe) {
       _controller.currentConversation = null;
       _controller.currentConversationId = '';
       _controller.isRenderChatPageaScreen = IsRenderChatPageScreen.none;

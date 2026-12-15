@@ -26,6 +26,21 @@ Path: `android` > `app` > `main` > `AndroidMenifest.xml`
    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
    ```
 
+   **Inline attachment gallery (optional).** If you turn on
+   `AttachmentConfig(showInlineGallery: true)` (recent photos inside the
+   attachment panel, WhatsApp style), the SDK reads the photo library itself
+   and also needs Android 14's partial-access permission:
+
+   ```xml
+   <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
+   ```
+
+   Google Play asks apps holding `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO` to
+   justify them in the Photo and Video Permissions declaration. Leave the
+   flag off if your app can't make that declaration: the Photos tile then
+   uses the system photo picker, which needs no permission. The gallery
+   depends on `photo_manager`, which needs `compileSdk` 36.
+
 2. Queries / Intents
 
    ```xml

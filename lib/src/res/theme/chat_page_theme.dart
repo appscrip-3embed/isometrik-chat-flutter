@@ -13,6 +13,7 @@ import 'package:isometrik_chat_flutter/src/res/theme/chat_textfiled_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/contact_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/group_info_theme.dart';
 import 'package:isometrik_chat_flutter/src/res/theme/media_theme.dart';
+import 'package:isometrik_chat_flutter/src/res/theme/plain_text_theme.dart';
 
 /// Chat page styling and optional per-screen theme overrides.
 ///
@@ -48,7 +49,10 @@ class IsmChatPageTheme {
     this.contactInfoTheme,
     this.mediaTheme,
     this.groupInfoTheme,
+    this.plainTextTheme,
     this.screenThemeMode,
+    this.searchHighlightColor,
+    this.searchActiveHighlightColor,
   });
 
   /// When set and per-screen themes are null, SDK defaults use this brightness.
@@ -57,6 +61,15 @@ class IsmChatPageTheme {
 
   final double? profileImageSize;
   final Color? messageSelectionColor;
+
+  /// In-chat message search: background behind matched text in bubbles.
+  /// Null → SDK amber tint for light/dark.
+  final Color? searchHighlightColor;
+
+  /// In-chat message search: background behind matched text in the focused
+  /// match (the one the ▲ / ▼ bar points at). Null → stronger SDK amber.
+  final Color? searchActiveHighlightColor;
+
   final IsmChatMessageTheme? selfMessageTheme;
   final IsmChatMessageTheme? opponentMessageTheme;
 
@@ -117,6 +130,9 @@ class IsmChatPageTheme {
 
   /// Group / conversation info ([IsmChatConverstaionInfoView]). Null → SDK default.
   final IsmChatGroupInfoTheme? groupInfoTheme;
+
+  /// Plain Text (code block) bubble tile and viewer. Null → SDK light/dark default.
+  final IsmChatPlainTextTheme? plainTextTheme;
 
   /// Resolves bubble content padding for all bubble message types.
   ///

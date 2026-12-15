@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/widgets/composer_buttons.dart';
 
 /// Composer / message input styling on [IsmChatPageTheme.textFiledTheme].
 ///
@@ -20,11 +21,13 @@ class IsmChatTextFiledTheme {
     this.emojiBoardBackgroundColor,
     this.emojiBoardCategoryIconColor,
     this.emojiBoardActionIconColor,
+    this.cameraColor,
+    this.borderRadius,
+    this.borderWidth,
+    this.contentPadding,
   });
 
   factory IsmChatTextFiledTheme.light() {
-    final primary = IsmChatConfig.chatTheme.primaryColor ??
-        IsmChatColors.primaryColorLight;
     final tokens = IsmChatDesignTokens.forBrightness(Brightness.light);
     return IsmChatTextFiledTheme(
       inputTextStyle: IsmChatStyles.w400Black12,
@@ -33,10 +36,13 @@ class IsmChatTextFiledTheme {
       ),
       backgroundColor: IsmChatColors.whiteColor,
       cursorColor: IsmChatColors.primaryColorLight,
-      attchmentColor: IsmChatColors.primaryColorLight,
-      // Composer smile button — follows host primary (not hardcoded purple).
-      emojiColor: primary,
-      borderColor: IsmChatColors.primaryColorLight,
+      // WhatsApp-style composer: neutral icons, hairline pill border.
+      attchmentColor: tokens.textPrimary,
+      cameraColor: tokens.textPrimary,
+      emojiColor: tokens.textPrimary,
+      borderColor: IsmChatComposerMetrics.lightBorderColor,
+      borderRadius: IsmChatComposerMetrics.borderRadius,
+      contentPadding: IsmChatComposerMetrics.contentPadding,
       recordingTimerTextStyle: IsmChatStyles.w600Black20,
       emojiBoardBackgroundColor: IsmChatColors.whiteColor,
       // Unselected emoji-picker category icons (selected uses primary in picker).
@@ -46,8 +52,6 @@ class IsmChatTextFiledTheme {
   }
 
   factory IsmChatTextFiledTheme.dark() {
-    final primary = IsmChatConfig.chatTheme.primaryColor ??
-        IsmChatColors.primaryColorDark;
     final tokens = IsmChatDesignTokens.forBrightness(Brightness.dark);
     return IsmChatTextFiledTheme(
       inputTextStyle: IsmChatStyles.w400White14,
@@ -56,10 +60,13 @@ class IsmChatTextFiledTheme {
       ),
       backgroundColor: const Color(0xFF353535),
       cursorColor: IsmChatColors.primaryColorDark,
-      attchmentColor: IsmChatColors.primaryColorDark,
-      // Composer smile button — follows host primary (not hardcoded purple).
-      emojiColor: primary,
-      borderColor: IsmChatColors.greyColor,
+      // WhatsApp-style composer: neutral icons, hairline pill border.
+      attchmentColor: tokens.textPrimary,
+      cameraColor: tokens.textPrimary,
+      emojiColor: tokens.textPrimary,
+      borderColor: tokens.hairline,
+      borderRadius: IsmChatComposerMetrics.borderRadius,
+      contentPadding: IsmChatComposerMetrics.contentPadding,
       recordingTimerTextStyle: IsmChatStyles.w600White16.copyWith(
         fontSize: IsmChatDimens.twenty,
       ),
@@ -76,13 +83,31 @@ class IsmChatTextFiledTheme {
   final Color? backgroundColor;
   final Color? cursorColor;
   final EdgeInsetsGeometry? textfieldInsets;
+
+  /// Attachment button (left of the field) icon color.
   final Color? attchmentColor;
+
+  /// Camera button (between the field and the mic) icon color.
+  final Color? cameraColor;
+
+  /// Corner radius of the field box. SDK default 16: a pill at one line
+  /// (the field is 32 tall), soft corners when it grows.
+  final double? borderRadius;
+
+  /// Width of the field border. Null or 0 draws a hairline (one device
+  /// pixel, like WhatsApp). To hide the border, make [borderColor]
+  /// transparent.
+  final double? borderWidth;
+
+  /// Padding around the text inside the field. SDK default 12 x 6, which
+  /// with the 16/20 composer text gives the 32 tall single-line field.
+  final EdgeInsetsGeometry? contentPadding;
 
   /// Composer emoji (smile) affordance color.
   ///
   /// Category-tab **selected** color is driven by
   /// [IsmChatThemeData.primaryColor] in [IsmChatComposerEmojiPicker], not
-  /// this field. Defaults follow host primary.
+  /// this field. Defaults to the neutral text color (WhatsApp style).
   final Color? emojiColor;
   final Color? borderColor;
 
