@@ -547,6 +547,7 @@ void main() {
       required List<Map<String, dynamic>> replies,
       int rootReplyCount = 2,
       IsmChatConversationModel? conversation,
+      bool autofocusComposer = true,
     }) async {
       IsmChatConfig.threadsEnabled = true;
       api
@@ -568,6 +569,7 @@ void main() {
         child: IsmChatThreadView(
           rootMessage: threadRoot(replyCount: rootReplyCount),
           conversation: conversation ?? directConversation(),
+          autofocusComposer: autofocusComposer,
         ),
       );
       await settle(tester);
@@ -949,6 +951,20 @@ void main() {
       expect(
         Get.find<IsmChatThreadController>().replyFocusNode.hasFocus,
         isTrue,
+      );
+    });
+
+    testWidgets('opened to read replies, the reply field stays unfocused',
+        (tester) async {
+      await pumpThreadView(
+        tester,
+        replies: [threadReplyJson(messageId: 'r1', body: 'first reply')],
+        autofocusComposer: false,
+      );
+      expect(find.text('first reply'), findsOneWidget);
+      expect(
+        Get.find<IsmChatThreadController>().replyFocusNode.hasFocus,
+        isFalse,
       );
     });
 

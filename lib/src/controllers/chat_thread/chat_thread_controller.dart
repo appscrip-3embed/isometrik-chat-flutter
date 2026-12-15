@@ -637,6 +637,9 @@ class IsmChatThreadController extends GetxController {
             ? IsmChatUtility.chatPageController.conversation
             : null);
     _replies.clear();
+    // Show the loader (not the "no replies" placeholder) from the first frame:
+    // the panel is pushed before the draft read and replies request finish.
+    _isLoading.value = true;
     _skip = 0;
     _hasMore.value = true;
     _loadError.value = '';
@@ -698,7 +701,10 @@ class IsmChatThreadController extends GetxController {
   Future<void> loadReplies() async {
     final rootId = threadRootId;
     final convId = conversationId;
-    if (rootId.isEmpty || convId.isEmpty) return;
+    if (rootId.isEmpty || convId.isEmpty) {
+      _isLoading.value = false;
+      return;
+    }
     _isLoading.value = true;
     _loadError.value = '';
     try {

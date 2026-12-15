@@ -43,9 +43,11 @@ class IsmChatThreadChannelContext extends StatelessWidget {
               message,
               controller.messages,
             );
+            // Tapping "replied to a thread" is to read it: no keyboard.
             IsmChat.i.openThread(
               root,
               conversation: controller.conversation,
+              autofocusComposer: false,
             );
           },
           // Two lines: the label, then the parent subject under it.

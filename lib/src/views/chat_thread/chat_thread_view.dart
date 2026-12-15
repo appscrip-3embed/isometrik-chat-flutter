@@ -31,6 +31,7 @@ class IsmChatThreadView extends StatefulWidget {
   const IsmChatThreadView({
     required this.rootMessage,
     this.conversation,
+    this.autofocusComposer = true,
     super.key,
   });
 
@@ -40,6 +41,11 @@ class IsmChatThreadView extends StatefulWidget {
   /// Conversation the thread belongs to. Falls back to the live chat page's
   /// conversation when omitted.
   final IsmChatConversationModel? conversation;
+
+  /// Whether to put the cursor (and keyboard) in the reply field on open.
+  /// `true` for "Reply in thread"; `false` when opened to read the replies
+  /// (the "N replies" footer, "replied to a thread" context).
+  final bool autofocusComposer;
 
   @override
   State<IsmChatThreadView> createState() => _IsmChatThreadViewState();
@@ -65,16 +71,18 @@ class _IsmChatThreadViewState extends State<IsmChatThreadView> {
     _controller = Get.find<IsmChatThreadController>();
     _scrollController.addListener(_onScroll);
     _controller.onScrollRepliesToBottom = _scrollRepliesToBottom;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await _syncPanelIfNeeded();
-      _focusComposer();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Focus on the first frame: do not wait for the replies to load.
+      if (widget.autofocusComposer) _focusComposer();
+      unawaited(_syncPanelIfNeeded());
     });
   }
 
-  /// Slack: entering a thread (from the "N replies" footer or the
-  /// "Reply in thread" menu option) puts the cursor in the reply field.
-  /// Skipped when the composer is not shown (e.g. the "left group" banner)
-  /// or an emoji / attachment panel already owns the keyboard area.
+  /// Slack: "Reply in thread" puts the cursor in the reply field.
+  /// Skipped when [IsmChatThreadView.autofocusComposer] is off (opened from
+  /// the "N replies" footer to read), when the composer is not shown (e.g. the
+  /// "left group" banner), or when an emoji / attachment panel already owns
+  /// the keyboard area.
   void _focusComposer() {
     if (!mounted) return;
     final focusNode = _controller.replyFocusNode;

@@ -41,11 +41,19 @@ mixin IsmChatThreadsOperationsMixin {
       _delegate.setThreadsEnabled(value);
 
   /// Opens the thread panel for [message] (route on mobile, dialog on web).
+  ///
+  /// [autofocusComposer] (default `true`) opens the keyboard on the reply
+  /// field; pass `false` when the user only wants to read the replies.
   Future<void> openThread(
     IsmChatMessageModel message, {
     IsmChatConversationModel? conversation,
+    bool autofocusComposer = true,
   }) =>
-      _delegate.openThread(message, conversation: conversation);
+      _delegate.openThread(
+        message,
+        conversation: conversation,
+        autofocusComposer: autofocusComposer,
+      );
 
   /// Root message of the thread panel currently open, or `null`.
   IsmChatMessageModel? get openThreadRoot => _delegate.openThreadRoot;
