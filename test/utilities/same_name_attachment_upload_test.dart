@@ -112,6 +112,40 @@ void main() {
       expect(outcome?.presigned?.mediaUrl, 'https://cdn.test/copy.jpg');
       expect(outcome?.forceUploadOnMessage, isTrue);
     });
+
+    test('cancelled during presign: no duplicate prompt, no PUT', () async {
+      registerQuota();
+      var cancelled = false;
+      var putCount = 0;
+      var prompted = false;
+      final outcome = await IsmChatSameNameAttachmentUpload.resolveAndUpload(
+        fileBytes: 10,
+        isThumbnailPresign: false,
+        presign: ({required bool forceUpload}) async {
+          // The user taps cancel on the bubble while this request runs.
+          cancelled = true;
+          return PresignedUrlModel(
+            duplicate: true,
+            mediaUrl: 'https://cdn.test/older.jpg',
+            mediaPresignedUrl: 'https://s3.test/put',
+            mediaId: 'mid',
+          );
+        },
+        putBytes: (_, __) async {
+          putCount++;
+          return 200;
+        },
+        mediaBytes: Uint8List(10),
+        duplicateChoicePrompt: (_) async {
+          prompted = true;
+          return SameNameUploadChoice.uploadCopy;
+        },
+        isCancelled: () => cancelled,
+      );
+      expect(outcome?.cancelled, isTrue);
+      expect(prompted, isFalse);
+      expect(putCount, 0);
+    });
   });
 
   group('SameNameUploadOutcome', () {

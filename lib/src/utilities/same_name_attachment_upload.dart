@@ -64,6 +64,9 @@ class IsmChatSameNameAttachmentUpload {
   /// [presign] must call the message presign API (`forceUpload` on retry).
   /// [putBytes] performs the S3 PUT; return `200` on success.
   /// [duplicateChoicePrompt] optional injector for tests (skips UI).
+  /// [isCancelled]: whether the user cancelled meanwhile (the bubble's
+  /// cancel button). Checked after each presign, so a cancel tapped while
+  /// the presign was running neither asks about a duplicate nor uploads.
   static Future<SameNameUploadOutcome?> resolveAndUpload({
     required int fileBytes,
     required bool isThumbnailPresign,
@@ -73,8 +76,12 @@ class IsmChatSameNameAttachmentUpload {
         putBytes,
     required Uint8List mediaBytes,
     SameNameDuplicateChoicePrompt? duplicateChoicePrompt,
+    bool Function()? isCancelled,
   }) async {
     final first = await presign(forceUpload: false);
+    if (isCancelled?.call() ?? false) {
+      return const SameNameUploadOutcome.cancelled();
+    }
     if (first == null) {
       return null;
     }
@@ -124,6 +131,9 @@ class IsmChatSameNameAttachmentUpload {
     }
 
     final second = await presign(forceUpload: true);
+    if (isCancelled?.call() ?? false) {
+      return const SameNameUploadOutcome.cancelled();
+    }
     if (second == null) {
       return null;
     }
@@ -163,7 +173,11 @@ class IsmChatSameNameAttachmentUpload {
           () => choice = SameNameUploadChoice.uploadCopy,
         ],
         cancelLabel: IsmChatStrings.cancel,
-        onCancel: () => choice = SameNameUploadChoice.cancelled,
+        // A custom onCancel replaces the dialog's own close.
+        onCancel: () {
+          choice = SameNameUploadChoice.cancelled;
+          IsmChatRoute.goBack();
+        },
       ),
     );
     return choice ?? SameNameUploadChoice.cancelled;

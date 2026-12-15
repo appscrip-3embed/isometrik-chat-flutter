@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 /// Broadcast list (Settings → Broadcast List, or in-app menu).
 ///
@@ -50,15 +49,10 @@ class _IsmChatBroadCastViewState extends State<IsmChatBroadCastView> {
         body: controller.isApiCall
             ? const IsmChatLoadingDialog()
             : controller.broadcastList.isEmpty
-                ? SmartRefresher(
-                    physics: const ClampingScrollPhysics(),
-                    controller: controller.refreshController,
-                    enablePullDown: true,
-                    enablePullUp: true,
-                    onRefresh: () async {
-                      await controller.getBroadCast(isShowLoader: false);
-                      controller.refreshController.refreshCompleted();
-                    },
+                ? IsmChatPullToRefresh(
+                    enablePullUp: false,
+                    onRefresh: () =>
+                        controller.getBroadCast(isShowLoader: false),
                     child: Center(
                       child: IsmIconAndText(
                         icon: Icons.supervised_user_circle_rounded,
@@ -66,27 +60,27 @@ class _IsmChatBroadCastViewState extends State<IsmChatBroadCastView> {
                       ),
                     ),
                   )
-                : SmartRefresher(
-                    physics: const ClampingScrollPhysics(),
-                    controller: controller.refreshController,
-                    enablePullDown: true,
-                    enablePullUp: true,
-                    onRefresh: () async {
-                      await controller.getBroadCast(isShowLoader: false);
-                      controller.refreshController.refreshCompleted();
-                    },
-                    onLoading: () async {
-                      await controller.getBroadCast(
-                        isShowLoader: false,
-                        skip: controller.broadcastList.length.pagination(),
-                      );
-                      controller.refreshController.loadComplete();
-                    },
-                    child: SlidableAutoCloseBehavior(
+                : SlidableAutoCloseBehavior(
+                    child: IsmChatPullToRefresh(
+                      onRefresh: () =>
+                          controller.getBroadCast(isShowLoader: false),
+                      onLoading: () async {
+                        final before = controller.broadcastList.length;
+                        await controller.getBroadCast(
+                          isShowLoader: false,
+                          skip: before.pagination(),
+                        );
+                        return controller.broadcastList.length == before;
+                      },
                       child: ListView.builder(
-                        physics: const ClampingScrollPhysics(),
-                        itemCount: controller.broadcastList.length,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
+                        itemCount: controller.broadcastList.length + 1,
                         itemBuilder: (_, index) {
+                          if (index == controller.broadcastList.length) {
+                            return const RefreshFooter();
+                          }
                           var broadcast = controller.broadcastList[index];
                           var allMembers = broadcast.metaData?.membersDetail
                                   ?.map((e) => e.memberName)

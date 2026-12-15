@@ -187,11 +187,17 @@ class _DocumentInfoRow extends StatelessWidget {
           SizedBox.square(
             dimension: IsmChatDimens.thirtyTwo,
             child: message.isUploading == true
-                ? Padding(
-                    padding: EdgeInsets.all(IsmChatDimens.six),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: message.textColor,
+                ? IsmChatUploadIndicator(
+                    sentAt: message.sentAt,
+                    size: IsmChatDimens.thirtyTwo,
+                    color: message.textColor ?? IsmChatColors.whiteColor,
+                    background: null,
+                    fallback: Padding(
+                      padding: EdgeInsets.all(IsmChatDimens.six),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: message.textColor,
+                      ),
                     ),
                   )
                 : SvgPicture.asset(IsmChatDocumentIcon.assetFor(attachment)),

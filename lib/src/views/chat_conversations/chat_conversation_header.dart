@@ -100,11 +100,13 @@ class IsmChatListHeader extends StatelessWidget implements PreferredSizeWidget {
                     right: IsmChatDimens.zero,
                     child: Get.isRegistered<IsmChatMqttController>()
                         ? Obx(() {
-                            final mqttController =
-                                Get.find<IsmChatMqttController>();
+                            // Logout deletes the controller, then its state
+                            // change rebuilds this before the page is gone.
                             final isConnected =
-                                mqttController.connectionState ==
-                                    IsmChatConnectionState.connected;
+                                Get.isRegistered<IsmChatMqttController>() &&
+                                    Get.find<IsmChatMqttController>()
+                                            .connectionState ==
+                                        IsmChatConnectionState.connected;
                             return Container(
                               height: IsmChatDimens.eight,
                               width: IsmChatDimens.eight,
@@ -248,7 +250,7 @@ class _MoreIcon extends StatelessWidget {
           conversationTypeList[index - 6].goToRoute();
         }
       },
-      itemBuilder: (_) => [
+      itemBuilder: (menuContext) => [
         if (IsmChatProperties
             .conversationProperties.enableManageStorageInChatListMenu) ...[
           PopupMenuItem(
@@ -266,7 +268,7 @@ class _MoreIcon extends StatelessWidget {
                   IsmChatProperties
                       .conversationProperties.storageQuotaListBannerProperties
                       .resolveMenuLabel(
-                    _,
+                    menuContext,
                     Get.isRegistered<IsmChatStorageQuotaController>()
                         ? Get.find<IsmChatStorageQuotaController>().usage
                         : null,

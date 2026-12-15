@@ -121,6 +121,107 @@ class IsmChatApiWrapper {
         ),
       );
 
+  /// Response of an upload stopped by [IsmChatUpload.cancel].
+  static const int uploadCancelledCode = 499;
+
+  /// PUTs [body] to a presigned storage URL as a stream: a file is read in
+  /// chunks as the socket takes them, never whole in memory.
+  ///
+  /// [upload] gets progress and can cancel; a cancelled upload returns
+  /// [uploadCancelledCode] without reporting a failure. There is no overall
+  /// deadline (a large video on a slow uplink takes minutes): the request
+  /// gives up when no bytes moved for [timeout].
+  Future<IsmChatResponseModel> upload(
+    String api,
+    IsmChatUploadBody body, {
+    IsmChatUpload? upload,
+    bool showLoader = false,
+  }) async {
+    const method = 'PUT';
+    const endpoint = 'presigned_upload';
+    final uri = Uri.parse(api);
+    if (kDebugMode) {
+      // The query holds the signature.
+      IsmChatLog('Request - $method ${uri.replace(query: '')} '
+          '(${body.length} bytes)');
+    }
+    if (upload?.isCancelled == true) return _cancelledUpload;
+    if (showLoader) IsmChatUtility.showLoader();
+    final stopwatch = Stopwatch()..start();
+    final abort = Completer<void>();
+    var stalled = false;
+    Timer? watchdog;
+    void kick() {
+      watchdog?.cancel();
+      watchdog = Timer(timeout, () {
+        stalled = true;
+        if (!abort.isCompleted) abort.complete();
+      });
+    }
+
+    unawaited(upload?.whenCancelled.then((_) {
+      if (!abort.isCompleted) abort.complete();
+    }));
+    upload?.startPart(body.length);
+    try {
+      kick();
+      final response = await _withClient((client) async {
+        final request = _IsmChatUploadRequest(
+          uri,
+          body.read().map((chunk) {
+            kick();
+            upload?.addSent(chunk.length);
+            return chunk;
+          }),
+          abort.future,
+        )..contentLength = body.length;
+        final streamed = await client.send(request);
+        kick();
+        return http.Response.fromStream(streamed);
+      });
+      if (showLoader) IsmChatUtility.closeLoader();
+      final result = _processResponse(response: response, apiUrl: api);
+      IsmChatSdkEvents.apiResponse(
+        method: method,
+        endpoint: endpoint,
+        statusCode: response.statusCode,
+        durationMs: stopwatch.elapsedMilliseconds,
+        isMediaUpload: true,
+      );
+      return result;
+    } catch (e, st) {
+      _closeLoaderOnFailure(showLoader: showLoader);
+      if (upload?.isCancelled == true && !stalled) return _cancelledUpload;
+      final error = stalled
+          ? TimeoutException('Upload stalled', timeout)
+          : e;
+      IsmChatSdkEvents.apiFailure(
+        method: method,
+        endpoint: endpoint,
+        durationMs: stopwatch.elapsedMilliseconds,
+        error: error,
+        stackTrace: st,
+        isMediaUpload: true,
+      );
+      if (stalled) {
+        return const IsmChatResponseModel(
+          data: '{"message":"Upload stalled"}',
+          hasError: true,
+          errorCode: 1000,
+        );
+      }
+      rethrow;
+    } finally {
+      watchdog?.cancel();
+    }
+  }
+
+  static const IsmChatResponseModel _cancelledUpload = IsmChatResponseModel(
+    data: '{"message":"Upload cancelled"}',
+    hasError: true,
+    errorCode: uploadCancelledCode,
+  );
+
   Future<IsmChatResponseModel> patch(
     String api, {
     required dynamic payload,
@@ -298,5 +399,23 @@ class IsmChatApiWrapper {
         IsmChatConfig.chatInvalidate?.call(res, apiUrl);
         return res;
     }
+  }
+}
+
+/// A PUT whose body is a stream the socket pulls at its own pace, and which
+/// [abortTrigger] stops mid-transfer.
+class _IsmChatUploadRequest extends http.BaseRequest with http.Abortable {
+  _IsmChatUploadRequest(Uri url, this._content, this.abortTrigger)
+      : super('PUT', url);
+
+  final Stream<List<int>> _content;
+
+  @override
+  final Future<void>? abortTrigger;
+
+  @override
+  http.ByteStream finalize() {
+    super.finalize();
+    return http.ByteStream(_content);
   }
 }

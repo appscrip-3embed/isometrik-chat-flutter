@@ -388,7 +388,7 @@ class IsmChatBlockUnblockCoordinator {
           ) ??
           cached;
 
-      // Second paint from Hive (covers MQTT arriving before in-memory patch).
+      // Second paint from the local DB (covers MQTT arriving before in-memory patch).
       patchOpenChatMessagesInMemory(
         conversationId: conversationId,
         messagingDisabled: isConversationBlocked(cached),

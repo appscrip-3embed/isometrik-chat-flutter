@@ -26,11 +26,15 @@ class IsmChatCommonController extends GetxController {
     String? presignedUrl,
     Uint8List? bytes,
     bool isLoading = false,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
   }) async =>
       viewModel.updatePresignedUrl(
         bytes: bytes,
         presignedUrl: presignedUrl,
         isLoading: isLoading,
+        body: body,
+        upload: upload,
       );
 
   /// Retrieves a presigned URL.
@@ -38,20 +42,25 @@ class IsmChatCommonController extends GetxController {
   /// * `isLoading`: A boolean indicating whether the retrieval is in progress.
   /// * `userIdentifier`: The user identifier.
   /// * `mediaExtension`: The media extension.
-  /// * `bytes`: The bytes to retrieve.
+  /// * `bytes`: The bytes to upload, or `body` (a file read while it
+  ///   uploads); `upload` receives progress and can cancel.
   ///
   /// Returns a future that resolves to a PresignedUrlModel instance.
   Future<PresignedUrlModel?> getPresignedUrl({
     required bool isLoading,
     required String userIdentifier,
     required String mediaExtension,
-    required Uint8List bytes,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
   }) async =>
       await viewModel.getPresignedUrl(
         isLoading: isLoading,
         userIdentifier: userIdentifier,
         mediaExtension: mediaExtension,
         bytes: bytes,
+        body: body,
+        upload: upload,
       );
 
   /// Posts a media URL.
@@ -60,7 +69,8 @@ class IsmChatCommonController extends GetxController {
   /// * `nameWithExtension`: The name with extension.
   /// * `mediaType`: The media type.
   /// * `mediaId`: The media ID.
-  /// * `bytes`: The bytes to post.
+  /// * `bytes`: The bytes to post, or `body` (a file read while it
+  ///   uploads); `upload` receives progress and can cancel.
   /// * `isLoading`: A boolean indicating whether the post is in progress.
   /// * `isUpdateThumbnail`: A boolean indicating whether to update the thumbnail.
   ///
@@ -71,8 +81,10 @@ class IsmChatCommonController extends GetxController {
     required String nameWithExtension,
     required int mediaType,
     required String mediaId,
-    required Uint8List bytes,
     required bool isLoading,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
     bool isUpdateThumbnail = false,
     int conversationType = 0,
   }) async =>
@@ -83,6 +95,8 @@ class IsmChatCommonController extends GetxController {
         mediaId: mediaId,
         isLoading: isLoading,
         bytes: bytes,
+        body: body,
+        upload: upload,
         isUpdateThumbnail: isUpdateThumbnail,
         conversationType: conversationType,
       );
@@ -92,8 +106,10 @@ class IsmChatCommonController extends GetxController {
     required String nameWithExtension,
     required int mediaType,
     required String mediaId,
-    required Uint8List bytes,
     required bool isLoading,
+    Uint8List? bytes,
+    IsmChatUploadBody? body,
+    IsmChatUpload? upload,
     bool isUpdateThumbnail = false,
     int conversationType = 0,
   }) async =>
@@ -104,6 +120,8 @@ class IsmChatCommonController extends GetxController {
         mediaId: mediaId,
         isLoading: isLoading,
         bytes: bytes,
+        body: body,
+        upload: upload,
         isUpdateThumbnail: isUpdateThumbnail,
         conversationType: conversationType,
       );

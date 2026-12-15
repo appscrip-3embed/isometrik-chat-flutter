@@ -33,8 +33,8 @@ enum IsmChatEventErrorType {
 /// Sanitized stand-in for an exception raised inside the SDK.
 ///
 /// The SDK never forwards raw exceptions: some carry request URLs with query
-/// params (`ClientException.uri`), response or message text
-/// (`FormatException.source`) or request headers (`DioException`).
+/// params (`ClientException.uri`) or response or message text
+/// (`FormatException.source`).
 /// [originalType] keeps the class name for grouping.
 @immutable
 class IsmChatSdkException implements Exception {

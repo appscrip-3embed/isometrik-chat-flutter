@@ -22,6 +22,106 @@ Then run:
 flutter pub get
 ```
 
+### Requirements
+
+- Flutter 3.38 or later (Dart 3.10).
+- Local chat storage is SQLite on Android, iOS, macOS, Windows and Linux,
+  bundled through `package:sqlite3` build hooks: no setup and no system
+  library needed. The hook downloads a prebuilt, hash-checked SQLite binary
+  during the build. For CI without internet access, point it at a mirror or
+  the system library in your app's `pubspec.yaml`:
+
+  ```yaml
+  hooks:
+    user_defines:
+      sqlite3:
+        # $RELEASE_TAG: e.g. sqlite3-3.9.3; $FILENAME: e.g. libsqlite3.arm64.macos.dylib
+        url_pattern: "https://your-mirror.example/$RELEASE_TAG/$FILENAME"
+  ```
+
+  See [sqlite3's hook options](https://github.com/simolus3/sqlite3.dart/blob/main/sqlite3/doc/hook.md).
+- Apps upgrading from a Hive-based SDK version need no action: existing chats,
+  drafts and unsent messages move to SQLite automatically on first launch
+  (see [docs/MODULE_DATA.md](./docs/MODULE_DATA.md#moving-older-installs-from-hive)).
+- Android builds need the Android API 37 platform. The SDK keeps the
+  database key with `flutter_secure_storage`, which comes with the SDK (you
+  do not add it yourself); its version 11 builds against API 37. Gradle
+  installs that platform on the first build when your Android SDK licences
+  are accepted. On a build machine that cannot install it, add
+  `flutter_secure_storage: ^10.3.0` to your app's dependencies to pin the
+  older version; the SDK works with 10.x too.
+- To encrypt chats stored on the phone, follow
+  [Encrypt the local database](#encrypt-the-local-database-recommended)
+  below. It is off until your app turns it on.
+
+### Encrypt the local database (recommended)
+
+On Android and iOS the SDK can encrypt everything it stores on the phone:
+chats, messages, drafts and unsent messages. Your app turns it on with one
+change; the SDK handles the key and the rest.
+
+**1. Add these lines to your app's `pubspec.yaml`**, at the top level:
+
+```yaml
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
+```
+
+They must be in the app's own `pubspec.yaml`: Flutter ignores this section
+in a package's pubspec, so the SDK cannot turn it on for you. These lines
+are all your app adds; the SDK brings everything else, including the
+secure storage for the key. If your pubspec already has a `hooks:` section
+(for example the `url_pattern` above), add `source: sqlite3mc` under its
+`sqlite3:` key rather than a second section.
+
+**2. Rebuild the app.** Stop it and run it again, or make a new release
+build. Hot reload and hot restart keep the old SQLite library.
+
+**3. Check that it is on.** After the SDK has initialized:
+
+```dart
+final encrypted = IsmChatConfig.dbWrapper?.isEncrypted ?? false;
+```
+
+The debug log shows `[OPENED] - IsmChat database (SQLite, encrypted)`.
+Without step 1 it shows, once per launch:
+`IsmChat DB: stored unencrypted. To encrypt it, add sqlite3mc to your pubspec.yaml`.
+
+**What happens on your users' phones**
+
+- New installs start encrypted.
+- Existing installs are encrypted in place on the first launch of the new
+  build; nothing is lost. Installs still on the Hive store of older SDK
+  versions move straight into the encrypted database, and the old
+  unencrypted copy is deleted right away.
+- The key is random (256-bit), made on the phone at first launch and kept in
+  the iOS Keychain or Android Keystore. It never leaves the device and is not
+  included in backups. There is no key for you to create, store or rotate.
+- If the key is gone, for example when the app's data is restored onto a
+  new phone, the old file cannot be read. The SDK then starts a new database
+  and reloads chats from the server. Only messages that were still waiting
+  to be sent offline are lost.
+- If you later remove the lines, the encrypted file can no longer be read,
+  and the SDK starts a new database the same way.
+
+**Good to know**
+
+- **Free:** it uses SQLite3MultipleCiphers (MIT licence). No licence key and
+  no fees.
+- **Speed and size:** in our test with 100,000 messages, opening a
+  500-message chat took 1.5 ms instead of 0.9 ms, and saving an incoming
+  message 0.15 ms instead of 0.09 ms. The app grows by about 280 KB per CPU
+  architecture.
+- **Not encrypted:** web (browser storage), and photos, videos and documents
+  the SDK saves to the device: those are separate files, not part of the
+  database.
+- **Your own databases:** the setting changes the SQLite library for the
+  whole app. Databases you open yourself with `sqlite3` or `drift` stay
+  unencrypted unless you give them a key, and keep working as before.
+  Plugins that use the system's SQLite, such as `sqflite`, are not affected.
+
 ## Platform Setup
 
 For detailed setup instructions, please refer to the platform-specific guides and you need to add your project level platforms:

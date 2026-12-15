@@ -18,7 +18,7 @@ mixin IsmChatPageDraftMessageMixin on GetxController {
   /// conversation id.
   late final IsmChatDraftTracker _draftTracker = IsmChatDraftTracker(
     save: (conversationId, draft) async {
-      // Memory first: reopening the chat reads it before the Hive write lands.
+      // Memory first: reopening the chat reads it before the DB write lands.
       _notifyDraftChanged(conversationId, draft);
       await IsmChatConfig.dbWrapper?.saveDraft(conversationId, draft);
     },

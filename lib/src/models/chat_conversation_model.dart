@@ -203,7 +203,7 @@ class IsmChatConversationModel {
   ///
   /// Same pattern as opening a new 1:1 from [IsmChatCreateConversationView]:
   /// [conversationId] is empty until [createSelfChat] runs on first send.
-  /// Hive [IsmChatDbWrapper.saveConversation] rejects empty ids, so this is not
+  /// [IsmChatDBWrapper.saveConversation] rejects empty ids, so this is not
   /// persisted until after creation.
   factory IsmChatConversationModel.selfChatPlaceholder() {
     final now = DateTime.now().millisecondsSinceEpoch;

@@ -170,6 +170,8 @@ mixin IsmChatMqttEventMessageStatusMixin {
       final conversationId = actionModel.conversationId ?? '';
       await IsmChatConfig.dbWrapper?.updateConversation(
         conversationId: conversationId,
+        // Only the deleted messages; the preview comes from the details.
+        scope: IsmChatMessageScope.messageIds(targetIds),
         update: (conversation) {
           if (conversation == null) return null;
           final allMessages =
@@ -309,9 +311,12 @@ Future<void> _applyReceipts(
   for (final MapEntry(key: conversationId, value: actions)
       in byConversation.entries) {
     if (vars.isMqttDisposed) return;
+    // The stored copies this burst changed, for the open chat's list.
+    final saved = <String, IsmChatMessageModel>{};
     // Read and write inside the per-conversation queue so a receipt cannot
     // save a snapshot that is missing a message inserted meanwhile.
     IsmChatConversationModel? apply(IsmChatConversationModel? conversation) {
+      saved.clear();
       final messages = conversation?.messages;
       if (conversation == null || messages == null || messages.isEmpty) {
         return null;
@@ -348,6 +353,7 @@ Future<void> _applyReceipts(
         message.deliveredToAll = message.readByAll == true ||
             deliveredTo.length == othersToAck;
         messages[storageKey] = message;
+        saved[action.messageId ?? ''] = message;
         changed = true;
         // Only the previewed message's ticks belong on the chat-list row; a
         // late receipt for an older message used to overwrite them.
@@ -369,21 +375,33 @@ Future<void> _applyReceipts(
       );
     }
 
+    // Only the rows these receipts are for, not the whole history.
+    final scope = IsmChatMessageScope.messageIds(
+      actions.map((action) => action.messageId ?? ''),
+    );
     try {
       final IsmChatConversationModel? updated;
       if (IsmChatUtility.conversationControllerRegistered) {
         updated = await IsmChatUtility.conversationController
-            .updateConversationRow(conversationId: conversationId, save: apply);
+            .updateConversationRow(
+          conversationId: conversationId,
+          save: apply,
+          scope: scope,
+        );
       } else {
         updated = await IsmChatConfig.dbWrapper?.updateConversation(
           conversationId: conversationId,
+          scope: scope,
           update: apply,
         );
       }
-      // One debounced reload per burst of receipts.
+      // The open chat takes the new ticks in memory. Reading the whole chat
+      // back for each burst cost a full decode and a rebuild of every row.
       if (updated != null && IsmChatUtility.chatPageControllerRegistered) {
-        IsmChatUtility.chatPageController
-            .scheduleMessagesReload(conversationId);
+        final page = IsmChatUtility.chatPageController;
+        if (!page.applyReceiptsInMemory(conversationId, saved)) {
+          page.scheduleMessagesReload(conversationId);
+        }
       }
     } catch (e, st) {
       // One failing chat must not hold back the others. Ticks are re-synced
@@ -401,7 +419,11 @@ Future<IsmChatConversationModel?> _conversationForStatusEvent(
 ) async {
   final id = conversationId?.trim() ?? '';
   if (id.isEmpty) return null;
-  return IsmChatConfig.dbWrapper?.getConversation(id);
+  // The guards read conversation details only, never its messages.
+  return IsmChatConfig.dbWrapper?.getConversation(
+    id,
+    scope: IsmChatMessageScope.none,
+  );
 }
 
 /// Latest timeline row usable for conversation-list preview.

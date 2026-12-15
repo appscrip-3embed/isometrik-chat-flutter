@@ -228,7 +228,7 @@ class IsmChatGroupSystemMessageCoordinator {
     return null;
   }
 
-  /// Minimal local row when MQTT delivers a chat message before Hive has that
+  /// Minimal local row when MQTT delivers a chat message before the local DB has that
   /// conversation (e.g. newly added to an existing group). Server metadata is
   /// back-filled by [IsmChatConversationsController.getChatConversations].
   static IsmChatConversationModel? bootstrapConversationFromIncomingMessage(
@@ -402,7 +402,7 @@ class IsmChatGroupSystemMessageCoordinator {
     final conversationId = (actionModel.conversationId ?? '').trim();
     if (conversationId.isEmpty) return null;
 
-    // Chat list copy for a group whose row is not in Hive yet.
+    // Chat list copy for a group whose row is not in the local DB yet.
     final listCopy = IsmChatUtility.conversationControllerRegistered
         ? IsmChatUtility.conversationController.getConversation(conversationId)
         : null;

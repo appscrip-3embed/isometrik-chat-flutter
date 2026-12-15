@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
-import 'package:pull_to_refresh/pull_to_refresh.dart';
 
 /// `ChatConversationList` can be used to show the list of all the conversations user has done.
 class IsmChatConversationList extends StatelessWidget {
@@ -97,7 +96,7 @@ class IsmChatConversationList extends StatelessWidget {
   }
 }
 
-/// One stable [ListView] under [SmartRefresher] so [conversationScrollController]
+/// One stable [ListView] under [IsmChatPullToRefresh] so [conversationScrollController]
 /// is not re-bound after pull-to-refresh (GetX used to rebuild a new list).
 class _ConversationPullRefresh extends StatefulWidget {
   const _ConversationPullRefresh({
@@ -117,12 +116,6 @@ class _ConversationPullRefresh extends StatefulWidget {
 
 class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
   static const _listKey = PageStorageKey<String>('ism_chat_conversation_list');
-
-  /// Furthest the list can be pulled down past its top.
-  static const double _maxPull = 40;
-
-  /// Pull distance that fires the refresh on release.
-  static const double _triggerPull = 32;
 
   late final IsmChatConversationsController _controller;
   Worker? _conversationsWorker;
@@ -156,8 +149,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
     super.dispose();
   }
 
-  int _itemCount(List<IsmChatConversationModel> items) =>
-      items.isNotEmpty ? items.length : 1;
+  /// The conversations, then the load-more footer; or one placeholder.
+  int _itemCount(List<IsmChatConversationModel> items) => items.isEmpty
+      ? 1
+      : items.length + (widget.enablePullToRefresh ? 1 : 0);
 
   double _placeholderExtent(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -247,7 +242,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
         parent: ClampingScrollPhysics(),
       ),
       separatorBuilder: (context, index) {
-        if (showingPlaceholder) return const SizedBox.shrink();
+        // None before the load-more footer either.
+        if (showingPlaceholder || index >= items.length - 1) {
+          return const SizedBox.shrink();
+        }
         return IsmChatProperties.conversationProperties.conversationDivider ??
             IsmChatDimens.boxHeight2;
       },
@@ -256,6 +254,7 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
         if (showingPlaceholder) {
           return _placeholderTile(context);
         }
+        if (index == items.length) return const RefreshFooter();
         return _conversationTile(context, items, index);
       },
     );
@@ -269,43 +268,10 @@ class _ConversationPullRefreshState extends State<_ConversationPullRefresh> {
       return list;
     }
 
-    return RefreshConfiguration(
-      enableScrollWhenRefreshCompleted: true,
-      // Don't reserve footer space when the list is shorter than the screen.
-      hideFooterWhenNotFull: true,
-      // SmartRefresher treats AlwaysScrollableScrollPhysics as "bouncing" on
-      // iOS/macOS and then allows unlimited overscroll at both ends, so rows
-      // could be dragged/flung off screen on top of clamping physics. Pin the
-      // limits to its non-bouncing values so every platform clamps alike:
-      // header pull is capped, no overscroll past the bottom, flings stop at
-      // the edges.
-      //
-      // A short pull: the list stretches at most [_maxPull] and the refresh
-      // fires past [_triggerPull]. The trigger must stay below the cap or it
-      // can never be reached (the package default trigger is 80).
-      maxOverScrollExtent: _maxPull,
-      headerTriggerDistance: _triggerPull,
-      maxUnderScrollExtent: 0,
-      topHitBoundary: 0,
-      bottomHitBoundary: 0,
-      child: IsmChatPullToRefresh(
-        // The refresh runs in the background ([IsmChatConversationList
-        // ._onRefresh] returns at once), so there is nothing to wait on: no
-        // spinner and no gap held above the list. A host refreshHeader still
-        // shows while pulling.
-        header: RefreshHeader(
-          holdSpaceWhileRefreshing: false,
-          showIndicator:
-              IsmChatProperties.conversationProperties.refreshHeader != null,
-        ),
-        footer: const RefreshFooter(),
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: ClampingScrollPhysics(),
-        ),
-        onRefresh: widget.onRefresh,
-        onLoading: widget.onLoading,
-        child: list,
-      ),
+    return IsmChatPullToRefresh(
+      onRefresh: widget.onRefresh,
+      onLoading: widget.onLoading,
+      child: list,
     );
   }
 }
