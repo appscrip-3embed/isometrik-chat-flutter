@@ -12,6 +12,7 @@ import 'package:isometrik_chat_flutter_example/models/models.dart';
 import 'package:isometrik_chat_flutter_example/res/res.dart';
 import 'package:isometrik_chat_flutter_example/utilities/local_notice_service.dart';
 import 'package:isometrik_chat_flutter_example/utilities/utilities.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class ChatListController extends GetxController {
   UserDetailsModel userDetails = UserDetailsModel();
@@ -23,19 +24,20 @@ class ChatListController extends GetxController {
   /// Timer to update lastSeen every 30 seconds
   Timer? _lastActiveTimer;
 
+  /// FCM token refreshes, forwarded to the SDK while logged in.
+  StreamSubscription<String>? _tokenRefreshSub;
+
   @override
   void onInit() {
     super.onInit();
     userDetails = AppConfig.userDetail!;
-    if (!kIsWeb) {
-      subscribeToTopic();
-    }
     initialize();
   }
 
   @override
   void onClose() {
     _stopLastActiveTimer();
+    _tokenRefreshSub?.cancel();
     super.onClose();
   }
 
@@ -112,11 +114,12 @@ class ChatListController extends GetxController {
       ),
       showNotification: (title, body, data) {
         if (IsmChatResponsive.isMobile(kNavigatorKey.currentContext!)) {
-          LocalNoticeService().showFlutterNotification(
-            title,
-            body,
-            conversataionId: data['conversationId'] as String? ?? '',
-          );
+          // LocalNoticeService().showFlutterNotification(
+          //   title,
+          //   body,
+          //   conversataionId: data['conversationId'] as String? ?? '',
+          //   messageId: data['messageId']?.toString(),
+          // );
         } else {
           ElegantNotification(
             icon: Icon(
@@ -146,35 +149,91 @@ class ChatListController extends GetxController {
     // Keep SDK UI language in sync with example config after SDK init.
     await AppConfig.applyLocale();
 
+    // Chat pushes go to this device's registered FCM token
+    // (docs/PUSH_NOTIFICATIONS.md).
+    unawaited(_registerPushToken());
+
     // Start timer after successful initialization
     // _startLastActiveTimer();
   }
 
-  subscribeToTopic() async {
-    await FirebaseMessaging.instance
-        .subscribeToTopic('chat-${userDetails.userId}');
+  /// Registers this device's FCM token with the chat backend and keeps it
+  /// current. The example sets up Firebase on Android and iOS only.
+  Future<void> _registerPushToken() async {
+    if (kIsWeb) return;
+    try {
+      final messaging = FirebaseMessaging.instance;
+      // iOS: FCM issues its token only after APNs has registered the device.
+      // Always send the FCM token, never the APNs token.
+      if (GetPlatform.isIOS && await _waitForApnsToken(messaging) == null) {
+        IsmChatLog.error('Push: no APNs token yet; skipping registration');
+        return;
+      }
+      final appVersion = (await PackageInfo.fromPlatform()).version;
+      final token = await messaging.getToken();
+      _printPushToken('FCM token', token);
+      if (token != null) {
+        await IsmChat.i.registerPushToken(token, appVersion: appVersion);
+      }
+      await _tokenRefreshSub?.cancel();
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((token) {
+        _printPushToken('FCM token refreshed', token);
+        IsmChat.i.registerPushToken(token, appVersion: appVersion);
+      });
+      // Installs from before device tokens were subscribed to a per-user
+      // topic. Leave it, or those devices get every push twice.
+      unawaited(
+        messaging
+            .unsubscribeFromTopic('chat-${userDetails.userId}')
+            .catchError((_) {}),
+      );
+    } catch (e, st) {
+      IsmChatLog.error('Push: registration failed: $e', st);
+    }
   }
 
-  Future<void> unSubscribeToTopic() async {
-    if (!kIsWeb) {
-      try {
-        await FirebaseMessaging.instance.unsubscribeFromTopic(
-          'chat-${userDetails.userId}',
-        );
-      } catch (_) {}
+  /// Prints the whole token (debug builds only) so it can be copied into the
+  /// Firebase console's "Send test message". The SDK's request logs mask it.
+  void _printPushToken(String label, String? token) {
+    if (!kDebugMode) return;
+    debugPrint('[Push] $label (${token?.length ?? 0} chars): $token');
+  }
+
+  Future<String?> _waitForApnsToken(FirebaseMessaging messaging) async {
+    for (var i = 0; i < 10; i++) {
+      final apns = await messaging.getAPNSToken();
+      if (apns != null) return apns;
+      await Future<void>.delayed(const Duration(milliseconds: 500));
     }
+    return null;
   }
 
   void onSignOut() async {
     // Stop timer before logout
     _stopLastActiveTimer();
+    // Token refreshes must not register this device for the next user.
+    await _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = null;
 
     IsmChatUtility.showLoader();
-    await unSubscribeToTopic();
     await dbWrapper?.deleteChatLocalDb();
+    // Also removes this device's push token on the server.
     await IsmChat.i.logout();
     IsmChatUtility.closeLoader();
     RouteManagement.offToLogin();
+  }
+
+  /// "Log out of all devices": drops every device's push token, then logs
+  /// out here. Other devices stop getting pushes at once.
+  Future<void> onSignOutAllDevices() async {
+    IsmChatUtility.showLoader();
+    final ok = await IsmChat.i.unregisterAllPushTokens();
+    IsmChatUtility.closeLoader();
+    if (!ok) {
+      IsmChatUtility.showToast('Could not log out other devices. Try again.');
+      return;
+    }
+    onSignOut();
   }
 
   // void callFuncation() async {

@@ -90,6 +90,16 @@ class IsmChatAPI {
   static String get _profilePic => '$user/presignedurl';
   static String get updateProfilePic => '$_profilePic/update';
   static String get createProfilePic => '$_profilePic/create';
+  // ==================== Push Device Tokens ====================
+
+  /// POST: register this device's push token.
+  /// DELETE `?deviceId=`: remove this device's token (logout).
+  static String get pushDeviceToken => '$baseUrl/chat/push/device-token';
+
+  /// GET: list the user's registered devices (tokens masked).
+  /// DELETE: remove every device's token (log out of all devices).
+  static String get pushDeviceTokens => '$baseUrl/chat/push/device-tokens';
+
   static String get sendMessage => '$baseUrl/chat/message';
   // static String get sendBroadcastMessage => '$baseUrl/chat/message/broadcast';
   static String get sendForwardMessage => '$baseUrl/chat/message/forward';

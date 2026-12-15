@@ -10,6 +10,7 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter_platform_interface.dart';
 import 'package:isometrik_chat_flutter/src/utilities/json_read.dart';
 import 'package:isometrik_chat_flutter/src/utilities/local_bytes_cache.dart';
+import 'package:isometrik_chat_flutter/src/utilities/push_token_manager.dart';
 
 
 // Public API exported early so host apps (e.g. Dubly) resolve config/theme types reliably.
@@ -38,6 +39,7 @@ part 'delegate/delegate_mqtt.dart';
 part 'delegate/delegate_navigation.dart';
 part 'delegate/delegate_notification.dart';
 part 'delegate/delegate_paid_media.dart';
+part 'delegate/delegate_push.dart';
 part 'delegate/delegate_composer.dart';
 part 'delegate/delegate_chat_list.dart';
 part 'delegate/delegate_storage.dart';
@@ -55,6 +57,7 @@ part 'mixins/message_operations.dart';
 part 'mixins/navigation_operations.dart';
 part 'mixins/notification_operations.dart';
 part 'mixins/paid_media_operations.dart';
+part 'mixins/push_operations.dart';
 part 'mixins/composer_operations.dart';
 part 'mixins/chat_list_operations.dart';
 part 'mixins/storage_operations.dart';
@@ -96,6 +99,7 @@ part 'mixins/update_operations.dart';
 /// - [IsmChatMessageOperationsMixin] - Message operations
 /// - [IsmChatNavigationOperationsMixin] - External navigation
 /// - [IsmChatNotificationOperationsMixin] - Push notifications
+/// - [IsmChatPushOperationsMixin] - Push device-token registration
 /// - [IsmChatPaidMediaOperationsMixin] - Paid media callback
 /// - [IsmChatComposerOperationsMixin] - Custom composer actions
 /// - [IsmChatChatListOperationsMixin] - Custom chat-list screen actions
@@ -115,6 +119,7 @@ class IsmChat
         IsmChatMessageOperationsMixin,
         IsmChatNavigationOperationsMixin,
         IsmChatNotificationOperationsMixin,
+        IsmChatPushOperationsMixin,
         IsmChatPaidMediaOperationsMixin,
         IsmChatComposerOperationsMixin,
         IsmChatChatListOperationsMixin,

@@ -637,6 +637,29 @@ retry.
 Requires backend `chat-messages` v1.1.0+. Full guide:
 [docs/THREADS.md](docs/THREADS.md).
 
+## Push notifications
+
+Chat pushes go to each device's registered **FCM token**. The SDK no longer
+uses an FCM topic, so don't subscribe to `chat-<userId>`.
+
+```dart
+await IsmChat.i.initialize(...); // deviceId: stable and unique per device
+final token = await FirebaseMessaging.instance.getToken(); // FCM token, iOS too
+if (token != null) {
+  await IsmChat.i.registerPushToken(token, appVersion: appVersion);
+}
+FirebaseMessaging.instance.onTokenRefresh.listen(
+  (token) => IsmChat.i.registerPushToken(token, appVersion: appVersion),
+);
+
+await IsmChat.i.logout(); // removes this device's token on its own
+
+await IsmChat.i.unregisterAllPushTokens(); // "log out of all devices"
+final devices = await IsmChat.i.getPushDevices(); // devices list
+```
+
+Full guide: [docs/PUSH_NOTIFICATIONS.md](docs/PUSH_NOTIFICATIONS.md).
+
 <!-- ## Contributing
 
 We welcome contributions to the Isometrik Chat Flutter SDK! Please follow these steps:

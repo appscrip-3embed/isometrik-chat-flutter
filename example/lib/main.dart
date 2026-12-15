@@ -35,7 +35,7 @@ Future<void> initialize() async {
     FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgorundHandler);
   }
   dbWrapper = await DBWrapper.create();
-  Get.put(DeviceConfig()).init();
+  await Get.put(DeviceConfig()).init();
   await AppConfig.getUserData();
   await LocalNoticeService().setup();
   // Await so MaterialApp / SDK never mount with an unapplied locale after async init.
@@ -176,6 +176,15 @@ class PushNotificationService {
   }
 
   Future<void> initialize() async {
+    // iOS: show chat pushes (banner, sound, badge) while the app is in the
+    // foreground. Without this the plugin's willPresent answers "none" and
+    // foreground pushes are silently dropped. No effect on Android.
+    await messaging.setForegroundNotificationPresentationOptions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
+
     // Handle foreground messages
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       IsmChatLog.success('Got a message whilst in the foreground!');

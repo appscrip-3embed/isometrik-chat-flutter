@@ -25,6 +25,10 @@ class IsmChatAssets {
 class IsmChatConstants {
   const IsmChatConstants._();
 
+  /// This SDK's version, sent as `sdkVersion` when a push token is
+  /// registered. Keep equal to `version` in pubspec.yaml (a test checks it).
+  static const String sdkVersion = '1.0.0';
+
   static const Duration transitionDuration = Duration(milliseconds: 300);
   static const Duration swipeDuration = Duration(milliseconds: 300);
   static const Duration bottomSheetDuration = Duration(milliseconds: 200);

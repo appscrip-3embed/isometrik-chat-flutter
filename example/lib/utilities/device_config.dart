@@ -1,12 +1,14 @@
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:isometrik_chat_flutter_example/main.dart';
 
 class DeviceConfig {
-  void init() async {
+  Future<void> init() async {
     _info = DeviceInfoPlugin();
     if (kIsWeb) {
       _webDeviceInfo = await _info.webBrowserInfo;
+      _webDeviceId = await dbWrapper?.webDeviceId();
     } else if (GetPlatform.isAndroid) {
       _androidDeviceInfo = await _info.androidInfo;
     } else if (GetPlatform.isIOS) {
@@ -24,9 +26,13 @@ class DeviceConfig {
 
   WebBrowserInfo? _webDeviceInfo;
 
-  /// Device id
+  /// Stable per browser (see DBWrapper.webDeviceId).
+  String? _webDeviceId;
+
+  /// Device id: stable per install and unique per device or browser. The
+  /// SDK uses it for MQTT and to register this device's push token.
   String? get deviceId => kIsWeb
-      ? _webDeviceInfo?.appVersion?.substring(0, 3)
+      ? _webDeviceId
       : GetPlatform.isAndroid
           ? _androidDeviceInfo?.id
           : _iosDeviceInfo?.identifierForVendor;

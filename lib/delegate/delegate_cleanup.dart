@@ -7,12 +7,20 @@ part of '../isometrik_chat_flutter.dart';
 mixin IsmChatDelegateCleanupMixin {
   /// Logs out and cleans up all resources.
   ///
-  /// Order matters: MQTT and the controllers stop first so no event or
-  /// in-flight handler writes into the database while (or after) it is
-  /// cleared, then the local data is wiped.
-  Future<void> logout() async {
+  /// Order matters: this device's push token is removed first (unless
+  /// [unregisterPushToken] is false), while the user token is still
+  /// configured and before the shared HTTP client is closed (bounded wait,
+  /// never throws). Then MQTT and the controllers stop
+  /// so no event or in-flight handler writes into the database while (or
+  /// after) it is cleared, then the local data is wiped.
+  Future<void> logout({bool unregisterPushToken = true}) async {
     // Taps arriving from now on belong to a session that no longer exists.
+    // Also makes registerPushToken refuse from here on.
     (this as IsmChatDelegate)._onChatSessionEnded();
+    // Pushes for this user must stop reaching this device.
+    if (unregisterPushToken) {
+      await (this as IsmChatDelegate)._unregisterPushForLogout();
+    }
     try {
       IsmChatCallMeetingLiveness.clear();
       if (Get.isRegistered<IsmChatMqttController>()) {

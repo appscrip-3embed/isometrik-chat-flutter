@@ -115,20 +115,45 @@ class LocalNoticeService {
     });
   }
 
+  /// Ids for notifications without a messageId (for example "Conversation
+  /// Created"): a new one each time, so they don't replace each other.
+  int _nextFallbackId = 1;
+
+  /// A notification id for [messageId]: the same message always maps to the
+  /// same id (a repeat updates its entry), different messages to different
+  /// ids, so each one stays in the notification center. Reusing one id made
+  /// every new notification replace the previous one.
+  int _notificationId(String? messageId) {
+    if (messageId == null || messageId.isEmpty) {
+      return _nextFallbackId++ & 0x7fffffff;
+    }
+    // FNV-1a: stable across app runs, unlike String.hashCode. Android
+    // needs a 32-bit int.
+    var hash = 0x811c9dc5;
+    for (final unit in messageId.codeUnits) {
+      hash = ((hash ^ unit) * 0x01000193) & 0xffffffff;
+    }
+    return hash & 0x7fffffff;
+  }
+
   void showFlutterNotification(
     String title,
     String body, {
     required String conversataionId,
+    String? messageId,
   }) =>
       _localNotificationsPlugin.show(
-        0,
+        _notificationId(messageId),
         title,
         body,
         NotificationDetails(
-          iOS: const DarwinNotificationDetails(
+          iOS: DarwinNotificationDetails(
             presentBadge: true,
             presentAlert: true,
             presentSound: true,
+            // Groups a chat's notifications together in Notification Center.
+            threadIdentifier:
+                conversataionId.isEmpty ? null : conversataionId,
           ),
           android: AndroidNotificationDetails(
             channel.id,
