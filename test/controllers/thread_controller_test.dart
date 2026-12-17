@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -79,6 +80,39 @@ void main() {
       await controller.sendReply();
       final sent = controller.replies.last;
       expect(sent.mentionedUsers?.map((e) => e.userId), [kOpponentId]);
+    });
+
+    test('one-to-one thread mentions the opponent only', () async {
+      stubThread([]);
+      stubSend();
+      await controller.openThread(
+        root: threadRoot(),
+        conversation: directConversation(),
+      );
+      expect(controller.isMentionEnabled, isTrue);
+
+      controller.replyController.text = 'hey @';
+      controller.handleComposerTextChanged('hey @');
+      expect(controller.mentionSuggestions.map((e) => e.userId),
+          [kOpponentId]);
+
+      controller.selectMention(controller.mentionSuggestions.first);
+      await controller.sendReply();
+      final sent = controller.replies.last;
+      expect(sent.mentionedUsers?.map((e) => e.userId), [kOpponentId]);
+    });
+
+    test('self chat thread has no mentions', () async {
+      stubThread([]);
+      await controller.openThread(
+        root: threadRoot(conversationId: kSelfChatConversationId),
+        conversation: selfChatConversation(),
+      );
+      expect(controller.isMentionEnabled, isFalse);
+
+      controller.replyController.text = 'hey @';
+      controller.handleComposerTextChanged('hey @');
+      expect(controller.showMentionUserList, isFalse);
     });
   });
 
@@ -694,6 +728,69 @@ void main() {
       expect(controller.replyTo?.messageId, 'r1');
       expect(page.isreplying, isFalse);
       expect(page.replayMessage, isNull);
+    });
+
+    group('beginEditMessage', () {
+      late IsmChatPageController page;
+      late IsmChatMessageModel editable;
+
+      setUp(() {
+        IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+          features: [...ismChatDefaultPageFeatures, IsmChatFeature.edit],
+        );
+        // Page controller only — see beginReplyTo above.
+        page = Get.put(
+          IsmChatPageController(
+            IsmChatPageViewModel(
+              IsmChatPageRepository(apiWrapper: api.wrapper()),
+            ),
+          ),
+          tag: IsmChat.i.chatPageTag,
+        );
+        editable = threadReply(
+          messageId: 'r1',
+          body: 'edit me',
+          sentByMe: true,
+          sentAt: DateTime.now().millisecondsSinceEpoch,
+        );
+      });
+      tearDown(() {
+        IsmChatProperties.chatPageProperties = IsmChatPageProperties();
+      });
+
+      test('loads the body with the cursor at the end', () async {
+        await controller.openThread(root: threadRoot());
+        controller.beginEditMessage(editable);
+        expect(controller.isEditing, isTrue);
+        expect(controller.editingMessage?.messageId, 'r1');
+        expect(controller.replyController.text, 'edit me');
+        expect(
+          controller.replyController.selection,
+          const TextSelection.collapsed(offset: 7),
+        );
+      });
+
+      test('leaves the channel composer and its draft alone', () async {
+        await controller.openThread(root: threadRoot());
+        page.chatInputController.text = 'channel draft';
+        controller.beginEditMessage(editable);
+        expect(page.chatInputController.text, 'channel draft');
+        expect(page.isEditing, isFalse);
+      });
+
+      test('cancels an edit already open in the channel', () async {
+        await controller.openThread(root: threadRoot());
+        page
+          ..isEditing = true
+          ..editingMessage = message(messageId: 'chan')
+          ..isreplying = true
+          ..replayMessage = message(messageId: 'quoted');
+        controller.beginEditMessage(editable);
+        expect(page.isEditing, isFalse);
+        expect(page.editingMessage, isNull);
+        expect(page.isreplying, isFalse);
+        expect(page.replayMessage, isNull);
+      });
     });
 
     test('ignores empty text and a missing root', () async {

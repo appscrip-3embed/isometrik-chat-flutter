@@ -229,6 +229,13 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   Timer? _handoffTimer;
   late final _SlotHandle _handle = _SlotHandle(this);
 
+  /// False between [deactivate] and [activate]/[dispose]. [mounted] stays
+  /// true there, but looking up ancestors through [context] throws.
+  bool _active = true;
+
+  /// Safe to read [context] from a timer, observer or future callback.
+  bool get _isLive => mounted && _active;
+
   _ComposerPanel _panelOf(IsmChatComposerPanelSlot w) => w.showEmoji
       ? _ComposerPanel.emoji
       : w.showAttachments
@@ -260,7 +267,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
       ..addStatusListener(_onAnimationStatus);
     unawaited(
       IsmChatUtility.restoreKeyboardHeights().then((_) {
-        if (mounted) _refreshHiddenPanelHeight();
+        if (_isLive) _refreshHiddenPanelHeight();
       }),
     );
   }
@@ -297,6 +304,22 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   }
 
   @override
+  void deactivate() {
+    _active = false;
+    _settleTimer?.cancel();
+    _handoffTimer?.cancel();
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _active = true;
+    // Reinserted (GlobalKey move): resume the fallback cancelled above.
+    if (_handoff) _handoffTimer = Timer(_handoffFallback, _finishHandoff);
+  }
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.focusNode.removeListener(_onComposerFocusChanged);
@@ -320,7 +343,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
 
   @override
   void didChangeMetrics() {
-    if (!mounted) return;
+    if (!_isLive) return;
     final inset = _readKeyboardInset();
     if (inset != _keyboardInset) setState(() => _keyboardInset = inset);
     _scheduleSettleCheck();
@@ -332,7 +355,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   }
 
   void _onKeyboardSettled() {
-    if (!mounted || _readKeyboardInset() <= 0) return;
+    if (!_isLive || _readKeyboardInset() <= 0) return;
     // Another screen's keyboard (or the search one) can have another height.
     if (!_panelHasFocus && (_route?.isCurrent ?? true)) {
       IsmChatUtility.recordSettledKeyboardInset(
@@ -398,7 +421,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   }
 
   void _finishHandoff() {
-    if (!mounted || !_handoff) return;
+    if (!_isLive || !_handoff) return;
     _cancelHandoff();
     _slideAway();
   }
@@ -421,7 +444,7 @@ class _IsmChatComposerPanelSlotState extends State<IsmChatComposerPanelSlot>
   /// Both animations ended: drop the panel, or keep going if the keyboard
   /// that covered it went away meanwhile.
   void _removeIfClosed() {
-    if (!mounted ||
+    if (!_isLive ||
         _handoff ||
         _shown == _ComposerPanel.none ||
         _requested != _ComposerPanel.none ||

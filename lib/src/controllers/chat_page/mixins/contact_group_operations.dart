@@ -124,19 +124,20 @@ mixin IsmChatPageContactGroupOperationsMixin on GetxController {
   }
 
   /// Shows or hides the mention user list based on the input value.
+  ///
+  /// Candidates come from [IsmChatPageController.mentionableMembers], so a
+  /// one-to-one chat offers only the opponent.
   void showMentionsUserList(String value) async {
-    if (_controller.conversation?.isGroup != true) {
-      return;
-    }
+    final members = _controller.mentionableMembers;
     final suggestions =
-        mentionSuggestionsForComposer(value, _controller.groupMembers);
+        members.isEmpty ? null : mentionSuggestionsForComposer(value, members);
     _controller.showMentionUserList = suggestions != null;
     _controller.mentionSuggestions = suggestions ?? [];
   }
 
   /// Updates the mention user in the input field.
   void updateMentionUser(String value) {
-    final member = _controller.groupMembers.firstWhereOrNull(
+    final member = _controller.mentionableMembers.firstWhereOrNull(
       (e) => e.userName == value,
     );
     if (member != null && isCurrentChatUser(member.userId)) {
@@ -202,6 +203,6 @@ mixin IsmChatPageContactGroupOperationsMixin on GetxController {
   Future<void> getMentionedUserList(String data) async {
     _controller.userMentionedList
       ..clear()
-      ..addAll(resolveComposerMentions(data, _controller.groupMembers));
+      ..addAll(resolveComposerMentions(data, _controller.mentionableMembers));
   }
 }

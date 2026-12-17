@@ -29,14 +29,15 @@ mixin IsmChatPageVariablesMixin on GetxController {
     membersProvider: () => mentionableMembers,
   );
 
-  /// Group members that can be `@mentioned` here: empty unless this is a group
-  /// with [IsmChatFeature.mentionMember] on. Shared by the composer and the
-  /// media caption field.
-  List<UserDetails> get mentionableMembers => conversation?.isGroup == true &&
-          IsmChatProperties.chatPageProperties.features
+  /// Users that can be `@mentioned` here when [IsmChatFeature.mentionMember]
+  /// is on: group members in a group, the opponent in a one-to-one, nobody in
+  /// a self chat or broadcast. Never the signed-in user. Shared by the
+  /// composer, the media caption fields and outgoing mention resolution.
+  List<UserDetails> get mentionableMembers =>
+      IsmChatProperties.chatPageProperties.features
               .contains(IsmChatFeature.mentionMember)
-      ? groupMembers
-      : const <UserDetails>[];
+          ? mentionCandidatesForConversation(conversation, groupMembers)
+          : const <UserDetails>[];
 
   var groupTitleController = TextEditingController();
 
@@ -302,14 +303,19 @@ mixin IsmChatPageVariablesMixin on GetxController {
   bool get isFetchingContacts => _isFetchingContacts.value;
   set isFetchingContacts(bool value) => _isFetchingContacts.value = value;
 
-  CameraController get cameraController =>
-      isFrontCameraSelected ? _frontCameraController : _backCameraController;
+  /// The live camera. Only valid while [areCamerasInitialized] is true;
+  /// prefer [activeCameraController], which is null when no camera is open.
+  CameraController get cameraController => _cameraController!;
+
+  /// The camera opened by [IsmChatCameraView], or null when it is closed.
+  CameraController? get activeCameraController => _cameraController;
 
   final RxBool _areCamerasInitialized = false.obs;
   bool get areCamerasInitialized => _areCamerasInitialized.value;
   set areCamerasInitialized(bool value) => _areCamerasInitialized.value = value;
 
-  final RxBool _isFrontCameraSelected = false.obs;
+  /// The camera opens on the front lens first, then on the last lens used.
+  final RxBool _isFrontCameraSelected = true.obs;
   bool get isFrontCameraSelected => _isFrontCameraSelected.value;
   set isFrontCameraSelected(bool value) => _isFrontCameraSelected.value = value;
 
@@ -580,11 +586,37 @@ mixin IsmChatPageVariablesMixin on GetxController {
   /// every chat open used to add another copy of each.
   bool _inputListenersAdded = false;
 
+  /// Cached [availableCameras] result: querying the camera list on every
+  /// open added noticeable delay.
   var _cameras = <CameraDescription>[];
 
-  late CameraController _frontCameraController;
+  /// One controller at a time: holding a second one open is what made
+  /// Android fail with "camera in use" on the next open.
+  CameraController? _cameraController;
 
-  late CameraController _backCameraController;
+  /// Bumped on every camera start/stop. An `initialize()` that finishes
+  /// after a newer start/stop is stale and disposes its own controller.
+  int _cameraGeneration = 0;
+
+  /// True from the camera tap until the camera screen closes. Taps in that
+  /// window are ignored, so repeated taps cannot stack camera screens.
+  bool _isCameraOpen = false;
+
+  /// The [IsmChatCameraView] state that owns the camera, if any.
+  Object? _cameraOwner;
+
+  /// True while the lens switch button is restarting the camera.
+  bool _isSwitchingCamera = false;
+
+  /// True while a photo is being captured.
+  bool _isCapturingPhoto = false;
+
+  /// True while a camera permission dialog is on screen.
+  bool _isCameraDialogOpen = false;
+
+  /// Microphone was refused for the camera: video records without sound.
+  /// The dialog explaining it is shown once per controller.
+  bool _cameraAudioDenied = false;
 
   LayerLink messageHoldLink = LayerLink();
 

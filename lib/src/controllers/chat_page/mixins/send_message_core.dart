@@ -404,7 +404,7 @@ mixin IsmChatPageSendMessageCoreMixin {
       }(),
       mentionedUsers: mentionedUserDetailsFor(
         _controller.userMentionedList,
-        _controller.groupMembers,
+        _controller.mentionableMembers,
       ),
     );
     _controller.messages.add(textMessage);

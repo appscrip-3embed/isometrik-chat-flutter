@@ -129,7 +129,11 @@ class IsmChatThreadComposer extends StatelessWidget {
                   )
                 else if (!isWeb)
                   const SizedBox(width: _M.leadingPaddingWithoutAttach),
+                // Keyed: the attach / camera slots around it change type when
+                // editing starts, and an unkeyed field would be rebuilt from
+                // scratch (keyboard drops and reopens: flicker).
                 Expanded(
+                  key: const ValueKey('ism-thread-composer-field-slot'),
                   child: Container(
                     margin: isWeb
                         ? IsmChatDimens.edgeInsets4.copyWith(
@@ -318,43 +322,48 @@ class IsmChatThreadComposer extends StatelessWidget {
 
   /// "Also send as direct message" / "Also send to group" checkbox, inset to
   /// line up with the text below it.
-  Widget _alsoSendToggle(IsmChatThreadTheme threadTheme) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          _M.contentPadding.left,
-          IsmChatDimens.eight,
-          _M.contentPadding.right,
-          0,
-        ),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: InkWell(
-            key: const Key('ism-thread-also-send-toggle'),
-            onTap: () =>
-                controller.alsoSendToChannel = !controller.alsoSendToChannel,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  width: IsmChatDimens.twenty,
-                  height: IsmChatDimens.twenty,
-                  child: Checkbox(
-                    value: controller.alsoSendToChannel,
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    onChanged: (value) =>
-                        controller.alsoSendToChannel = value ?? false,
+  ///
+  /// Part of the field for onTapOutside: otherwise ticking it hides the
+  /// keyboard mid-reply.
+  Widget _alsoSendToggle(IsmChatThreadTheme threadTheme) => TextFieldTapRegion(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            _M.contentPadding.left,
+            IsmChatDimens.eight,
+            _M.contentPadding.right,
+            0,
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: InkWell(
+              key: const Key('ism-thread-also-send-toggle'),
+              onTap: () =>
+                  controller.alsoSendToChannel = !controller.alsoSendToChannel,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: IsmChatDimens.twenty,
+                    height: IsmChatDimens.twenty,
+                    child: Checkbox(
+                      value: controller.alsoSendToChannel,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onChanged: (value) =>
+                          controller.alsoSendToChannel = value ?? false,
+                    ),
                   ),
-                ),
-                IsmChatDimens.boxWidth8,
-                Flexible(
-                  child: Text(
-                    _alsoSendLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: threadTheme.alsoSendToChannelLabelStyle,
+                  IsmChatDimens.boxWidth8,
+                  Flexible(
+                    child: Text(
+                      _alsoSendLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: threadTheme.alsoSendToChannelLabelStyle,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

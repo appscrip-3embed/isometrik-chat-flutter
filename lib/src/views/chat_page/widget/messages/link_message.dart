@@ -5,9 +5,14 @@ class IsmChatLinkMessage extends StatelessWidget {
   const IsmChatLinkMessage(
     this.message, {
     super.key,
+    this.textStyle,
   });
 
   final IsmChatMessageModel message;
+
+  /// Text style for the preview when drawn outside a chat bubble (thread
+  /// panel); see [LinkPreviewView.textStyle].
+  final TextStyle? textStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +48,7 @@ class IsmChatLinkMessage extends StatelessWidget {
               width: maxWidth,
               // Preview card already shows the URL at the bottom; skip duplicate top link.
               embedded: true,
+              textStyle: textStyle,
             ),
           ),
         ),

@@ -71,14 +71,12 @@ class WebMediaPreview extends StatelessWidget {
                   actions: [
                     if (controller.isCameraView)
                       TextButton(
-                          onPressed: () async {
+                          onPressed: () {
+                            // The camera view starts the camera when shown.
                             controller
-                              ..isCameraView = false
                               ..webMedia.clear()
-                              ..isVideoVisible = false;
-
-                            await controller.initializeCamera();
-                            controller.isCameraView = true;
+                              ..isVideoVisible = false
+                              ..isCameraView = true;
                           },
                           child: Text(
                             'Retake',

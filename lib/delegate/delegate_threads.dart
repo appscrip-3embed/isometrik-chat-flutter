@@ -115,6 +115,10 @@ mixin IsmChatDelegateThreadsMixin {
           content: IsmChatPageDailog(child: view),
         );
       } else {
+        // Clear focus first: the route below remembers its last focused
+        // field (the channel composer) and refocuses it when the thread
+        // pops, so the keyboard stayed up after going back.
+        IsmChatUtility.hideKeyboard();
         presentation = IsmChatRoute.goToRoute<void>(view);
       }
       _threadPanelOpeningId = null;

@@ -17,14 +17,14 @@ class IsmChatImageEditView extends StatelessWidget {
         },
         builder: (controller) => Scaffold(
           backgroundColor: IsmChatColors.blackColor,
-          appBar: AppBar(
-            backgroundColor: IsmChatConfig.chatTheme.primaryColor,
+          appBar: IsmChatAppBar(
             title: Text(
               controller.webMedia.first.dataSize,
-              style: IsmChatStyles.w600White16,
+              style: IsmChatConfig.chatTheme.chatPageHeaderTheme?.titleStyle ??
+                  IsmChatStyles.w600White14,
             ),
             centerTitle: true,
-            actions: [
+            action: [
               IconButton(
                 onPressed: () {
                   controller.cropImage(
@@ -34,7 +34,9 @@ class IsmChatImageEditView extends StatelessWidget {
                 icon: Icon(
                   Icons.crop,
                   size: IsmChatDimens.twenty,
-                  color: IsmChatColors.whiteColor,
+                  color:
+                      IsmChatConfig.chatTheme.chatPageHeaderTheme?.iconColor ??
+                          IsmChatColors.whiteColor,
                 ),
               ),
               IconButton(
@@ -46,7 +48,9 @@ class IsmChatImageEditView extends StatelessWidget {
                 icon: Icon(
                   Icons.edit,
                   size: IsmChatDimens.twenty,
-                  color: IsmChatColors.whiteColor,
+                  color:
+                      IsmChatConfig.chatTheme.chatPageHeaderTheme?.iconColor ??
+                          IsmChatColors.whiteColor,
                 ),
               ),
             ],
@@ -54,7 +58,8 @@ class IsmChatImageEditView extends StatelessWidget {
               icon: Icon(
                 Icons.clear,
                 size: IsmChatDimens.twenty,
-                color: IsmChatColors.whiteColor,
+                color: IsmChatConfig.chatTheme.chatPageHeaderTheme?.iconColor ??
+                    IsmChatColors.whiteColor,
               ),
               onPressed: IsmChatRoute.goBack,
             ),
@@ -106,9 +111,8 @@ class IsmChatImageEditView extends StatelessWidget {
                   ),
                 ),
                 IsmChatDimens.boxWidth8,
-                FloatingActionButton(
-                  backgroundColor: IsmChatConfig.chatTheme.primaryColor,
-                  onPressed: () async {
+                IsmChatStartChatFAB(
+                  onTap: () async {
                     controller.hideCaptionMentions();
                     final fileBytes =
                         controller.webMedia.first.platformFile.size ?? 0;
@@ -157,7 +161,7 @@ class IsmChatImageEditView extends StatelessWidget {
                       }
                     }
                   },
-                  child: Icon(
+                  icon: Icon(
                     Icons.send,
                     color: IsmChatConfig.chatTheme.chatPageTheme
                             ?.sendButtonTheme?.iconColor ??

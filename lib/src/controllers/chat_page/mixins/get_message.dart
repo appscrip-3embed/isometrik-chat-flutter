@@ -93,18 +93,10 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     if (localMessages.isNotEmpty) {
       localMessages.sort((a, b) => a.sentAt.compareTo(b.sentAt));
     }
-    if (localMessages.isEmpty) {
-      localMessages = insertEndtoEndMessage(
-        timeStamp: DateTime.now().millisecondsSinceEpoch,
-        messages: localMessages,
-      );
-    } else if (localMessages.first.customType !=
-        IsmChatCustomMessageType.conversationCreated) {
-      localMessages = insertEndtoEndMessage(
-        timeStamp: localMessages.first.sentAt - 5,
-        messages: localMessages,
-      );
-    }
+    localMessages = IsmChatPageViewModel.withSingleConversationCreatedRow(
+      localMessages,
+      now: DateTime.now().millisecondsSinceEpoch,
+    );
     if ((_controller.conversation?.conversationId ?? '') !=
         requestedConversationId) {
       _controller.isMessagesLoading = false;
@@ -661,9 +653,9 @@ mixin IsmChatPageGetMessageMixin on GetxController {
           // API returned nothing — still show the local placeholder row.
           _controller.messages = _controller.commonController.sortMessages(
             filterMessages(
-              insertEndtoEndMessage(
-                timeStamp: DateTime.now().millisecondsSinceEpoch,
-                messages: List<IsmChatMessageModel>.from(_controller.messages),
+              IsmChatPageViewModel.withSingleConversationCreatedRow(
+                _controller.messages,
+                now: DateTime.now().millisecondsSinceEpoch,
               ),
             ),
           );

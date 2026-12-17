@@ -84,8 +84,11 @@ class _ReplyMessage extends StatelessWidget {
   Widget build(BuildContext context) => GetBuilder<IsmChatPageController>(
         tag: IsmChat.i.chatPageTag,
         builder: (controller) {
-          var replyingMyMessage = message.sentByMe ==
-              (message.metaData?.replyMessage?.parentMessageInitiator ?? false);
+          final parentId = (message.parentMessageId ?? '').trim();
+          final parentMessage =
+              IsmChatMessageFrameCache.of(controller.messages)
+                  .byMessageId(parentId);
+          final replyingMyMessage = _isQuotedParentMine(parentMessage);
           return Material(
             color: Colors.transparent,
             child: IsmChatTapHandler(
@@ -257,13 +260,6 @@ class _ReplyMessage extends StatelessWidget {
                                                     '',
                                                 message.conversationId ?? '',
                                               );
-                                              final parentId =
-                                                  (message.parentMessageId ?? '')
-                                                      .trim();
-                                              final parentMessage =
-                                                  IsmChatMessageFrameCache.of(
-                                                controller.messages,
-                                              ).byMessageId(parentId);
                                               return IsmChatMentionRichText(
                                                 body: parentBody,
                                                 style: message.style,
@@ -305,6 +301,20 @@ class _ReplyMessage extends StatelessWidget {
           );
         },
       );
+
+  /// Whether the quoted parent was sent by the viewing user.
+  ///
+  /// `parentMessageInitiator` is written by the replying client relative to
+  /// itself and parses as `false` when absent, so it misreads own replies from
+  /// other clients and third-party quotes in groups. Prefer the parent's
+  /// sender id, then the loaded parent, and only then that legacy flag.
+  bool _isQuotedParentMine(IsmChatMessageModel? parentMessage) {
+    final reply = message.metaData?.replyMessage;
+    final parentUserId = (reply?.parentMessageUserId ?? '').trim();
+    if (parentUserId.isNotEmpty) return isCurrentChatUser(parentUserId);
+    if (parentMessage != null) return parentMessage.sentByMe;
+    return message.sentByMe == (reply?.parentMessageInitiator ?? false);
+  }
 
   Widget _replayParentIcon(IsmChatMessageModel? message) {
     final messageType =

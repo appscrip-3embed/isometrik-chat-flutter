@@ -46,7 +46,6 @@ class _IsmChatMessageState extends State<IsmChatMessage>
   final coverstaionController = IsmChatUtility.conversationController;
 
   late bool showMessageInCenter;
-  late bool isGroup;
 
   void _updateWidget() {
     showMessageInCenter = [
@@ -65,7 +64,6 @@ class _IsmChatMessageState extends State<IsmChatMessage>
       IsmChatCustomMessageType.observerJoin,
       IsmChatCustomMessageType.observerLeave,
     ].contains(widget._message?.customType);
-    isGroup = coverstaionController.currentConversation?.isGroup ?? false;
   }
 
   @override
@@ -137,6 +135,11 @@ class _IsmChatMessageState extends State<IsmChatMessage>
             _shouldHideMessage(controller)) {
           return const SizedBox.shrink();
         }
+        // From the open page, like every other chat-page widget. The chat
+        // list's currentConversation can point at another chat (it is
+        // rewritten by MQTT sync and coordinators), which made 1:1 rows show
+        // group avatars after a resume reload.
+        final isGroup = controller.conversation?.isGroup ?? false;
         return _withUnreadDivider(
           controller,
           _IsmChatSearchMatchTint(

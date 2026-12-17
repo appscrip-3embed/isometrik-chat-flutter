@@ -352,6 +352,11 @@ const Map<String, String> kIsmChatLocaleEn = {
       'Turn on microphone access in your browser settings to send voice messages.',
   'cameraPermissionBlockBody':
       'Turn on camera access in your browser settings to send photos and videos.',
+  'cameraPermissionSettingsBody':
+      'Turn on camera access in Settings to send photos and videos.',
+  'micePermissionSettingsBody':
+      'Turn on microphone access in Settings to record videos with sound.',
+  'cameraOpenFailed': "Couldn't open the camera. Please try again.",
   'storageFullTitle': 'Storage full',
   'storageFullBody':
       'Your media storage is full. Delete some files to upload new media. Text messages are not affected.',

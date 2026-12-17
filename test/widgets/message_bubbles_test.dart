@@ -182,6 +182,103 @@ void main() {
     expect(replyWidth, lessThan(surface.width * 0.4));
   }, setUpApi: (api) => api.registerSendDefaults());
 
+  /// Pumps a reply bubble quoting a parent sent by [parentUserId] and returns
+  /// the sender label shown in the quote strip.
+  Future<String> pumpReplyQuoteName(
+    WidgetTester tester,
+    ChatTestContext ctx, {
+    required IsmChatConversationModel conversation,
+    required bool replySentByMe,
+    required String parentUserId,
+    bool? parentMessageInitiator,
+  }) async {
+    final replyMsg = message(
+      customType: IsmChatCustomMessageType.reply,
+      body: 'reply',
+      sentByMe: replySentByMe,
+      conversationId: conversation.conversationId!,
+      isGroup: conversation.isGroup ?? false,
+      parentMessageId: 'parent-unloaded',
+      metaData: IsmChatMetaData(
+        replyMessage: IsmChatReplyMessageModel(
+          parentMessageBody: 'original',
+          forMessageType: IsmChatCustomMessageType.text,
+          parentMessageUserId: parentUserId,
+          parentMessageInitiator: parentMessageInitiator,
+        ),
+      ),
+    );
+    seedChatPageForUi(
+      ctx.page,
+      conversation: conversation,
+      messages: [replyMsg],
+    );
+    await pumpSdkScreen(tester, child: MessageBubble(message: replyMsg));
+    final quoteTexts = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(IsmChatReplyMessage),
+            matching: find.byType(Text),
+          ),
+        )
+        .map((t) => t.data)
+        .whereType<String>()
+        .toList();
+    return quoteTexts.first;
+  }
+
+  chatTestWidgets('group: own reply to own message quotes "You"',
+      (tester, ctx) async {
+    // Initiator flag missing (other client / server round-trip) parses false.
+    final name = await pumpReplyQuoteName(
+      tester,
+      ctx,
+      conversation: groupConversation(),
+      replySentByMe: true,
+      parentUserId: kMeId,
+    );
+    expect(name, IsmChatStrings.you);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('group: other member quoting a third member shows their name',
+      (tester, ctx) async {
+    final name = await pumpReplyQuoteName(
+      tester,
+      ctx,
+      conversation: groupConversation(),
+      replySentByMe: false,
+      parentUserId: 'user-third',
+      parentMessageInitiator: false,
+    );
+    expect(name, 'Third');
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('1:1: opponent quoting my message shows "You"',
+      (tester, ctx) async {
+    final name = await pumpReplyQuoteName(
+      tester,
+      ctx,
+      conversation: directConversation(),
+      replySentByMe: false,
+      parentUserId: kMeId,
+      parentMessageInitiator: false,
+    );
+    expect(name, IsmChatStrings.you);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('1:1: opponent quoting own message shows opponent name',
+      (tester, ctx) async {
+    final name = await pumpReplyQuoteName(
+      tester,
+      ctx,
+      conversation: directConversation(),
+      replySentByMe: false,
+      parentUserId: kOpponentId,
+      parentMessageInitiator: true,
+    );
+    expect(name, kOpponentName);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
   /// Outermost rounded Container: the bubble (inner ones: avatar, time pill).
   Finder messageBubbleShell() => find
       .descendant(

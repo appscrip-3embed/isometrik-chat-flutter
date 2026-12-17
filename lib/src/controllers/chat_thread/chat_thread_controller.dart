@@ -198,17 +198,22 @@ class IsmChatThreadController extends GetxController {
     replyTo = null;
     isEditing = true;
     editingMessage = message;
-    replyController.text = message.body;
+    final body = message.body;
+    replyController.value = TextEditingValue(
+      text: body,
+      selection: TextSelection.collapsed(offset: body.length),
+    );
     showComposerSendButton = true;
-    focusReplyField();
     if (IsmChatUtility.chatPageControllerRegistered) {
       final page = IsmChatUtility.chatPageController;
-      page
-        ..cancelEditMessage()
-        ..isreplying = false
-        ..replayMessage = null;
+      // Only undo what is set: cancelEditMessage clears the channel composer
+      // (and so its draft) and rebuilds the whole chat page.
+      if (page.isEditing) page.cancelEditMessage();
+      if (page.isreplying) page.isreplying = false;
+      if (page.replayMessage != null) page.replayMessage = null;
     }
-    update();
+    // Last, so focus lands after the composer's one rebuild.
+    focusReplyField();
   }
 
   Future<bool> submitEditFromThreadComposer() async {
@@ -300,22 +305,22 @@ class IsmChatThreadController extends GetxController {
   /// Whether the thread composer's `@` picker is visible.
   bool get showMentionUserList => _showMentionUserList.value;
 
-  /// Same gate as the channel composer: group chats with
-  /// [IsmChatFeature.mentionMember] on.
+  /// Same gate as the channel composer: [IsmChatFeature.mentionMember] on and
+  /// someone to mention (group members, or the opponent in a one-to-one).
   bool get isMentionEnabled =>
-      conversation?.isGroup == true &&
       IsmChatProperties.chatPageProperties.features
-          .contains(IsmChatFeature.mentionMember);
+          .contains(IsmChatFeature.mentionMember) &&
+      mentionMembers.isNotEmpty;
 
-  /// Group members to mention / resolve: the chat page's loaded list when
-  /// available, else the conversation's members.
-  List<UserDetails> get mentionMembers {
-    if (IsmChatUtility.chatPageControllerRegistered) {
-      final members = IsmChatUtility.chatPageController.groupMembers;
-      if (members.isNotEmpty) return members;
-    }
-    return conversation?.members ?? const <UserDetails>[];
-  }
+  /// Users to mention / resolve, from [mentionCandidatesForConversation]: in a
+  /// group the chat page's loaded members when available, else the
+  /// conversation's members; in a one-to-one the opponent only.
+  List<UserDetails> get mentionMembers => mentionCandidatesForConversation(
+        conversation,
+        IsmChatUtility.chatPageControllerRegistered
+            ? IsmChatUtility.chatPageController.groupMembers
+            : const <UserDetails>[],
+      );
 
   void _refreshMentionSuggestions(String text) {
     if (!isMentionEnabled) {

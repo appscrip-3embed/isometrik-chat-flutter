@@ -86,6 +86,7 @@ class LinkPreviewView extends StatefulWidget {
     required this.message,
     this.width,
     this.embedded = false,
+    this.textStyle,
   });
 
   final String url;
@@ -96,6 +97,12 @@ class LinkPreviewView extends StatefulWidget {
 
   /// Hides linkified message text — use when text is already shown above.
   final bool embedded;
+
+  /// Base style for the title / description / URL when the preview is drawn
+  /// outside a chat bubble (e.g. the thread panel), where
+  /// [IsmChatMessageModel.style] — white on own bubbles — would not be
+  /// readable. Null keeps the bubble style.
+  final TextStyle? textStyle;
 
   @override
   State<LinkPreviewView> createState() => _LinkPreviewViewState();
@@ -154,7 +161,9 @@ class _LinkPreviewViewState extends State<LinkPreviewView> {
 
   Color _getLinkPreviewColor() {
     final theme = IsmChatConfig.chatTheme.chatPageTheme;
-    if (widget.message.sentByMe) {
+    // Off-bubble ([textStyle] set): the self link color is tuned for the
+    // own-bubble fill, so use the neutral (opponent / mention) color.
+    if (widget.message.sentByMe && widget.textStyle == null) {
       return theme?.selfMessageTheme?.linkPreviewColor ??
           IsmChatColors.pureBlue;
     }
@@ -196,14 +205,16 @@ class _LinkPreviewViewState extends State<LinkPreviewView> {
     }
   }
 
-  TextStyle _titleStyle() => widget.message.style.copyWith(
+  TextStyle get _baseStyle => widget.textStyle ?? widget.message.style;
+
+  TextStyle _titleStyle() => _baseStyle.copyWith(
         fontWeight: FontWeight.bold,
-        fontSize: (widget.message.style.fontSize ?? 14) + 2,
+        fontSize: (_baseStyle.fontSize ?? 14) + 2,
       );
 
-  TextStyle _descriptionStyle() => widget.message.style;
+  TextStyle _descriptionStyle() => _baseStyle;
 
-  TextStyle _urlStyle(Color linkColor) => widget.message.style.copyWith(
+  TextStyle _urlStyle(Color linkColor) => _baseStyle.copyWith(
         decoration: TextDecoration.underline,
         decorationColor: linkColor,
         color: linkColor,
@@ -274,7 +285,7 @@ class _LinkPreviewViewState extends State<LinkPreviewView> {
                   widget.message.body.trim().isNotEmpty
                       ? widget.message.body
                       : widget.url,
-                  style: widget.message.style.copyWith(
+                  style: _baseStyle.copyWith(
                     decoration: TextDecoration.underline,
                     decorationColor: linkColor,
                     color: linkColor,

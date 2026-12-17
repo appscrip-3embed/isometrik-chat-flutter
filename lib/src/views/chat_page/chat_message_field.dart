@@ -132,7 +132,11 @@ class IsmChatMessageField extends StatelessWidget {
                     _AttachmentIcon(textFieldTheme.attchmentColor)
                   else
                     const SizedBox(width: _M.leadingPaddingWithoutAttach),
+                  // Keyed: the attach / camera slots around it change type
+                  // when editing starts, and an unkeyed field would be rebuilt
+                  // from scratch (keyboard drops and reopens: flicker).
                   Expanded(
+                    key: const ValueKey('ism-composer-field-slot'),
                     child: Shortcuts(
                       shortcuts: {
                         LogicalKeySet(

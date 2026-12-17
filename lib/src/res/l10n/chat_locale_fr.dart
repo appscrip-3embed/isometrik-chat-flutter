@@ -362,6 +362,11 @@ const Map<String, String> kIsmChatLocaleFr = {
       "Activez l'accès au micro dans les réglages du navigateur pour envoyer des messages vocaux.",
   'cameraPermissionBlockBody':
       "Activez l'accès à la caméra dans les réglages du navigateur pour envoyer des photos et vidéos.",
+  'cameraPermissionSettingsBody':
+      "Activez l'accès à la caméra dans les Réglages pour envoyer des photos et vidéos.",
+  'micePermissionSettingsBody':
+      "Activez l'accès au micro dans les Réglages pour enregistrer des vidéos avec le son.",
+  'cameraOpenFailed': "Impossible d'ouvrir la caméra. Veuillez réessayer.",
   'storageFullTitle': 'Stockage plein',
   'storageFullBody':
       'Votre stockage média est plein. Supprimez des fichiers pour envoyer de nouveaux médias. Les messages texte ne sont pas concernés.',

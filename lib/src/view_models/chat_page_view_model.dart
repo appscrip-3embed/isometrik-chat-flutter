@@ -715,6 +715,52 @@ class IsmChatPageViewModel {
     return indexedMap;
   }
 
+  /// Returns [messages] with exactly one `conversationCreated` row (the
+  /// end-to-end / "created a group" notice), placed above every other row.
+  ///
+  /// The server stores its own `conversationCreated` row, and its `sentAt`
+  /// can be later than the chat's first message. Only checking the first row
+  /// then added a local placeholder above that message while the server row
+  /// still showed below it, so the notice appeared twice. The earliest
+  /// stored row is kept, since it holds the creator for group chats; it is
+  /// moved up in memory only. With none stored, a placeholder is added at
+  /// [now] for an empty chat.
+  static List<IsmChatMessageModel> withSingleConversationCreatedRow(
+    List<IsmChatMessageModel> messages, {
+    required int now,
+  }) {
+    IsmChatMessageModel? created;
+    int? firstSentAt;
+    final rest = <IsmChatMessageModel>[];
+    for (final message in messages) {
+      if (message.customType == IsmChatCustomMessageType.conversationCreated) {
+        if (created == null || message.sentAt < created.sentAt) {
+          created = message;
+        }
+        continue;
+      }
+      rest.add(message);
+      if (firstSentAt == null || message.sentAt < firstSentAt) {
+        firstSentAt = message.sentAt;
+      }
+    }
+    final topAt = firstSentAt == null ? null : firstSentAt - 5;
+    final IsmChatMessageModel row;
+    if (created == null) {
+      row = IsmChatMessageModel(
+        body: '',
+        customType: IsmChatCustomMessageType.conversationCreated,
+        sentAt: topAt ?? now,
+        sentByMe: true,
+      );
+    } else if (topAt != null && created.sentAt > topAt) {
+      row = created.copyWith(sentAt: topAt);
+    } else {
+      row = created;
+    }
+    return rest..insert(0, row);
+  }
+
   /// ListView is `reverse: true`, so index 0 is the newest row (including date
   /// separators). Used at tap time so quote-jump does not depend on a stale map.
   static int? reversedScrollIndexForMessageId(

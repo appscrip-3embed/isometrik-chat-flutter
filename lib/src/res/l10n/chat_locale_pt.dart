@@ -360,6 +360,11 @@ const Map<String, String> kIsmChatLocalePt = {
       'Ative o acesso ao microfone nas configurações do navegador para enviar mensagens de voz.',
   'cameraPermissionBlockBody':
       'Ative o acesso à câmera nas configurações do navegador para enviar fotos e vídeos.',
+  'cameraPermissionSettingsBody':
+      'Ative o acesso à câmera nos Ajustes para enviar fotos e vídeos.',
+  'micePermissionSettingsBody':
+      'Ative o acesso ao microfone nos Ajustes para gravar vídeos com som.',
+  'cameraOpenFailed': 'Não foi possível abrir a câmera. Tente novamente.',
   'storageFullTitle': 'Armazenamento cheio',
   'storageFullBody':
       'Seu armazenamento de mídia está cheio. Apague alguns arquivos para enviar novas mídias. Mensagens de texto não são afetadas.',
