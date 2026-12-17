@@ -8,9 +8,12 @@ class DeviceConfig {
     _info = DeviceInfoPlugin();
     if (kIsWeb) {
       _webDeviceInfo = await _info.webBrowserInfo;
-      _webDeviceId = await dbWrapper?.webDeviceId();
+      _installDeviceId = await dbWrapper?.installDeviceId();
     } else if (GetPlatform.isAndroid) {
       _androidDeviceInfo = await _info.androidInfo;
+      // Not AndroidDeviceInfo.id: that is Build.ID, the firmware build label,
+      // shared by every phone on the same build.
+      _installDeviceId = await dbWrapper?.installDeviceId();
     } else if (GetPlatform.isIOS) {
       _iosDeviceInfo = await _info.iosInfo;
     }
@@ -26,16 +29,15 @@ class DeviceConfig {
 
   WebBrowserInfo? _webDeviceInfo;
 
-  /// Stable per browser (see DBWrapper.webDeviceId).
-  String? _webDeviceId;
+  /// Random id saved per install or browser, used on web and Android (see
+  /// DBWrapper.installDeviceId).
+  String? _installDeviceId;
 
   /// Device id: stable per install and unique per device or browser. The
   /// SDK uses it for MQTT and to register this device's push token.
-  String? get deviceId => kIsWeb
-      ? _webDeviceId
-      : GetPlatform.isAndroid
-          ? _androidDeviceInfo?.id
-          : _iosDeviceInfo?.identifierForVendor;
+  String? get deviceId => kIsWeb || GetPlatform.isAndroid
+      ? _installDeviceId
+      : _iosDeviceInfo?.identifierForVendor;
 
   /// Device make brand
   String? get deviceMake => kIsWeb

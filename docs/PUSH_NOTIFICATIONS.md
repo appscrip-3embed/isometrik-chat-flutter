@@ -31,9 +31,11 @@ own version.
 
   The backend keeps one token per `deviceId`. Two devices that share an id
   overwrite each other's token, and logging out on one removes the other's.
-  Good sources are `AndroidDeviceInfo.id` and `IosDeviceInfo.identifierForVendor`.
-  On web, use a random id that you create once and save in local storage
-  (don't derive it from the browser's user agent).
+  - **Android and web**: a random id you create once and save in local
+    storage. On Android, don't use `AndroidDeviceInfo.id`: it is `Build.ID`,
+    the firmware build label, so every phone on the same build gets the
+    same value. On web, don't derive the id from the user agent.
+  - **iOS**: `IosDeviceInfo.identifierForVendor`, or a saved random id.
 - **App version**: for example from `package_info_plus`:
   `(await PackageInfo.fromPlatform()).version`.
 
@@ -117,6 +119,10 @@ returns `false`, and the next call tries again.
 await _tokenRefreshSub?.cancel(); // So a refresh can't register for the next user.
 _tokenRefreshSub = null;
 await IsmChat.i.logout();
+try {
+  // Kills the token at Firebase, in case the server DELETE didn't get through.
+  await FirebaseMessaging.instance.deleteToken().timeout(const Duration(seconds: 5));
+} catch (_) {}
 ```
 
 `logout()` first removes this device's token
@@ -126,6 +132,13 @@ await IsmChat.i.logout();
 - takes at most **5 seconds**, and never makes the logout fail (offline logout
   still works)
 - runs before the user token is cleared
+
+**Also delete the FCM token.** If the device is offline, the DELETE fails and
+the server keeps this user's row with a token that still works. The next
+person to log in on the device registers that same token, and gets the
+previous user's chat notifications. `deleteToken()` makes the old token dead,
+and the next login gets a new one. The SDK doesn't depend on
+`firebase_messaging`, so this call is your app's job.
 
 If your app must remove the token itself, call
 `IsmChat.i.unregisterPushToken()` and then `IsmChat.i.logout(unregisterPushToken: false)`.
@@ -206,6 +219,23 @@ Handling taps on notifications doesn't change. Keep passing
 - You need a `web/firebase-messaging-sw.js` service worker, as described in the
   FlutterFire messaging docs.
 - Use a random, saved `deviceId` per browser (see section 1).
+
+---
+
+## Uninstalls and leftover tokens
+
+Uninstalling the app, or clearing a site's data, sends nothing to the
+server, so that device's row stays. That alone doesn't leak notifications:
+FCM drops the token (Android finds out when the app is removed, iOS and web
+on a later send) and a new install gets a new token. The backend needs two
+rules to stay clean:
+
+- **A token belongs to one user.** On `POST /chat/push/device-token`, delete
+  every other row that holds the same token. This covers the cases the client
+  can't: an offline logout without `deleteToken()`, a token iOS reuses after a
+  reinstall, a PWA removed without clearing its data.
+- **Drop dead tokens.** When FCM answers `UNREGISTERED` or `NOT_FOUND`
+  (or `INVALID_ARGUMENT` for a malformed token), delete that row.
 
 ---
 

@@ -219,8 +219,24 @@ class ChatListController extends GetxController {
     await dbWrapper?.deleteChatLocalDb();
     // Also removes this device's push token on the server.
     await IsmChat.i.logout();
+    await _deletePushToken();
     IsmChatUtility.closeLoader();
     RouteManagement.offToLogin();
+  }
+
+  /// Kills this device's FCM token at Firebase. If logout's server DELETE
+  /// failed (offline), the server's row now points at a dead token, so the
+  /// next user on this device can't receive this user's pushes. The next
+  /// login gets a fresh token.
+  Future<void> _deletePushToken() async {
+    if (kIsWeb) return;
+    try {
+      await FirebaseMessaging.instance.deleteToken().timeout(
+        const Duration(seconds: 5),
+      );
+    } catch (e) {
+      IsmChatLog.error('Push: deleting the FCM token failed: $e');
+    }
   }
 
   /// "Log out of all devices": drops every device's push token, then logs

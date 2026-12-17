@@ -653,6 +653,7 @@ FirebaseMessaging.instance.onTokenRefresh.listen(
 );
 
 await IsmChat.i.logout(); // removes this device's token on its own
+await FirebaseMessaging.instance.deleteToken(); // in case logout was offline
 
 await IsmChat.i.unregisterAllPushTokens(); // "log out of all devices"
 final devices = await IsmChat.i.getPushDevices(); // devices list

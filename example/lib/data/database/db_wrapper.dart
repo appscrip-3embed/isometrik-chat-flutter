@@ -44,32 +44,34 @@ class DBWrapper {
     return instance;
   }
 
-  static const String _webDeviceIdKey = 'webDeviceId';
+  /// Stored under its first name, so browsers keep the id they already have.
+  static const String _deviceIdKey = 'webDeviceId';
 
-  /// A random id for this browser, created once and kept across logins.
+  /// A random id for this install (or browser), created once and kept across
+  /// logins. A new install, or cleared app data, gets a new one.
   ///
-  /// The SDK registers one push token per `deviceId`, so every browser needs
-  /// its own id. A shared one would let one browser's logout remove
+  /// The SDK registers one push token per `deviceId`, so every device needs
+  /// its own id. A shared one would let one device's logout remove
   /// another's token.
-  Future<String> webDeviceId() async {
-    final saved = await userDetailsBox.get(_webDeviceIdKey);
+  Future<String> installDeviceId() async {
+    final saved = await userDetailsBox.get(_deviceIdKey);
     if (saved != null && saved.isNotEmpty) return saved;
     final random = Random.secure();
     final id = List.generate(
       16,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    await userDetailsBox.put(_webDeviceIdKey, id);
+    await userDetailsBox.put(_deviceIdKey, id);
     return id;
   }
 
   /// delete chat object box
   Future<void> deleteChatLocalDb() async {
-    // The device id belongs to the browser, not the user.
-    final webDeviceId = await userDetailsBox.get(_webDeviceIdKey);
+    // The device id belongs to the install, not the user.
+    final deviceId = await userDetailsBox.get(_deviceIdKey);
     await userDetailsBox.clear();
-    if (webDeviceId != null) {
-      await userDetailsBox.put(_webDeviceIdKey, webDeviceId);
+    if (deviceId != null) {
+      await userDetailsBox.put(_deviceIdKey, deviceId);
     }
     IsmChatLog.success('[CLEARED] - All entries are removed from database');
   }
