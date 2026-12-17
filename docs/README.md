@@ -90,6 +90,7 @@ This directory contains comprehensive documentation for the Isometrik Chat Flutt
   - Upload enforcement + restricted-media placeholders
 
 - **[THREADS.md](./THREADS.md)** - Slack-style message threads (opt-in)
+- **[PUSH_NOTIFICATIONS.md](./PUSH_NOTIFICATIONS.md)** - Push device-token registration (replaces the FCM topic)
   - `threadsEnabled` switch (init or runtime) + `IsmChatThreadsToggleTile`
   - Thread panel, "N replies" footer, "also send to channel"
   - `IsmChat.i` thread read / send APIs for custom UIs

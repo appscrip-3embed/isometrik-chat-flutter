@@ -61,7 +61,12 @@ class _MessageCardState extends State<MessageCard>
     super.dispose();
   }
 
+  /// Swipe right replies — same rules as the long-press "Reply" item
+  /// (`focusMenuList`): needs [IsmChatFeature.reply] and is off in broadcasts.
   bool get _canSwipeToReply =>
+      widget.canReply &&
+      !(IsmChatUtility.chatPageControllerRegistered &&
+          IsmChatUtility.chatPageController.isBroadcast) &&
       !widget.showMessageInCenter &&
       widget.message.customType !=
           IsmChatCustomMessageType.deletedForEveryone &&

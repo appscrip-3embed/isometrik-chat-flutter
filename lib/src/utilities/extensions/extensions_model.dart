@@ -1091,6 +1091,35 @@ Set<String> mentionUserIdsInComposerText(
   return resolvedIds;
 }
 
+/// Users who can be `@mentioned` in [conversation].
+///
+/// Group: [groupMembers], else the conversation's own members. One-to-one: the
+/// opponent only. Self chats and broadcasts: nobody. The signed-in user is never
+/// returned. Shared by the channel composer, media captions and the thread
+/// composer; the [IsmChatFeature.mentionMember] check stays with the caller.
+List<UserDetails> mentionCandidatesForConversation(
+  IsmChatConversationModel? conversation,
+  List<UserDetails> groupMembers,
+) {
+  if (conversation == null ||
+      conversation.isSelfChat ||
+      conversation.customType == IsmChatStrings.broadcast) {
+    return const <UserDetails>[];
+  }
+  if (conversation.isGroup == true) {
+    return groupMembers.isNotEmpty
+        ? groupMembers
+        : (conversation.members ?? const <UserDetails>[]);
+  }
+  final opponent = conversation.opponentDetails;
+  if (opponent == null ||
+      opponent.userId.trim().isEmpty ||
+      _isCurrentChatUserWhenConfigured(opponent.userId)) {
+    return const <UserDetails>[];
+  }
+  return <UserDetails>[opponent];
+}
+
 /// Mention picker suggestions for [composerText], or `null` to hide the list.
 ///
 /// Shared by the channel composer and the thread composer: the list shows while

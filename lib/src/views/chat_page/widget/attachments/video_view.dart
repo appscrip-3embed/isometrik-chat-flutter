@@ -114,22 +114,15 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: IsmChatColors.transparent,
-        appBar: AppBar(
+        backgroundColor: IsmChatColors.blackColor,
+        appBar: IsmChatAppBar(
           centerTitle: true,
           title: Text(
             webMediaModel?.dataSize ?? '',
-            style: IsmChatStyles.w600White16,
+            style: IsmChatConfig.chatTheme.chatPageHeaderTheme?.titleStyle ??
+                IsmChatStyles.w600White14,
           ),
-          leading: const IconButton(
-            onPressed: IsmChatRoute.goBack,
-            icon: Icon(
-              Icons.arrow_back_rounded,
-              color: IsmChatColors.whiteColor,
-            ),
-          ),
-          backgroundColor: IsmChatConfig.chatTheme.primaryColor,
-          actions: [
+          action: [
             if (!kIsWeb) ...[
               IconButton(
                 onPressed: () async {
@@ -146,9 +139,11 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
                     safeUpdate();
                   }
                 },
-                icon: const Icon(
+                icon: Icon(
                   Icons.content_cut_rounded,
-                  color: IsmChatColors.whiteColor,
+                  color:
+                      IsmChatConfig.chatTheme.chatPageHeaderTheme?.iconColor ??
+                          IsmChatColors.whiteColor,
                 ),
               )
             ]
@@ -242,9 +237,8 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
                 ),
               ),
               IsmChatDimens.boxWidth8,
-              FloatingActionButton(
-                backgroundColor: IsmChatConfig.chatTheme.primaryColor,
-                onPressed: () async {
+              IsmChatStartChatFAB(
+                onTap: () async {
                   controller.hideCaptionMentions();
                   final fileBytes = webMediaModel?.platformFile.size ?? 0;
                   final sizeAllowed = await IsmChatStorageQuotaGuard
@@ -294,7 +288,7 @@ class _IsmChatVideoViewState extends State<IsmChatVideoView> {
                     }
                   }
                 },
-                child: Icon(
+                icon: Icon(
                   Icons.send,
                   color: IsmChatConfig.chatTheme.chatPageTheme?.sendButtonTheme
                           ?.iconColor ??

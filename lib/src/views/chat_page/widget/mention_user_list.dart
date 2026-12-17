@@ -12,7 +12,7 @@ class MentionUserList extends StatelessWidget {
         builder: (controller) {
           final alreadyMentioned = mentionUserIdsInComposerText(
             controller.chatInputController.text,
-            controller.groupMembers,
+            controller.mentionableMembers,
           );
           final suggestions = controller.mentionSuggestions
               .where((m) => !isCurrentChatUser(m.userId))

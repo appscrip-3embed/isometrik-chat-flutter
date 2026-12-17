@@ -14,7 +14,10 @@ mixin IsmChatPageEditMessageMixin on GetxController {
       ..replayMessage = null
       ..editingMessage = message
       ..isEditing = true
-      ..chatInputController.text = message.body
+      ..chatInputController.value = TextEditingValue(
+        text: message.body,
+        selection: TextSelection.collapsed(offset: message.body.length),
+      )
       ..showSendButton = true
       ..focusComposer()
       ..update();
@@ -62,6 +65,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
   }
 
   /// PATCHes new text for [original]. Shared by channel and thread composers.
+  /// No blocking loader: the row updates in place once the edit lands.
   Future<bool> submitTextEditForMessage(
     IsmChatMessageModel original,
     String plainBody,
@@ -94,7 +98,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
         conversationId: conversationId,
         body: apiBody,
         searchableTags: tags,
-        isLoading: true,
+        isLoading: false,
       );
       if (!ok) {
         IsmChatUtility.showToast(IsmChatStrings.editMessageFailed);

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
@@ -43,9 +44,35 @@ class DBWrapper {
     return instance;
   }
 
+  /// Stored under its first name, so browsers keep the id they already have.
+  static const String _deviceIdKey = 'webDeviceId';
+
+  /// A random id for this install (or browser), created once and kept across
+  /// logins. A new install, or cleared app data, gets a new one.
+  ///
+  /// The SDK registers one push token per `deviceId`, so every device needs
+  /// its own id. A shared one would let one device's logout remove
+  /// another's token.
+  Future<String> installDeviceId() async {
+    final saved = await userDetailsBox.get(_deviceIdKey);
+    if (saved != null && saved.isNotEmpty) return saved;
+    final random = Random.secure();
+    final id = List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    await userDetailsBox.put(_deviceIdKey, id);
+    return id;
+  }
+
   /// delete chat object box
   Future<void> deleteChatLocalDb() async {
+    // The device id belongs to the install, not the user.
+    final deviceId = await userDetailsBox.get(_deviceIdKey);
     await userDetailsBox.clear();
+    if (deviceId != null) {
+      await userDetailsBox.put(_deviceIdKey, deviceId);
+    }
     IsmChatLog.success('[CLEARED] - All entries are removed from database');
   }
 }

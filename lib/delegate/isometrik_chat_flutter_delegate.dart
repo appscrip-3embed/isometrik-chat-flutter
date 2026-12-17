@@ -12,6 +12,7 @@ part of '../isometrik_chat_flutter.dart';
 /// - [IsmChatDelegateCleanupMixin]: Database and resource cleanup
 /// - [IsmChatDelegateNavigationMixin]: Navigation from outside chat context
 /// - [IsmChatDelegateNotificationMixin]: Push notification handling
+/// - [IsmChatDelegatePushMixin]: Push device-token registration
 /// - [IsmChatDelegatePaidMediaMixin]: Paid media handling for external processing
 /// - [IsmChatDelegateComposerMixin]: Host-app custom composer actions
 /// - [IsmChatDelegateChatListMixin]: Host-app custom chat-list screen actions
@@ -28,6 +29,7 @@ class IsmChatDelegate
         IsmChatDelegateCleanupMixin,
         IsmChatDelegateNavigationMixin,
         IsmChatDelegateNotificationMixin,
+        IsmChatDelegatePushMixin,
         IsmChatDelegatePaidMediaMixin,
         IsmChatDelegateComposerMixin,
         IsmChatDelegateChatListMixin,

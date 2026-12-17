@@ -182,7 +182,18 @@ class IsmChatThreadMessageTile extends StatelessWidget {
                     context,
                     bubbleType: bubbleType,
                     theme: theme,
-                    child: IsmChatMessageWrapper(bubbleMessage),
+                    // Link cards have no bubble behind them here: draw the
+                    // title / description with the panel's text style. Merge
+                    // onto the ambient style now — the light default has no
+                    // color, and [IsmChatLinkMessage]'s Material would reset it.
+                    child: bubbleType == IsmChatCustomMessageType.link
+                        ? IsmChatLinkMessage(
+                            bubbleMessage,
+                            textStyle: DefaultTextStyle.of(context)
+                                .style
+                                .merge(theme.bodyStyle),
+                          )
+                        : IsmChatMessageWrapper(bubbleMessage),
                   ),
                 ),
                 if (attachmentCaption.isNotEmpty) ...[

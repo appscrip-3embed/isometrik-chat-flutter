@@ -19,14 +19,41 @@ class ChatList extends StatelessWidget {
   /// with `feedType=main`. Off (the default) = the classic inline-reply chat.
   ///
   /// Hosts can also pass `threadsEnabled: true` to `IsmChat.i.initialize`.
-  static void _showChatSettings(BuildContext context) {
+  ///
+  /// It also demos push device tokens (docs/PUSH_NOTIFICATIONS.md): the
+  /// devices registered for this user, and "Log out of all devices".
+  static void _showChatSettings(
+    BuildContext context,
+    ChatListController controller,
+  ) {
     showModalBottomSheet<void>(
       context: context,
-      builder: (_) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: const [
-            IsmChatThreadsToggleTile(),
+          children: [
+            const IsmChatThreadsToggleTile(),
+            ListTile(
+              leading: const Icon(Icons.devices_rounded),
+              title: const Text('Devices'),
+              subtitle: const Text('Devices that get chat notifications'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => const _PushDevicesSheet(),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.logout_rounded),
+              title: const Text('Log out of all devices'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                controller.onSignOutAllDevices();
+              },
+            ),
           ],
         ),
       ),
@@ -53,7 +80,7 @@ class ChatList extends StatelessWidget {
         IconButton(
           tooltip: 'Chat settings',
           icon: const Icon(Icons.tune_rounded),
-          onPressed: () => _showChatSettings(context),
+          onPressed: () => _showChatSettings(context, controller),
         ),
       ],
       width: isWeb ? IsmChatDimens.percentWidth(.3) : null,
@@ -627,4 +654,88 @@ class _AffiliateConversationCreatedMessage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lists `IsmChat.i.getPushDevices()`: the devices registered for chat
+/// pushes, tokens masked by the server.
+class _PushDevicesSheet extends StatefulWidget {
+  const _PushDevicesSheet();
+
+  @override
+  State<_PushDevicesSheet> createState() => _PushDevicesSheetState();
+}
+
+class _PushDevicesSheetState extends State<_PushDevicesSheet> {
+  late Future<List<IsmChatPushDeviceModel>?> _devices =
+      IsmChat.i.getPushDevices();
+
+  static IconData _icon(String? platform) => switch (platform) {
+        'ios' => Icons.phone_iphone_rounded,
+        'android' => Icons.phone_android_rounded,
+        'web' => Icons.language_rounded,
+        _ => Icons.devices_other_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * .5,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(
+                  'Devices',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                trailing: IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh_rounded),
+                  onPressed: () =>
+                      setState(() => _devices = IsmChat.i.getPushDevices()),
+                ),
+              ),
+              Expanded(
+                child: FutureBuilder<List<IsmChatPushDeviceModel>?>(
+                  future: _devices,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final devices = snapshot.data;
+                    if (devices == null) {
+                      return const Center(
+                        child: Text('Could not load devices'),
+                      );
+                    }
+                    if (devices.isEmpty) {
+                      return const Center(child: Text('No devices registered'));
+                    }
+                    return ListView.builder(
+                      itemCount: devices.length,
+                      itemBuilder: (_, index) {
+                        final device = devices[index];
+                        return ListTile(
+                          leading: Icon(_icon(device.platform)),
+                          title: Text(
+                            device.isCurrentDevice
+                                ? '${device.platform ?? 'Device'} (this device)'
+                                : device.platform ?? 'Device',
+                          ),
+                          subtitle: Text(
+                            [
+                              if (device.appVersion != null)
+                                'App ${device.appVersion}',
+                              if (device.token != null) device.token!,
+                            ].join(' · '),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 }

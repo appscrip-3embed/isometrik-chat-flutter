@@ -108,6 +108,8 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
   /// Composer camera button (next to mic/send): same checks as the
   /// attachment button, then opens the camera directly.
   Future<void> onCameraButtonPressed(BuildContext context) async {
+    // Ignore repeat taps while the camera is opening or open.
+    if (_controller._isCameraOpen) return;
     if (!await canOpenAttachmentPicker(context)) return;
     closeComposerPanels();
     onAttachmentBoardItemTapped(IsmChatAttachmentType.camera);
@@ -127,14 +129,8 @@ mixin IsmChatPageUiStateManagementMixin on GetxController {
   ) async {
     switch (attachmentType) {
       case IsmChatAttachmentType.camera:
-        final initialize = await _controller.initializeCamera();
-        if (initialize) {
-          IsmChatResponsive.isWeb(IsmChatConfig.kNavigatorKey.currentContext ??
-                  IsmChatConfig.context)
-              ? _controller.isCameraView = true
-              : IsmChatRoute.goToRoute(const IsmChatCameraView());
-        }
-
+        // Opens at once; the camera screen starts the hardware itself.
+        unawaited(_controller.openCamera());
         break;
       case IsmChatAttachmentType.gallery:
         _controller.mediaProcessingGeneration++;

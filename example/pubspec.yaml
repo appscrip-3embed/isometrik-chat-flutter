@@ -32,6 +32,7 @@ dependencies:
   flutter_svg: ^2.2.3
   timezone: ^0.10.0
   go_router: ^15.0.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_lints: ^5.0.0
@@ -41,6 +42,11 @@ dev_dependencies:
 # dependency_overrides:
 
 flutter:
+  # iOS debug attach via LLDB stalls install and launch on this example.
+  # The previous debugger is enough here. Remove this block to turn LLDB back on.
+  # Global equivalent: flutter config --no-enable-lldb-debugging
+  config:
+    enable-lldb-debugging: false
   uses-material-design: true
   assets:
     - assets/images/

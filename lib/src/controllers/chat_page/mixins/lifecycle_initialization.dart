@@ -185,21 +185,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
     _resourcesDisposed = true;
     _controller._disposeComposerDraft();
     IsmChatExpandedTextStore.clear();
-    if (_controller.areCamerasInitialized) {
-      try {
-        _controller._frontCameraController.dispose();
-        _controller._backCameraController.dispose();
-        _controller.cameraController.dispose();
-      } catch (e, st) {
-        // Disposal race with the camera plugin; nothing to recover.
-        IsmChatLog.info('Camera dispose failed: $e');
-        IsmChatSdkEvents.internal(
-          'camera_dispose_failed',
-          isError: false,
-          error: e,
-          stackTrace: st,
-        );
-      }
+    final camera = _controller._cameraController;
+    if (camera != null) {
+      _controller
+        .._cameraController = null
+        .._cameraGeneration += 1
+        ..areCamerasInitialized = false;
+      unawaited(_controller._disposeCameraQuietly(camera));
     }
     _controller.conversationDetailsApTimer?.cancel();
     _controller._messageStatusTimer?.cancel();

@@ -501,6 +501,11 @@ class IsmChatStrings {
       IsmChatL10n.get('micePermissionBlockBody');
   static String get cameraPermissionBlockBody =>
       IsmChatL10n.get('cameraPermissionBlockBody');
+  static String get cameraPermissionSettingsBody =>
+      IsmChatL10n.get('cameraPermissionSettingsBody');
+  static String get micePermissionSettingsBody =>
+      IsmChatL10n.get('micePermissionSettingsBody');
+  static String get cameraOpenFailed => IsmChatL10n.get('cameraOpenFailed');
   static String get storageFullTitle => IsmChatL10n.get('storageFullTitle');
   static String get storageFullBody => IsmChatL10n.get('storageFullBody');
   static String get manageStorage => IsmChatL10n.get('manageStorage');

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
@@ -725,6 +726,40 @@ void main() {
       expect(find.text('typed in the panel'), findsOneWidget);
     });
 
+    testWidgets('starting an edit keeps the composer field mounted',
+        (tester) async {
+      IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+        features: [...ismChatDefaultPageFeatures, IsmChatFeature.edit],
+      );
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      // Edit swaps these slots out around the field: the case that remounted
+      // it (keyboard dropped and reopened, so the panel flickered).
+      expect(find.byKey(const Key('ism-thread-attach-button')), findsOneWidget);
+      expect(find.byKey(const Key('ism-thread-camera-button')), findsOneWidget);
+      final fieldFinder = find.descendant(
+        of: find.byKey(const Key('ism-thread-composer-field')),
+        matching: find.byType(EditableText),
+      );
+      final before = tester.state<EditableTextState>(fieldFinder);
+
+      Get.find<IsmChatThreadController>().beginEditMessage(
+        message(
+          messageId: 'r1',
+          body: 'edit me',
+          sentAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byType(IsmChatComposerEditBar), findsOneWidget);
+      expect(find.byKey(const Key('ism-thread-attach-button')), findsNothing);
+      final after = tester.state<EditableTextState>(fieldFinder);
+      expect(identical(before, after), isTrue);
+      final value = after.textEditingValue;
+      expect(value.text, 'edit me');
+      expect(value.selection, const TextSelection.collapsed(offset: 7));
+    });
+
     testWidgets('the "also send to channel" checkbox flips showInConversation',
         (tester) async {
       await pumpThreadView(tester, replies: [], rootReplyCount: 0);
@@ -954,6 +989,43 @@ void main() {
       );
     });
 
+    testWidgets('going back from a thread does not refocus the chat field',
+        (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      api.on('GET', '/chat/messages', FakeResponse.json({'messages': []}));
+      Get.put(
+        IsmChatThreadController(
+          IsmChatThreadViewModel(
+            IsmChatThreadRepository(apiWrapper: api.wrapper()),
+          ),
+        ),
+      );
+      final chatField = FocusNode(debugLabel: 'chat composer');
+      addTearDown(chatField.dispose);
+      await pumpChatHost(tester, child: TextField(focusNode: chatField));
+      chatField.requestFocus();
+      await settle(tester);
+
+      unawaited(
+        IsmChat.i.openThread(
+          threadRoot(replyCount: 0),
+          conversation: directConversation(),
+        ),
+      );
+      await settle(tester);
+      expect(
+        Get.find<IsmChatThreadController>().replyFocusNode.hasFocus,
+        isTrue,
+      );
+
+      IsmChatRoute.goBack<void>();
+      await settle(tester);
+      // The chat route used to restore its last focused field on pop, so the
+      // keyboard stayed up after leaving the thread.
+      expect(find.byType(IsmChatThreadView), findsNothing);
+      expect(chatField.hasFocus, isFalse);
+    });
+
     testWidgets('opened to read replies, the reply field stays unfocused',
         (tester) async {
       await pumpThreadView(
@@ -1037,6 +1109,25 @@ void main() {
       expect(toggle, findsNothing);
       expect(emoji, findsOneWidget);
       expect(controller.alsoSendToChannel, isFalse);
+    });
+
+    testWidgets('ticking the checkbox keeps the keyboard open',
+        (tester) async {
+      await pumpThreadView(tester, replies: [], rootReplyCount: 0);
+      await typeInThreadComposer(tester);
+      final controller = Get.find<IsmChatThreadController>();
+      expect(controller.replyFocusNode.hasFocus, isTrue);
+
+      // The checkbox itself, then the label (InkWell).
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(controller.alsoSendToChannel, isTrue);
+      expect(controller.replyFocusNode.hasFocus, isTrue);
+
+      await tester.tap(find.byKey(const Key('ism-thread-also-send-toggle')));
+      await tester.pump();
+      expect(controller.alsoSendToChannel, isFalse);
+      expect(controller.replyFocusNode.hasFocus, isTrue);
     });
   });
 }

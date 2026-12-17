@@ -29,6 +29,16 @@
 
 ### Added
 
+- **Push device tokens** (replaces the FCM topic `chat-<userId>`; see
+  [docs/PUSH_NOTIFICATIONS.md](docs/PUSH_NOTIFICATIONS.md)).
+  `IsmChat.i.registerPushToken(token, appVersion:)`, `unregisterPushToken()`,
+  `unregisterAllPushTokens()` and `getPushDevices()` call
+  `/chat/push/device-token[s]`. `logout()` now removes this device's token
+  first: it waits at most 5 s and never fails the logout. Opt out with
+  `logout(unregisterPushToken: false)`. `IsmChatApiWrapper.get/post/delete`
+  take `notifyInvalidate` so best-effort calls stay out of `chatInvalidate`.
+  `IsmChatConstants.sdkVersion` was added.
+
 - **SQLite local store (drift).** On Android, iOS, macOS, Windows and Linux
   the chat cache is SQLite on a background isolate (WAL), with conversations
   and messages as separate, indexed rows. Web keeps Hive (IndexedDB).

@@ -12,12 +12,20 @@ mixin IsmChatCleanupOperationsMixin {
   ///
   /// This function logs out the current user and clears all local data stored in the app.
   ///
+  /// It first removes this device's push token from the chat backend
+  /// (`DELETE /chat/push/device-token`), so chat pushes for this user stop
+  /// reaching the device. That step waits at most 5 seconds and never fails
+  /// the logout (for example when offline). Pass
+  /// `unregisterPushToken: false` only when the host app removes the token
+  /// itself (see [IsmChat.unregisterPushToken]).
+  ///
   /// Example:
   /// ```dart
   /// // Log out the current user
   /// await IsmChat.i.logout();
   /// ```
-  Future<void> logout() async => await _delegate.logout();
+  Future<void> logout({bool unregisterPushToken = true}) async =>
+      await _delegate.logout(unregisterPushToken: unregisterPushToken);
 
   /// Clear all local chat data stored in the database.
   ///

@@ -144,10 +144,16 @@ class IsmChatUtility {
   }
 
   /// Method for Do Work After Frame Call Back
+  ///
+  /// Requests that frame: a post-frame callback alone does not, so when
+  /// nothing on screen changed (e.g. the ripple-less composer camera button)
+  /// [work] waited for an unrelated redraw, seconds on a quiet chat.
   static void doLater(VoidCallback? work) {
-    WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-      work?.call();
-    });
+    WidgetsBinding.instance
+      ..addPostFrameCallback((timeStamp) {
+        work?.call();
+      })
+      ..ensureVisualUpdate();
   }
 
   /// Whether Flutter is currently building widgets.
@@ -164,11 +170,14 @@ class IsmChatUtility {
   /// Completes after the current frame so Rx writes are safe for stacked GetX.
   static Future<void> waitForNextFrame() {
     final completer = Completer<void>();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!completer.isCompleted) {
-        completer.complete();
-      }
-    });
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      })
+      // Without this the future waits for an unrelated redraw.
+      ..ensureVisualUpdate();
     return completer.future;
   }
 

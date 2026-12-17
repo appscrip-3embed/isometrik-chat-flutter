@@ -68,17 +68,24 @@ class IsmChatApiWrapper {
   //   );
   // }
 
+  /// [notifyInvalidate] false keeps an error status of this call from
+  /// reaching [IsmChatConfig.chatInvalidate]. For best-effort calls (push
+  /// token registration) whose failure says nothing about the session: a
+  /// host that logs out on `chatInvalidate` must not log out because of one,
+  /// nor loop when one runs inside `logout()`.
   Future<IsmChatResponseModel> get(
     String api, {
     bool showLoader = false,
     bool showDailog = true,
     required Map<String, String> headers,
+    bool notifyInvalidate = true,
   }) =>
       _send(
         'GET',
         api,
         headers: headers,
         showLoader: showLoader,
+        notifyInvalidate: notifyInvalidate,
         request: (client, uri) => client.get(uri, headers: headers),
       );
 
@@ -88,12 +95,14 @@ class IsmChatApiWrapper {
     required Map<String, String> headers,
     bool showLoader = false,
     bool showDailog = true,
+    bool notifyInvalidate = true,
   }) =>
       _send(
         'POST',
         api,
         headers: headers,
         showLoader: showLoader,
+        notifyInvalidate: notifyInvalidate,
         logPayload: payload,
         request: (client, uri) =>
             client.post(uri, body: jsonEncode(payload), headers: headers),
@@ -245,12 +254,14 @@ class IsmChatApiWrapper {
     required Map<String, String> headers,
     bool showLoader = false,
     bool showDailog = true,
+    bool notifyInvalidate = true,
   }) =>
       _send(
         'DELETE',
         api,
         headers: headers,
         showLoader: showLoader,
+        notifyInvalidate: notifyInvalidate,
         logPayload: payload,
         request: (client, uri) =>
             client.delete(uri, body: jsonEncode(payload), headers: headers),
@@ -272,6 +283,7 @@ class IsmChatApiWrapper {
         request,
     Object? logPayload,
     bool isPresignedUpload = false,
+    bool notifyInvalidate = true,
   }) async {
     if (kDebugMode) {
       final payloadLog = method == 'GET'
@@ -295,8 +307,11 @@ class IsmChatApiWrapper {
       if (showLoader) {
         IsmChatUtility.closeLoader();
       }
-      final result =
-          _processResponse(response: response, apiUrl: uri.toString());
+      final result = _processResponse(
+        response: response,
+        apiUrl: uri.toString(),
+        notifyInvalidate: notifyInvalidate,
+      );
       IsmChatSdkEvents.apiResponse(
         method: method,
         endpoint: endpoint,
@@ -356,6 +371,7 @@ class IsmChatApiWrapper {
   IsmChatResponseModel _processResponse({
     required http.Response response,
     required String apiUrl,
+    bool notifyInvalidate = true,
   }) {
     if (kDebugMode) {
       IsmChatLog.info(
@@ -396,7 +412,9 @@ class IsmChatApiWrapper {
           hasError: true,
           errorCode: response.statusCode,
         );
-        IsmChatConfig.chatInvalidate?.call(res, apiUrl);
+        if (notifyInvalidate) {
+          IsmChatConfig.chatInvalidate?.call(res, apiUrl);
+        }
         return res;
     }
   }

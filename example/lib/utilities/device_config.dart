@@ -1,14 +1,19 @@
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:isometrik_chat_flutter_example/main.dart';
 
 class DeviceConfig {
-  void init() async {
+  Future<void> init() async {
     _info = DeviceInfoPlugin();
     if (kIsWeb) {
       _webDeviceInfo = await _info.webBrowserInfo;
+      _installDeviceId = await dbWrapper?.installDeviceId();
     } else if (GetPlatform.isAndroid) {
       _androidDeviceInfo = await _info.androidInfo;
+      // Not AndroidDeviceInfo.id: that is Build.ID, the firmware build label,
+      // shared by every phone on the same build.
+      _installDeviceId = await dbWrapper?.installDeviceId();
     } else if (GetPlatform.isIOS) {
       _iosDeviceInfo = await _info.iosInfo;
     }
@@ -24,12 +29,15 @@ class DeviceConfig {
 
   WebBrowserInfo? _webDeviceInfo;
 
-  /// Device id
-  String? get deviceId => kIsWeb
-      ? _webDeviceInfo?.appVersion?.substring(0, 3)
-      : GetPlatform.isAndroid
-          ? _androidDeviceInfo?.id
-          : _iosDeviceInfo?.identifierForVendor;
+  /// Random id saved per install or browser, used on web and Android (see
+  /// DBWrapper.installDeviceId).
+  String? _installDeviceId;
+
+  /// Device id: stable per install and unique per device or browser. The
+  /// SDK uses it for MQTT and to register this device's push token.
+  String? get deviceId => kIsWeb || GetPlatform.isAndroid
+      ? _installDeviceId
+      : _iosDeviceInfo?.identifierForVendor;
 
   /// Device make brand
   String? get deviceMake => kIsWeb
