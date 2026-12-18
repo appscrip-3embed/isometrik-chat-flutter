@@ -894,10 +894,8 @@ class IsmChatPageRepository {
         'attachments': attachments,
       };
 
-      // Only include mentionedUsers if it's not null and not empty
-      if (mentionedUsers != null && mentionedUsers.isNotEmpty) {
-        payload['mentionedUsers'] = mentionedUsers;
-      }
+      // mentionedUsers only when not empty; `@Everyone` as mentionEveryone.
+      payload.addAll(ismChatMentionPayloadFields(mentionedUsers));
 
       var response = await _apiWrapper.post(
         IsmChatAPI.chatGroupCastMessage,

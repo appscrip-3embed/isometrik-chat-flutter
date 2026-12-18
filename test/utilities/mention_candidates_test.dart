@@ -68,15 +68,15 @@ void main() {
       expect(mentionCandidatesForConversation(conversation, const []), isEmpty);
     });
 
-    test('group uses loaded members, else the conversation members', () {
+    test('group offers Everyone, then members (loaded, else conversation)', () {
       final loaded = [user(id: 'user-loaded', name: 'Loaded')];
       expect(
         ids(mentionCandidatesForConversation(groupConversation(), loaded)),
-        ['user-loaded'],
+        [kIsmChatEveryoneMentionId, 'user-loaded'],
       );
       expect(
         ids(mentionCandidatesForConversation(groupConversation(), const [])),
-        [kMeId, kOpponentId, 'user-third'],
+        [kIsmChatEveryoneMentionId, kMeId, kOpponentId, 'user-third'],
       );
     });
 
@@ -104,6 +104,76 @@ void main() {
         mentionCandidatesForConversation(directConversation(), const []),
       );
       expect(mentions.map((e) => e.userId), [kOpponentId]);
+    });
+  });
+
+  group('@Everyone', () {
+    List<UserDetails> groupCandidates() =>
+        mentionCandidatesForConversation(groupConversation(), const []);
+
+    test('is not offered in a one-to-one chat', () {
+      expect(
+        ids(mentionCandidatesForConversation(directConversation(), const [])),
+        isNot(contains(kIsmChatEveryoneMentionId)),
+      );
+    });
+
+    test('is not offered when nobody else is in the group', () {
+      expect(
+        ids(mentionCandidatesForConversation(groupConversation(), [me()])),
+        [kMeId],
+      );
+    });
+
+    test('typing @ lists Everyone first, and @ev finds it', () {
+      expect(
+        ids(mentionSuggestionsForComposer('hey @', groupCandidates())!).first,
+        kIsmChatEveryoneMentionId,
+      );
+      expect(
+        ids(mentionSuggestionsForComposer('hey @ev', groupCandidates())!),
+        [kIsmChatEveryoneMentionId],
+      );
+    });
+
+    test('picking it inserts @Everyone and the composer highlights it', () {
+      final text = insertMentionIntoComposerText(
+        'hey @ev',
+        mentionLabelForUser(ismChatEveryoneMentionMember()),
+      );
+      expect(text, 'hey @Everyone ');
+      expect(composerMentionRanges(text, groupCandidates()), [
+        (start: 4, end: 13),
+      ]);
+    });
+
+    test('is sent as mentionEveryone, never as a mentioned user', () {
+      final mentions = resolveComposerMentions(
+        '@Everyone standup, @$kOpponentName',
+        groupCandidates(),
+      );
+      expect(mentions.map((e) => e.userId), [
+        kIsmChatEveryoneMentionId,
+        kOpponentId,
+      ]);
+      final fields = ismChatMentionPayloadFields(
+        mentions.map((e) => e.toMap()).toList(),
+      );
+      expect(fields['mentionEveryone'], true);
+      expect(
+        (fields['mentionedUsers'] as List).map((e) => (e as Map)['userId']),
+        [kOpponentId],
+      );
+    });
+
+    test('payload has no mention fields without mentions', () {
+      expect(ismChatMentionPayloadFields(null), isEmpty);
+      expect(
+        ismChatMentionPayloadFields([
+          {'userId': kIsmChatEveryoneMentionId, 'wordCount': 1, 'order': 0},
+        ]),
+        {'mentionEveryone': true},
+      );
     });
   });
 }

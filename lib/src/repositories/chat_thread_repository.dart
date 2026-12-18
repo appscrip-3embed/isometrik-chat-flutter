@@ -183,7 +183,7 @@ class IsmChatThreadRepository {
           'searchableTags': searchableTags
         else if (!encrypted)
           'searchableTags': [body],
-        'mentionedUsers': mentionedUsers,
+        ...ismChatMentionPayloadFields(mentionedUsers),
       }.removeNullValues();
 
       final response = await _apiWrapper.post(
