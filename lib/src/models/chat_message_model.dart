@@ -108,6 +108,7 @@ class IsmChatMessageModel {
     this.adminCount,
     this.messageType,
     this.mentionedUsers,
+    this.mentionEveryone,
     this.initiatorId,
     this.initiatorName,
     this.initiatorImageUrl,
@@ -458,6 +459,7 @@ class IsmChatMessageModel {
                 (e) => UserDetails.fromMap(e as Map<String, dynamic>),
               )
               .toList(),
+      mentionEveryone: map['mentionEveryone'] == true ? true : null,
       initiatorId: map['initiatorId'] as String? ?? '',
       initiatorName: map['initiatorName'] as String? ?? '',
       initiatorImageUrl: map['initiatorImageUrl'] as String? ?? '',
@@ -761,6 +763,7 @@ class IsmChatMessageModel {
         'messageType': messageType?.value,
         'sentByMe': sentByMe,
         'mentionedUsers': mentionedUsers?.map((e) => e.toMap()).toList(),
+        if (mentionEveryone == true) 'mentionEveryone': true,
         'initiatorId': initiatorId,
         'initiatorName': initiatorName,
         'initiatorImageUrl': initiatorImageUrl,
@@ -836,6 +839,11 @@ class IsmChatMessageModel {
   int? adminCount;
   IsmChatMessageType? messageType;
   List<UserDetails>? mentionedUsers;
+
+  /// `@Everyone` in a group (API `mentionEveryone`). It is a flag, not a
+  /// row in [mentionedUsers]; a local echo may also carry the `@Everyone` row
+  /// (see [isEveryoneMentionId]).
+  bool? mentionEveryone;
   IsmChatCustomMessageType? customType;
   bool sentByMe;
   String? memberId;
@@ -930,6 +938,7 @@ class IsmChatMessageModel {
     IsmChatMessageType? messageType,
     bool? sentByMe,
     List<UserDetails>? mentionedUsers,
+    bool? mentionEveryone,
     List<UserDetails>? members,
     String? memberId,
     String? memberName,
@@ -991,6 +1000,7 @@ class IsmChatMessageModel {
         messageType: messageType ?? this.messageType,
         sentByMe: sentByMe ?? this.sentByMe,
         mentionedUsers: mentionedUsers ?? this.mentionedUsers,
+        mentionEveryone: mentionEveryone ?? this.mentionEveryone,
         // Keep initiatorName/initiatorImageUrl across copyWith. fromMap() always
         // rebuilds via copyWith; dropping these made API values show as null
         // (e.g. group sender avatar in chat_message.dart).
@@ -1065,6 +1075,7 @@ class IsmChatMessageModel {
         other.deviceId == deviceId &&
         other.messageType == messageType &&
         listEquals(other.mentionedUsers, mentionedUsers) &&
+        other.mentionEveryone == mentionEveryone &&
         other.sentByMe == sentByMe &&
         other.initiatorName == initiatorName &&
         other.memberId == memberId &&
@@ -1123,6 +1134,7 @@ class IsmChatMessageModel {
       deviceId.hashCode ^
       messageType.hashCode ^
       mentionedUsers.hashCode ^
+      mentionEveryone.hashCode ^
       sentByMe.hashCode ^
       initiatorName.hashCode ^
       members.hashCode ^

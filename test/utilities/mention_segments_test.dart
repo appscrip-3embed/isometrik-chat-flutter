@@ -532,4 +532,49 @@ void main() {
       ['https://example.com/page'],
     );
   });
+
+  group('@Everyone', () {
+    List<String> mentions(List<LocalMentionAndLinkData> segments) => segments
+        .where((s) => s.isLink && s.text.startsWith('@'))
+        .map((s) => s.text)
+        .toList();
+
+    final annLee = _mentionedUser(
+      id: 'u-lee',
+      userName: 'Ann Lee',
+      wordCount: 2,
+      order: 1,
+    );
+
+    test('server row: flag highlights it without taking a mention slot', () {
+      final segments = ismChatMentionSegmentsForBody(
+        '@Everyone standup with @Ann Lee',
+        const [],
+        authoritativeMentionedUsers: [annLee],
+        mentionEveryone: true,
+      );
+      expect(mentions(segments), ['@Everyone', '@Ann Lee']);
+    });
+
+    test('local echo: the Everyone row highlights it', () {
+      final segments = ismChatMentionSegmentsForBody(
+        'hi @Everyone',
+        const [],
+        authoritativeMentionedUsers: [
+          ismChatEveryoneMentionMember().copyWith(wordCount: 1, order: 0),
+        ],
+      );
+      expect(mentions(segments), ['@Everyone']);
+    });
+
+    test('a longer word is not @Everyone', () {
+      final segments = ismChatMentionSegmentsForBody(
+        'hi @Everyoneelse',
+        const [],
+        authoritativeMentionedUsers: [annLee],
+        mentionEveryone: true,
+      );
+      expect(mentions(segments), isNot(contains('@Everyone')));
+    });
+  });
 }

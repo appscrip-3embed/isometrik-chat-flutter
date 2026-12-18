@@ -65,6 +65,12 @@ class IsmChatMentionSuggestionList extends StatelessWidget {
                 itemCount: suggestions.length,
                 itemBuilder: (_, index) {
                   final member = suggestions[index];
+                  if (isEveryoneMentionId(member.userId)) {
+                    return _EveryoneMentionRow(
+                      onTap: () => onSelect(member),
+                      divided: index < suggestions.length - 1,
+                    );
+                  }
                   return IsmChatTapHandler(
                     onTap: () => onSelect(member),
                     child: ListTile(
@@ -92,6 +98,62 @@ class IsmChatMentionSuggestionList extends StatelessWidget {
                 },
               ),
       );
+}
+
+/// The `@Everyone` row: group icon, name and a hint, with a line under it
+/// when people follow.
+class _EveryoneMentionRow extends StatelessWidget {
+  const _EveryoneMentionRow({required this.onTap, required this.divided});
+
+  final VoidCallback onTap;
+  final bool divided;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = IsmChatConfig.chatTheme.mentionColor ??
+        IsmChatConfig.chatTheme.primaryColor ??
+        IsmChatColors.primaryColorLight;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: divided
+            ? Border(
+                bottom: BorderSide(
+                  color: IsmChatColors.greyColor.withValues(alpha: .3),
+                ),
+              )
+            : null,
+      ),
+      child: IsmChatTapHandler(
+        onTap: onTap,
+        child: ListTile(
+          mouseCursor: SystemMouseCursors.click,
+          dense: true,
+          horizontalTitleGap: IsmChatDimens.ten,
+          leading: CircleAvatar(
+            radius: IsmChatDimens.sixteen,
+            backgroundColor: color,
+            child: Icon(
+              Icons.groups_rounded,
+              size: IsmChatDimens.twenty,
+              color: IsmChatColors.whiteColor,
+            ),
+          ),
+          title: Text(
+            kIsmChatEveryoneMentionName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: IsmChatStyles.w600Black13,
+          ),
+          subtitle: Text(
+            IsmChatStrings.mentionEveryoneHint,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: IsmChatStyles.w400Grey12,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// `@` picker above a media caption field (gallery, camera, web preview).

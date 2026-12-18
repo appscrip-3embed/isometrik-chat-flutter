@@ -1033,15 +1033,19 @@ List<UserDetails> buildMentionLookupCandidates({
 /// [mentionCandidates] is used for legacy name matching and tap resolution.
 /// When [authoritativeMentionedUsers] is non-empty, only those entries
 /// (by [UserDetails.order] / [UserDetails.wordCount]) drive @ highlight spans.
+///
+/// [mentionEveryone] (the message's `mentionEveryone`) highlights `@Everyone`.
 List<LocalMentionAndLinkData> ismChatMentionSegmentsForBody(
   String text,
   List<UserDetails> mentionCandidates, {
   List<UserDetails>? authoritativeMentionedUsers,
+  bool mentionEveryone = false,
 }) =>
     _buildMentionAndLinkSegments(
       text,
       mentionCandidates,
       authoritativeMentionedUsers: authoritativeMentionedUsers,
+      mentionEveryone: mentionEveryone,
     );
 
 /// True when [segmentAfterAt] (text after `@`) starts with [memberName].
@@ -1091,12 +1095,83 @@ Set<String> mentionUserIdsInComposerText(
   return resolvedIds;
 }
 
+/// User id of the `@Everyone` picker row (groups only).
+///
+/// It is offered like a member, so the picker, composer highlight and
+/// [resolveComposerMentions] need nothing special. It is never sent as a user:
+/// [ismChatMentionPayloadFields] turns it into the API's `mentionEveryone`.
+const String kIsmChatEveryoneMentionId = '__everyone__';
+
+/// Text inserted after `@` for an Everyone mention. Not translated: every
+/// client (web, mobile) matches this exact word.
+const String kIsmChatEveryoneMentionName = 'Everyone';
+
+/// The `@Everyone` picker row.
+UserDetails ismChatEveryoneMentionMember() => UserDetails(
+      userProfileImageUrl: '',
+      userName: kIsmChatEveryoneMentionName,
+      userIdentifier: '',
+      userId: kIsmChatEveryoneMentionId,
+    );
+
+/// True for the `@Everyone` row's user id.
+bool isEveryoneMentionId(String? userId) =>
+    userId?.trim() == kIsmChatEveryoneMentionId;
+
+/// Splits wire `mentionedUsers` into real users and the `mentionEveryone`
+/// flag. The `@Everyone` row travels with the other mentions (local echo,
+/// pending queue) until a repository builds the request.
+({List<Map<String, dynamic>> users, bool everyone}) splitEveryoneMention(
+  List<Map<String, dynamic>>? mentionedUsers,
+) {
+  final users = <Map<String, dynamic>>[];
+  var everyone = false;
+  for (final user in mentionedUsers ?? const <Map<String, dynamic>>[]) {
+    if (isEveryoneMentionId(user['userId']?.toString())) {
+      everyone = true;
+    } else {
+      users.add(user);
+    }
+  }
+  return (users: users, everyone: everyone);
+}
+
+/// Mention fields of a send payload: `mentionedUsers` without the `@Everyone`
+/// row (left out when there is nobody else) and `mentionEveryone: true` when
+/// it had that row. Spread into the payload map.
+Map<String, dynamic> ismChatMentionPayloadFields(
+  List<Map<String, dynamic>>? mentionedUsers,
+) {
+  final mentions = splitEveryoneMention(mentionedUsers);
+  return <String, dynamic>{
+    if (mentions.users.isNotEmpty) 'mentionedUsers': mentions.users,
+    if (mentions.everyone) 'mentionEveryone': true,
+  };
+}
+
+final RegExp _wordChar = RegExp(r'[\p{L}\p{N}_]', unicode: true);
+
+/// End of `@Everyone` at [atIndex] in [text] (exclusive), or `null`. Ignores
+/// case; `@Everyoneelse` does not count.
+int? _everyoneMentionEndAt(String text, int atIndex) {
+  if (text[atIndex] != '@' || !_isComposerMentionAt(text, atIndex)) {
+    return null;
+  }
+  final end =
+      _mentionNameEndAfterAt(text, atIndex, kIsmChatEveryoneMentionName);
+  if (end == null) return null;
+  if (end < text.length && _wordChar.hasMatch(text[end])) return null;
+  return end;
+}
+
 /// Users who can be `@mentioned` in [conversation].
 ///
-/// Group: [groupMembers], else the conversation's own members. One-to-one: the
-/// opponent only. Self chats and broadcasts: nobody. The signed-in user is never
-/// returned. Shared by the channel composer, media captions and the thread
-/// composer; the [IsmChatFeature.mentionMember] check stays with the caller.
+/// Group: `@Everyone` first (see [kIsmChatEveryoneMentionId]), then
+/// [groupMembers], else the conversation's own members. One-to-one: the
+/// opponent only. Self chats and broadcasts: nobody. The signed-in user is
+/// never offered. Shared by the channel composer, media captions and the
+/// thread composer; the [IsmChatFeature.mentionMember] check stays with the
+/// caller.
 List<UserDetails> mentionCandidatesForConversation(
   IsmChatConversationModel? conversation,
   List<UserDetails> groupMembers,
@@ -1107,9 +1182,17 @@ List<UserDetails> mentionCandidatesForConversation(
     return const <UserDetails>[];
   }
   if (conversation.isGroup == true) {
-    return groupMembers.isNotEmpty
+    final members = groupMembers.isNotEmpty
         ? groupMembers
         : (conversation.members ?? const <UserDetails>[]);
+    final anyoneElse = members.any(
+      (m) =>
+          m.userId.trim().isNotEmpty &&
+          !_isCurrentChatUserWhenConfigured(m.userId),
+    );
+    return anyoneElse
+        ? <UserDetails>[ismChatEveryoneMentionMember(), ...members]
+        : members;
   }
   final opponent = conversation.opponentDetails;
   if (opponent == null ||
@@ -1441,9 +1524,18 @@ final RegExp _nonMentionLink = RegExp(
 
 List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
   String text,
-  List<UserDetails> mentionCandidates, {
+  List<UserDetails> allMentionCandidates, {
   List<UserDetails>? authoritativeMentionedUsers,
+  bool mentionEveryone = false,
 }) {
+  // `@Everyone` is matched on its own below and takes no slot: the server
+  // sends a flag for it, not a `mentionedUsers` row with an order.
+  final mentionCandidates = allMentionCandidates
+      .where((u) => !isEveryoneMentionId(u.userId))
+      .toList();
+  final highlightEveryone = mentionEveryone ||
+      (authoritativeMentionedUsers ?? const <UserDetails>[])
+          .any((u) => isEveryoneMentionId(u.userId));
   // Match once and index by start. `hasLinkAt` used to re-scan the whole
   // text for every character (quadratic), several times per bubble build.
   final linkMatchByStart = <int, RegExpMatch>{
@@ -1451,7 +1543,10 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
   };
   bool hasLinkAt(int index) => linkMatchByStart.containsKey(index);
 
-  final rawAuthoritative = authoritativeMentionedUsers ?? const <UserDetails>[];
+  final rawAuthoritative =
+      (authoritativeMentionedUsers ?? const <UserDetails>[])
+          .where((u) => !isEveryoneMentionId(u.userId))
+          .toList();
   final authoritative = rawAuthoritative.isEmpty
       ? const <UserDetails>[]
       : orderedMentionedUsersForParsing(
@@ -1519,6 +1614,18 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
   var i = 0;
   var mentionSlotIndex = 0;
   while (i < text.length) {
+    final everyoneEnd =
+        highlightEveryone ? _everyoneMentionEndAt(text, i) : null;
+    if (everyoneEnd != null) {
+      segments.add(
+        LocalMentionAndLinkData(
+          text: text.substring(i, everyoneEnd),
+          isLink: true,
+        ),
+      );
+      i = everyoneEnd;
+      continue;
+    }
     if (text[i] == '@' && _isComposerMentionAt(text, i)) {
       int? end;
 
@@ -1632,6 +1739,7 @@ extension MentionMessage on IsmChatMessageModel {
         bodyText,
         _mentionLookupCandidates(),
         authoritativeMentionedUsers: mentionedUsers,
+        mentionEveryone: mentionEveryone == true,
       );
     } catch (e, st) {
       IsmChatLog.error(e, st);
@@ -1665,6 +1773,7 @@ extension MentionMessage on IsmChatMessageModel {
         body,
         _mentionLookupCandidates(),
         authoritativeMentionedUsers: mentionedUsers,
+        mentionEveryone: mentionEveryone == true,
       );
     } catch (e, st) {
       IsmChatLog.error(e, st);
@@ -1676,9 +1785,17 @@ extension MentionMessage on IsmChatMessageModel {
   ///
   /// Uses [mentionedUsers] when present, then [IsmChatPageController.groupMembers]
   /// with the same prefix rules as [IsmChatPageContactGroupOperationsMixin.getMentionedUserList].
+  ///
+  /// `@Everyone` is nobody's profile, so it resolves to `null` (no tap action).
   UserDetails? resolveMentionedUser(String mentionHandle) {
     final handle = mentionHandle.trim();
     if (handle.isEmpty) return null;
+    if (_equalsIgnoreCase(handle, kIsmChatEveryoneMentionName) &&
+        (mentionEveryone == true ||
+            (mentionedUsers ?? const <UserDetails>[])
+                .any((u) => isEveryoneMentionId(u.userId)))) {
+      return null;
+    }
 
     bool matchesUser(String query, UserDetails user) {
       final q = query.toLowerCase();

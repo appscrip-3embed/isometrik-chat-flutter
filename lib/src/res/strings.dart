@@ -395,6 +395,8 @@ class IsmChatStrings {
       IsmChatL10n.get('errorServiceUnavailable');
   static String get errorRequestTimeout =>
       IsmChatL10n.get('errorRequestTimeout');
+  static String get mentionEveryoneHint =>
+      IsmChatL10n.get('mentionEveryoneHint');
   static String get deleteForEveryoneFailed =>
       IsmChatL10n.get('deleteForEveryoneFailed');
   static String get deleteForMeFailed => IsmChatL10n.get('deleteForMeFailed');

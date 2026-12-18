@@ -473,10 +473,13 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
           : text;
       // Only this message's mentions: the open chat's members (web) belong to
       // a different conversation and must not drive matching here.
+      // In a group a written `@Everyone` is always the Everyone mention (the
+      // composer resolves it even when typed), so no flag is needed here.
       final segments = ismChatMentionSegmentsForBody(
         source,
         mentioned,
         authoritativeMentionedUsers: mentioned,
+        mentionEveryone: widget.conversation.isGroup ?? false,
       );
       result = segments.any(_isMentionSegment) ? segments : null;
     } catch (e, st) {

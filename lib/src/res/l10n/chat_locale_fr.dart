@@ -265,6 +265,7 @@ const Map<String, String> kIsmChatLocaleFr = {
       'Ce service est temporairement indisponible. Réessayez plus tard.',
   'errorRequestTimeout':
       'La requête a pris trop de temps. Vérifiez votre connexion et réessayez.',
+  'mentionEveryoneHint': 'Notifier tous les membres du groupe',
   'deleteForEveryoneFailed':
       'Impossible de supprimer les messages pour tout le monde.',
   'deleteForMeFailed': 'Impossible de supprimer les messages.',

@@ -111,7 +111,7 @@ class IsmChatCommonRepository {
           'searchableTags': searchableTags
         else if (!encrypted)
           'searchableTags': [body],
-        'mentionedUsers': mentionedUsers
+        ...ismChatMentionPayloadFields(mentionedUsers),
       }.removeNullValues();
 
       var response = await _apiWrapper.post(
@@ -183,7 +183,7 @@ class IsmChatCommonRepository {
             IsmChatCustomMessageType.fromString(customType) ==
                 IsmChatCustomMessageType.text))
           'searchableTags': [body],
-        'mentionedUsers': mentionedUsers
+        ...ismChatMentionPayloadFields(mentionedUsers),
       }.removeNullValues();
       var headers = IsmChatUtility.tokenCommonHeader()
         ..addEntries(
