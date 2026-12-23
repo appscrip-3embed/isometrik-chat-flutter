@@ -74,13 +74,31 @@ mixin IsmChatMqttEventMessageDetailsUpdatedMixin {
           messageId: messageId,
         );
 
+    final resolvedType = details?.customType ?? base.customType;
+    var resolvedMeta = details?.metaData ?? base.metaData;
+    if (details?.metaData == null && plainBody != null) {
+      final trimmed = plainBody.trim();
+      const mediaTypes = {
+        IsmChatCustomMessageType.image,
+        IsmChatCustomMessageType.video,
+        IsmChatCustomMessageType.file,
+      };
+      if (mediaTypes.contains(resolvedType) &&
+          trimmed.isNotEmpty &&
+          !IsmChatUtility.isOutboundAttachmentPlaceholderBody(trimmed)) {
+        resolvedMeta = (base.metaData ?? IsmChatMetaData()).copyWith(
+          captionMessage: trimmed,
+        );
+      }
+    }
+
     final updated = base.copyWith(
       body: plainBody ?? base.body,
       conversationId: conversationId,
       messageId: messageId,
       searchableTags: details?.searchableTags ?? base.searchableTags,
-      customType: details?.customType ?? base.customType,
-      metaData: details?.metaData ?? base.metaData,
+      customType: resolvedType,
+      metaData: resolvedMeta,
       messageUpdated: true,
     );
 

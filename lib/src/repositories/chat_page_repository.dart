@@ -973,6 +973,7 @@ class IsmChatPageRepository {
     required String body,
     required List<String> searchableTags,
     required bool isLoading,
+    Map<String, dynamic>? metaData,
   }) async {
     try {
       final payload = {
@@ -980,6 +981,7 @@ class IsmChatPageRepository {
         'conversationId': conversationId,
         'body': body,
         'searchableTags': searchableTags,
+        if (metaData != null && metaData.isNotEmpty) 'metaData': metaData,
       };
 
       var response = await _apiWrapper.patch(

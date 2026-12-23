@@ -105,7 +105,7 @@ class _IsmChatImageMessageState extends State<IsmChatImageMessage> {
                       padding: IsmChatDimens.edgeInsetsTop5,
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          final caption = message.metaData?.caption ?? '';
+                          final caption = message.attachmentDisplayCaption;
                           final textSpan = TextSpan(
                             style: message.style,
                             children: IsmChatMentionRichText.measurementSpans(

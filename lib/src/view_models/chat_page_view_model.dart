@@ -1038,6 +1038,7 @@ class IsmChatPageViewModel {
     required String body,
     required List<String> searchableTags,
     required bool isLoading,
+    Map<String, dynamic>? metaData,
   }) async =>
       _repository.editMessageText(
         messageId: messageId,
@@ -1045,6 +1046,7 @@ class IsmChatPageViewModel {
         body: body,
         searchableTags: searchableTags,
         isLoading: isLoading,
+        metaData: metaData,
       );
 
   Future<List<MessageStatusModel>?> getMessageForStatus({

@@ -97,7 +97,7 @@ Widget? ismChatOnMediaTimeChip(BuildContext context) {
 
 /// Whether an image / video shows its caption (trimmed metadata caption).
 bool ismChatShowsMediaCaption(IsmChatMessageModel message) =>
-    message.metaData?.caption?.trim().isNotEmpty == true;
+    message.attachmentDisplayCaption.trim().isNotEmpty;
 
 /// Whether a media grid shows a caption: the host's (multi-attachment) or any
 /// grouped tile's.

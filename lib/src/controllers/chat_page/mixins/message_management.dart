@@ -30,6 +30,38 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     );
   }
 
+  /// Marks the open chat unread (header menu) and returns to the list.
+  Future<void> markConversationUnread() async {
+    final conv = _controller.conversation;
+    final convId = conv?.conversationId?.trim() ?? '';
+    if (convId.isEmpty) return;
+    final last = conv?.lastMessageDetails;
+    final lastSentAt = last?.sentAt ?? 0;
+    if (lastSentAt <= 0) return;
+
+    // Rewind the server read cursor to just before the latest message.
+    final rewindTs = lastSentAt > 1 ? lastSentAt - 1 : 0;
+    await _controller.viewModel.readAllMessages(
+      conversationId: convId,
+      timestamp: rewindTs,
+    );
+
+    await _controller.conversationController.updateConversationRow(
+      conversationId: convId,
+      show: (row) => row.copyWith(unreadMessagesCount: 1),
+      save: (stored) => stored?.copyWith(unreadMessagesCount: 1),
+    );
+    await _controller.conversationController.getConversationsFromDB();
+    if (Get.isRegistered<IsmChatMqttController>()) {
+      unawaited(
+        Get.find<IsmChatMqttController>().getChatConversationsUnreadCount(),
+      );
+    }
+    if (IsmChat.i.chatPageTag == null) {
+      IsmChatRoute.goBack<void>();
+    }
+  }
+
   /// Minimum gap between typing notifications for one chat. Receivers keep
   /// a typist shown for 4 s after each one (see `handleTypingEvent`).
   static const Duration _typingNotifyInterval = Duration(seconds: 3);
