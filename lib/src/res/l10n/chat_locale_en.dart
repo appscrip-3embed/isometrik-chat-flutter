@@ -33,6 +33,7 @@ const Map<String, String> kIsmChatLocaleEn = {
   'boradcastMessge': 'Broadcast Messages',
   'newBroadCast': 'New Broadcast',
   'clearChat': 'Clear chat',
+  'markAsUnread': 'Mark as unread',
   'clearAllMessages': 'Clear this chat?',
   'chatClearedSuccessfully': 'Chat cleared successfully!',
   'wallpaper': 'Wallpaper',

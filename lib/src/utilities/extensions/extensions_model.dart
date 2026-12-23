@@ -1916,8 +1916,16 @@ extension MentionMessage on IsmChatMessageModel {
       return false;
     }
     if (!sentByMe) return false;
-    if (customType != IsmChatCustomMessageType.text) return false;
     if (customType == IsmChatCustomMessageType.deletedForEveryone) return false;
+    const captionEditableTypes = {
+      IsmChatCustomMessageType.image,
+      IsmChatCustomMessageType.video,
+      IsmChatCustomMessageType.file,
+    };
+    if (customType != IsmChatCustomMessageType.text &&
+        !captionEditableTypes.contains(customType)) {
+      return false;
+    }
     if (metaData?.isBroadCastMessage == true) return false;
     if (IsmChatUtility.chatPageControllerRegistered &&
         IsmChatUtility.chatPageController.isBroadcast) {
@@ -2278,6 +2286,21 @@ extension MentionMessage on IsmChatMessageModel {
   /// Prefers [IsmChatMetaData.caption], then non-sentinel [body]. Reused by the
   /// thread panel and [IsmChatRestrictedMediaMessage] so captions stay visible
   /// when metadata is missing or bubble text colors would hide them.
+  /// Plain text loaded into the composer for [IsmChatFeature.edit].
+  ///
+  /// Image / video / file bubbles render [IsmChatMetaData.caption], not [body].
+  String get editableComposerText {
+    const captionEditableTypes = {
+      IsmChatCustomMessageType.image,
+      IsmChatCustomMessageType.video,
+      IsmChatCustomMessageType.file,
+    };
+    if (captionEditableTypes.contains(customType)) {
+      return attachmentDisplayCaption;
+    }
+    return body;
+  }
+
   String get attachmentDisplayCaption {
     final fromMeta = metaData?.caption?.trim() ?? '';
     if (fromMeta.isNotEmpty) return fromMeta;

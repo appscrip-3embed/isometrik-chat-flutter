@@ -161,7 +161,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         IsmChatMentionRichText(
-                          body: message.metaData?.caption ?? '',
+                          body: message.attachmentDisplayCaption,
                           searchHighlight: true,
                           style: message.style,
                           message: message,
@@ -206,7 +206,7 @@ class _IsmChatVideoMessageState extends State<IsmChatVideoMessage> {
 
   /// Returns true if caption exceeds 3 lines so we can show "Show more" button.
   bool _isCaptionOverflowing(BuildContext context) {
-    final caption = widget.message.metaData?.caption ?? '';
+    final caption = widget.message.attachmentDisplayCaption;
     if (caption.isEmpty) return false;
 
     final textPainter = TextPainter(

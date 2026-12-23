@@ -198,7 +198,7 @@ class IsmChatThreadController extends GetxController {
     replyTo = null;
     isEditing = true;
     editingMessage = message;
-    final body = message.body;
+    final body = message.editableComposerText;
     replyController.value = TextEditingValue(
       text: body,
       selection: TextSelection.collapsed(offset: body.length),

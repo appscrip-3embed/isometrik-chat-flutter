@@ -990,13 +990,20 @@ enum IsmChatFeature {
   /// pinned-first order (PATCH `/chat/conversation/pin`). **Opt-in:** omitted
   /// from [IsmChatPageProperties] default [features]; add explicitly. See
   /// `docs/PIN_CONVERSATION.md`.
-  pinConversation;
+  pinConversation,
+
+  /// Chat header menu: mark the thread unread (rewinds read cursor + badge).
+  /// **Opt-in:** omitted from default [features]; add explicitly.
+  markConversationUnread;
 }
 
 /// Chat-page features enabled when [IsmChatPageProperties.features] is omitted.
 List<IsmChatFeature> get ismChatDefaultPageFeatures => IsmChatFeature.values
     .where(
-      (f) => f != IsmChatFeature.edit && f != IsmChatFeature.pinConversation,
+      (f) =>
+          f != IsmChatFeature.edit &&
+          f != IsmChatFeature.pinConversation &&
+          f != IsmChatFeature.markConversationUnread,
     )
     .toList(growable: false);
 
