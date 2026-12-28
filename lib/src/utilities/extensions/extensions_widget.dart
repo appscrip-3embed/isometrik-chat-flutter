@@ -67,6 +67,8 @@ extension MenuIcon on IsmChatFocusMenuType {
         return Icons.copy_outlined;
       case IsmChatFocusMenuType.save:
         return Icons.download_outlined;
+      case IsmChatFocusMenuType.markUnread:
+        return Icons.mark_chat_unread_outlined;
       case IsmChatFocusMenuType.delete:
         return Icons.delete_outline_rounded;
       // ignore: deprecated_member_use_from_same_package

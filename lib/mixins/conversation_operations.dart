@@ -181,6 +181,34 @@ mixin IsmChatConversationOperationsMixin {
         isLoading: isLoading,
       );
 
+  /// Marks a message unread for the signed-in user only.
+  ///
+  /// The chat gets its unread badge back, and the "N unread messages" divider
+  /// sits above that message when it is opened again. An open chat is not
+  /// marked read again until it is reopened or the user sends a message.
+  /// Requires [IsmChatFeature.markMessageUnread] in
+  /// [IsmChatPageProperties.features].
+  ///
+  /// Returns `true` when the server accepts the change. Returns `false` if it
+  /// fails, the feature is off, or a request for this conversation is already
+  /// running.
+  ///
+  /// Example:
+  /// ```dart
+  /// await IsmChat.i.markMessageUnread(
+  ///   conversationId: 'conversation_id',
+  ///   messageId: 'message_id',
+  /// );
+  /// ```
+  Future<bool> markMessageUnread({
+    required String conversationId,
+    required String messageId,
+  }) async =>
+      await _delegate.markMessageUnread(
+        conversationId: conversationId,
+        messageId: messageId,
+      );
+
   /// Get the total count of conversations.
   ///
   /// This function retrieves the total count of conversations. It returns a future that resolves to an integer representing the count.

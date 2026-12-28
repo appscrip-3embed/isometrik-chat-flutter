@@ -379,6 +379,7 @@ class IsmChatFocusMenu extends StatelessWidget {
     IsmChatFocusMenuType.edit,
     IsmChatFocusMenuType.info,
     IsmChatFocusMenuType.save,
+    IsmChatFocusMenuType.markUnread,
     IsmChatFocusMenuType.delete,
   ];
 

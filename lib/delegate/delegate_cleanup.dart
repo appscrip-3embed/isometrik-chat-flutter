@@ -23,6 +23,7 @@ mixin IsmChatDelegateCleanupMixin {
     }
     try {
       IsmChatCallMeetingLiveness.clear();
+      IsmChatMarkUnreadCoordinator.reset();
       if (Get.isRegistered<IsmChatMqttController>()) {
         final mqttController = Get.find<IsmChatMqttController>();
         mqttController.mqttHelper

@@ -163,10 +163,13 @@ mixin IsmChatPageLifecycleInitializationMixin on GetxController {
   /// Remembers what was unread as [conversation] opens, before it is marked
   /// read, for the divider.
   void _resetUnreadDivider(IsmChatConversationModel? conversation) {
+    // Opening a chat reads it again after "Mark as unread".
+    IsmChatMarkUnreadCoordinator.resumeReads(conversation?.conversationId);
     _controller
       ..unreadAtOpen = conversation?.unreadMessagesCount ?? 0
       .._unreadThroughMessageId =
           conversation?.lastMessageDetails?.messageId.trim() ?? ''
+      .._unreadFromMessageId = conversation?.markedUnreadMessageId ?? ''
       .._unreadDividerKey = null
       .._unreadDividerPlaced = false
       .._unreadDividerAwaitsSync = true;

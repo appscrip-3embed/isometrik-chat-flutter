@@ -89,6 +89,20 @@ mixin IsmChatDelegateConversationMixin {
     );
   }
 
+  /// Marks a message unread for the signed-in user.
+  ///
+  /// Returns `true` when the server accepts the change.
+  Future<bool> markMessageUnread({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    if (!_conversationControllerReady('markMessageUnread')) return false;
+    return IsmChatMarkUnreadCoordinator.markUnread(
+      conversationId: conversationId,
+      messageId: messageId,
+    );
+  }
+
   /// Pins or unpins a conversation for the signed-in user.
   ///
   /// Returns `true` when the server accepts the change.

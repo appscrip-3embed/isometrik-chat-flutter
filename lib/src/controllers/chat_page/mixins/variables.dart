@@ -194,6 +194,10 @@ mixin IsmChatPageVariablesMixin on GetxController {
   /// list holds it (an earlier read can still miss the new messages).
   String _unreadThroughMessageId = '';
 
+  /// The message the user had marked as unread, if any: the divider goes
+  /// above it.
+  String _unreadFromMessageId = '';
+
   /// The row the unread divider sits above, fixed once placed.
   String? _unreadDividerKey;
   bool _unreadDividerPlaced = false;

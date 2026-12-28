@@ -818,6 +818,9 @@ enum IsmChatFocusMenuType {
   replyInThread,
   forward,
   save,
+
+  /// Only offered when the host adds [IsmChatFeature.markMessageUnread].
+  markUnread,
   delete;
 
   /// Localized UI label via [IsmChatL10n]. Prefer this over [toString] for display.
@@ -840,6 +843,8 @@ enum IsmChatFocusMenuType {
         return IsmChatStrings.focusMenuForward;
       case IsmChatFocusMenuType.save:
         return IsmChatStrings.save;
+      case IsmChatFocusMenuType.markUnread:
+        return IsmChatStrings.focusMenuMarkUnread;
       case IsmChatFocusMenuType.delete:
         return IsmChatStrings.delete;
     }
@@ -990,13 +995,22 @@ enum IsmChatFeature {
   /// pinned-first order (PATCH `/chat/conversation/pin`). **Opt-in:** omitted
   /// from [IsmChatPageProperties] default [features]; add explicitly. See
   /// `docs/PIN_CONVERSATION.md`.
-  pinConversation;
+  pinConversation,
+
+  /// "Mark as unread" on own and received messages (focus menu + PUT
+  /// `/chat/messages/unread`). **Opt-in:** omitted from
+  /// [IsmChatPageProperties] default [features]; add explicitly. See
+  /// `docs/MARK_UNREAD.md`.
+  markMessageUnread;
 }
 
 /// Chat-page features enabled when [IsmChatPageProperties.features] is omitted.
 List<IsmChatFeature> get ismChatDefaultPageFeatures => IsmChatFeature.values
     .where(
-      (f) => f != IsmChatFeature.edit && f != IsmChatFeature.pinConversation,
+      (f) =>
+          f != IsmChatFeature.edit &&
+          f != IsmChatFeature.pinConversation &&
+          f != IsmChatFeature.markMessageUnread,
     )
     .toList(growable: false);
 

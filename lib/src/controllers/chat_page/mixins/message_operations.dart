@@ -84,6 +84,12 @@ mixin IsmChatPageMessageOperationsMixin on GetxController {
       case IsmChatFocusMenuType.save:
         await _controller.saveMedia(message);
         break;
+      case IsmChatFocusMenuType.markUnread:
+        await IsmChatMarkUnreadCoordinator.markUnread(
+          conversationId: _controller.conversation?.conversationId ?? '',
+          messageId: message.messageId ?? '',
+        );
+        break;
       // Never in the menu any more; kept for host code that still calls it.
       // ignore: deprecated_member_use_from_same_package
       case IsmChatFocusMenuType.selectMessage:

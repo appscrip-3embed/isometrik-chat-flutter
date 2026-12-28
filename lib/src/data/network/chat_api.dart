@@ -132,6 +132,10 @@ class IsmChatAPI {
   /// POST: Mark all messages as read
   static String get readAllMessages => '$chatMessages/read';
 
+  /// Mark-as-unread endpoint.
+  /// PUT: Mark one message (and the ones after it) unread for this user
+  static String get markMessageUnread => '$chatMessages/unread';
+
   /// Delete messages for me endpoint.
   /// DELETE: Delete messages for current user only
   static String get deleteMessagesForMe => '$chatMessages/self';

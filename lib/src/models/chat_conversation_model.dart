@@ -114,7 +114,8 @@ class IsmChatConversationModel {
         // Missing means "unknown" (only the conversation list returns these),
         // so it must stay null and never read as unpinned.
         isPinned: map['isPinned'] as bool?,
-        pinnedAt: (map['pinnedAt'] as num?)?.toInt());
+        pinnedAt: (map['pinnedAt'] as num?)?.toInt(),
+        markedUnreadMessageId: map['markedUnreadMessageId'] as String?);
     if (model.lastMessageDetails?.action ==
         IsmChatActionEvents.conversationCreated.name) {
       return model.copyWith(unreadMessagesCount: 0);
@@ -270,6 +271,7 @@ class IsmChatConversationModel {
     this.searchableTags,
     this.selfChat,
     this.isPinned,
+    this.markedUnreadMessageId,
     this.pinnedAt,
   });
 
@@ -317,6 +319,10 @@ class IsmChatConversationModel {
   /// When the signed-in user pinned this conversation (epoch milliseconds).
   /// `null` unless [isPinned] is `true`.
   final int? pinnedAt;
+
+  /// The message the user marked as unread on this device, until the chat is
+  /// read again. Never sent by the server; kept in the local database.
+  final String? markedUnreadMessageId;
 
   /// See [selfChat].
   bool get isSelfChat => selfChat == true;
@@ -414,6 +420,7 @@ class IsmChatConversationModel {
       selfChat: selfChat,
       isPinned: isPinned,
       pinnedAt: pinnedAt,
+      markedUnreadMessageId: markedUnreadMessageId,
     );
   }
 
@@ -449,6 +456,7 @@ class IsmChatConversationModel {
     List<String>? userIds,
     bool? selfChat,
     bool? isPinned,
+    String? markedUnreadMessageId,
     int? pinnedAt,
   }) =>
       IsmChatConversationModel(
@@ -483,6 +491,10 @@ class IsmChatConversationModel {
         isPinned: isPinned ?? this.isPinned,
         // Unpinning also drops the pin time, which a null could not clear.
         pinnedAt: isPinned == false ? null : pinnedAt ?? this.pinnedAt,
+        // Pass '' to clear it, which a null could not.
+        markedUnreadMessageId: markedUnreadMessageId == ''
+            ? null
+            : markedUnreadMessageId ?? this.markedUnreadMessageId,
       );
 
   Map<String, dynamic> toMap() => {
@@ -521,13 +533,14 @@ class IsmChatConversationModel {
         'selfChat': selfChat,
         'isPinned': isPinned,
         'pinnedAt': pinnedAt,
+        'markedUnreadMessageId': markedUnreadMessageId,
       }.removeNullValues();
 
   String toJson() => json.encode(toMap());
 
   @override
   String toString() =>
-      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags, isPinned: $isPinned, pinnedAt: $pinnedAt)';
+      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags, isPinned: $isPinned, pinnedAt: $pinnedAt, markedUnreadMessageId: $markedUnreadMessageId)';
 
   @override
   bool operator ==(covariant IsmChatConversationModel other) {
@@ -562,6 +575,7 @@ class IsmChatConversationModel {
         other.pushNotifications == pushNotifications &&
         other.selfChat == selfChat &&
         other.isPinned == isPinned &&
+        other.markedUnreadMessageId == markedUnreadMessageId &&
         other.pinnedAt == pinnedAt &&
         other.messages == messages;
   }
@@ -595,6 +609,7 @@ class IsmChatConversationModel {
       pushNotifications.hashCode ^
       selfChat.hashCode ^
       isPinned.hashCode ^
+      markedUnreadMessageId.hashCode ^
       pinnedAt.hashCode ^
       userIds.hashCode ^
       messages.hashCode;

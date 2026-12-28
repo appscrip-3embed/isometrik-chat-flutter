@@ -29,6 +29,13 @@
 
 ### Added
 
+- **Mark as unread, opt-in** (`IsmChatFeature.markMessageUnread`): a message
+  menu item on own and received messages, and `IsmChat.i.markMessageUnread`.
+  The unread divider sits above that message when the chat is opened again.
+  See [docs/MARK_UNREAD.md](docs/MARK_UNREAD.md). Host apps with an
+  exhaustive `switch` on `IsmChatFocusMenuType` or `IsmChatFeature` need a
+  case for `markUnread` / `markMessageUnread`.
+
 - **Push device tokens** (replaces the FCM topic `chat-<userId>`; see
   [docs/PUSH_NOTIFICATIONS.md](docs/PUSH_NOTIFICATIONS.md)).
   `IsmChat.i.registerPushToken(token, appVersion:)`, `unregisterPushToken()`,

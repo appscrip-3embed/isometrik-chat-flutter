@@ -228,6 +228,8 @@ const Map<String, String> kIsmChatLocaleEn = {
   'focusMenuReply': 'Reply',
   'focusMenuForward': 'Forward',
   'focusMenuEdit': 'Edit',
+  'focusMenuMarkUnread': 'Mark as unread',
+  'markUnreadFailed': 'Unable to mark as unread',
   'editingMessage': 'Editing message',
   'messageEdited': 'edited',
   'editMessageFailed': 'Unable to edit message',
