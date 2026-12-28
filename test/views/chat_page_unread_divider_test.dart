@@ -27,9 +27,11 @@ void main() {
     required String newestId,
     required List<IsmChatMessageModel> stored,
     List<IsmChatMessageModel> server = const [],
+    String? markedId,
   }) async {
     final conv = directConversation().copyWith(
       unreadMessagesCount: unread,
+      markedUnreadMessageId: markedId,
       lastMessageDetails: LastMessageDetails(
         showInConversation: true,
         sentAt: 9000,
@@ -169,6 +171,24 @@ void main() {
 
     expect(find.byType(IsmChatUnreadDivider), findsNothing);
     expect(ctx.page.unreadDividerKey, isNull);
+  }, setUpApi: (api) => api.registerSendDefaults());
+
+  chatTestWidgets('sits above an own message marked as unread', (
+    tester,
+    ctx,
+  ) async {
+    final own = message(sentAt: 1150, body: 'own', messageId: 'own-1');
+    await openChat(
+      tester,
+      ctx,
+      // What the server may say when only own messages are left out.
+      unread: 0,
+      newestId: 'in-2',
+      stored: [mine, incoming(1), own, incoming(2)],
+      markedId: 'own-1',
+    );
+    expect(dividerAbove(own), findsOneWidget);
+    expect(find.text(IsmChatStrings.unreadMessagesLabel(2)), findsOneWidget);
   }, setUpApi: (api) => api.registerSendDefaults());
 
   chatTestWidgets('a long unread run scrolls up to it', (tester, ctx) async {

@@ -98,35 +98,42 @@ mixin IsmChatPageSendMessageLocationMixin {
     _controller.isreplying = false;
     _controller.chatInputController.clear();
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(locationMessage, IsmChatDbBox.pending);
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(locationMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(locationMessage, IsmChatDbBox.pending);
 
-      _controller.updateLastMessagOnCurrentTime(locationMessage);
+        _controller.updateLastMessagOnCurrentTime(locationMessage);
+      }
+
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      // Note: sendMessage is provided by send_message_core mixin
+      await _controller.sendMessage(
+        metaData: locationMessage.metaData,
+        deviceId: locationMessage.deviceId ?? '',
+        body: locationMessage.body,
+        customType: locationMessage.customType?.value ?? '',
+        createdAt: locationMessage.sentAt,
+        conversationId: locationMessage.conversationId ?? '',
+        messageType: locationMessage.messageType?.value ?? 0,
+        notificationBody: IsmChatStrings.sentLocation,
+        notificationTitle: notificationTitle,
+        attachments: locationMessage.attachments != null
+            ? [locationMessage.attachments!.first.toMap()]
+            : null,
+        isBroadcast: _controller.isBroadcast,
+        parentMessageId: locationMessage.parentMessageId,
+        localEcho: locationMessage,
+      );
+    } finally {
+      releaseSend();
     }
-
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    // Note: sendMessage is provided by send_message_core mixin
-    _controller.sendMessage(
-      metaData: locationMessage.metaData,
-      deviceId: locationMessage.deviceId ?? '',
-      body: locationMessage.body,
-      customType: locationMessage.customType?.value ?? '',
-      createdAt: locationMessage.sentAt,
-      conversationId: locationMessage.conversationId ?? '',
-      messageType: locationMessage.messageType?.value ?? 0,
-      notificationBody: IsmChatStrings.sentLocation,
-      notificationTitle: notificationTitle,
-      attachments: locationMessage.attachments != null
-          ? [locationMessage.attachments!.first.toMap()]
-          : null,
-      isBroadcast: _controller.isBroadcast,
-      parentMessageId: locationMessage.parentMessageId,
-      localEcho: locationMessage,
-    );
   }
 }
 

@@ -13,6 +13,7 @@ export 'media_image_provider.dart';
 export 'pending_media_store.dart';
 export 'config/config.dart';
 export 'conversation_pin_coordinator.dart';
+export 'mark_unread_coordinator.dart';
 export 'debouncer.dart';
 export 'enums.dart';
 export 'extensions/extensions.dart';

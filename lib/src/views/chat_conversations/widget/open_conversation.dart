@@ -35,6 +35,23 @@ class _IsmChatOpenConversationViewState
     });
   }
 
+  /// Whether the messages can be opened after the observer join call.
+  ///
+  /// Someone who already joined (a member, or an observer who never left) must
+  /// still get in, although the server can reject the repeated join.
+  bool _canOpenAfterJoin(
+    IsmChatConversationModel conversation,
+    IsmChatResponseModel? response,
+  ) {
+    final userId = IsmChatConfig.communicationConfig.userConfig.userId;
+    if (conversation.members?.any((e) => e.userId == userId) ?? false) {
+      return true;
+    }
+    if (response == null) return false;
+    return !response.hasError ||
+        const [400, 409, 422].contains(response.errorCode);
+  }
+
   @override
   Widget build(BuildContext context) => GetX<IsmChatConversationsController>(
         tag: IsmChat.i.chatListPageTag,
@@ -102,13 +119,14 @@ class _IsmChatOpenConversationViewState
                               var response = await controller.joinObserver(
                                   conversationId: data.conversationId ?? '',
                                   isLoading: true);
-                              if (response != null) {
+                              if (_canOpenAfterJoin(data, response)) {
                                 IsmChatProperties
-                                        .conversationProperties.onChatTap!(
-                                    IsmChatConfig
-                                            .kNavigatorKey.currentContext ??
-                                        IsmChatConfig.context,
-                                    data);
+                                    .conversationProperties.onChatTap
+                                    ?.call(
+                                        IsmChatConfig
+                                                .kNavigatorKey.currentContext ??
+                                            IsmChatConfig.context,
+                                        data);
                                 await controller.updateLocalConversation(data);
 
                                 if (IsmChatResponsive.isWeb(IsmChatConfig
@@ -129,9 +147,7 @@ class _IsmChatOpenConversationViewState
                                   chatPagecontroller.closeOverlay();
                                   // Defer initialization to allow UI to render first
                                   unawaited(Future.microtask(
-                                      () => chatPagecontroller.startInit(
-                                            isBroadcasts: true,
-                                          )));
+                                      chatPagecontroller.startInit));
                                   chatPagecontroller.messages.add(
                                     IsmChatMessageModel(
                                       body: '',
@@ -154,10 +170,24 @@ class _IsmChatOpenConversationViewState
                                     chatPagecontroller.messages,
                                   );
                                 } else {
+                                  if (!IsmChatUtility
+                                      .chatPageControllerRegistered) {
+                                    IsmChatPageBinding().dependencies();
+                                  }
+                                  // IsmChatOpenChatMessagePage does not load
+                                  // messages itself. startInit waits a frame,
+                                  // so the route is mounted before it writes.
+                                  unawaited(IsmChatUtility.chatPageController
+                                      .startInit());
                                   await IsmChatRoute.goToRoute(
                                     const IsmChatOpenChatMessagePage(),
                                   );
                                 }
+                              } else {
+                                await IsmChatUtility.showErrorDialog(
+                                  response?.userFacingApiErrorMessage() ??
+                                      IsmChatStrings.errorGeneric,
+                                );
                               }
                             },
                             leading: IsmChatImage.profile(

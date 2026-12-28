@@ -89,30 +89,37 @@ mixin IsmChatPageSendMessageContactMixin {
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(contactMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(contactMessage);
-    }
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(contactMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(contactMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(contactMessage);
+      }
 
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    // Note: sendMessage is provided by send_message_core mixin
-    _controller.sendMessage(
-      metaData: contactMessage.metaData,
-      deviceId: contactMessage.deviceId ?? '',
-      body: contactMessage.body,
-      customType: contactMessage.customType?.value ?? '',
-      createdAt: contactMessage.sentAt,
-      conversationId: contactMessage.conversationId ?? '',
-      messageType: contactMessage.messageType?.value ?? 0,
-      notificationBody: IsmChatStrings.sentContact,
-      notificationTitle: notificationTitle,
-      isBroadcast: _controller.isBroadcast,
-      parentMessageId: contactMessage.parentMessageId,
-      localEcho: contactMessage,
-    );
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      // Note: sendMessage is provided by send_message_core mixin
+      await _controller.sendMessage(
+        metaData: contactMessage.metaData,
+        deviceId: contactMessage.deviceId ?? '',
+        body: contactMessage.body,
+        customType: contactMessage.customType?.value ?? '',
+        createdAt: contactMessage.sentAt,
+        conversationId: contactMessage.conversationId ?? '',
+        messageType: contactMessage.messageType?.value ?? 0,
+        notificationBody: IsmChatStrings.sentContact,
+        notificationTitle: notificationTitle,
+        isBroadcast: _controller.isBroadcast,
+        parentMessageId: contactMessage.parentMessageId,
+        localEcho: contactMessage,
+      );
+    } finally {
+      releaseSend();
+    }
   }
 }

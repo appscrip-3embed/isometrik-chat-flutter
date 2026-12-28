@@ -804,6 +804,7 @@ mixin IsmChatConversationsConversationOperationsMixin on GetxController {
         final next = normalizedConversation.copyWith(
           isPinned: stored?.isPinned,
           pinnedAt: stored?.pinnedAt,
+          markedUnreadMessageId: stored?.markedUnreadMessageId,
         );
         final storedMessages = stored?.messages;
         if (storedMessages == null || storedMessages.isEmpty) {

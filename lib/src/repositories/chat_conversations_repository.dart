@@ -459,6 +459,35 @@ class IsmChatConversationsRepository {
     }
   }
 
+  /// Marks a message unread for the signed-in user
+  /// (`PUT /chat/messages/unread`). Returns whether the server accepted.
+  Future<bool> markMessageUnread({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    try {
+      final response = await _apiWrapper.put(
+        IsmChatAPI.markMessageUnread,
+        payload: {
+          'conversationId': conversationId,
+          'messageId': messageId,
+        },
+        headers: IsmChatUtility.tokenCommonHeader(),
+      );
+      return !response.hasError;
+    } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'markMessageUnread',
+        e,
+        st,
+        conversationId: conversationId,
+        messageId: messageId,
+      );
+      IsmChatLog.error('Mark message unread error $e', st);
+      return false;
+    }
+  }
+
   /// Pins or unpins a conversation for the signed-in user only
   /// (`PATCH /chat/conversation/pin`). The user comes from `userToken`.
   Future<IsmChatResponseModel?> updateConversationPin({

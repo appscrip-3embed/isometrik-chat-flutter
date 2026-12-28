@@ -14,6 +14,7 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/in_flight_sends.dart';
 import 'package:isometrik_chat_flutter/src/utilities/row_change_tracker.dart';
 import 'package:isometrik_chat_flutter/src/utilities/sdk_event_emitter.dart';
 import 'package:permission_handler/permission_handler.dart';

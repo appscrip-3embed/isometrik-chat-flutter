@@ -248,6 +248,15 @@ class IsmChatConversationsViewModel {
         isLoading: isLoading,
       );
 
+  Future<bool> markMessageUnread({
+    required String conversationId,
+    required String messageId,
+  }) async =>
+      await _repository.markMessageUnread(
+        conversationId: conversationId,
+        messageId: messageId,
+      );
+
   Future<IsmChatResponseModel?> updateConversationPin({
     required String conversationId,
     required bool isPinned,

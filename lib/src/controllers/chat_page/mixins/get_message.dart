@@ -185,7 +185,8 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     }
     final unread = _controller.unreadAtOpen;
     final messages = _controller.messages;
-    if (unread <= 0) {
+    final markedId = _controller._unreadFromMessageId;
+    if (unread <= 0 && markedId.isEmpty) {
       _controller._unreadDividerPlaced = true;
       return;
     }
@@ -197,7 +198,24 @@ mixin IsmChatPageGetMessageMixin on GetxController {
     IsmChatMessageModel? first;
     var counted = 0;
     var rowsBelow = 0;
-    for (var i = messages.length - 1; i >= 0 && counted < unread; i--) {
+    // Marked as unread by the user: exactly above that message, own or not.
+    final marked = markedId.isEmpty
+        ? -1
+        : messages.indexWhere((m) => m.messageId == markedId);
+    if (marked >= 0) {
+      first = messages[marked];
+      rowsBelow = messages.length - 1 - marked;
+      // The server count can leave out own messages.
+      _controller.unreadAtOpen = counted = IsmChatMarkUnreadCoordinator.countFrom(
+        messages,
+        markedId,
+        throughId: through,
+      );
+    } else if (markedId.isNotEmpty && !_controller.hasReachedOldestMessage) {
+      // On an older page: wait for it.
+      return;
+    }
+    for (var i = messages.length - 1; marked < 0 && i >= 0 && counted < unread; i--) {
       final message = messages[i];
       if (message.sentByMe ||
           message.customType == IsmChatCustomMessageType.date ||
@@ -1043,6 +1061,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
             isInvalidMessage: message.isInvalidMessage ?? false,
           ),
           unreadMessagesCount: 0,
+          markedUnreadMessageId: '',
         );
 
     final conversationController = IsmChatUtility.conversationController;
