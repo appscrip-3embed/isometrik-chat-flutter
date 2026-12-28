@@ -318,6 +318,9 @@ class IsmChatStrings {
   static String get focusMenuReply => IsmChatL10n.get('focusMenuReply');
   static String get focusMenuForward => IsmChatL10n.get('focusMenuForward');
   static String get focusMenuEdit => IsmChatL10n.get('focusMenuEdit');
+  static String get focusMenuMarkUnread =>
+      IsmChatL10n.get('focusMenuMarkUnread');
+  static String get markUnreadFailed => IsmChatL10n.get('markUnreadFailed');
   static String get editingMessage => IsmChatL10n.get('editingMessage');
   static String get messageEdited => IsmChatL10n.get('messageEdited');
   static String get editMessageFailed => IsmChatL10n.get('editMessageFailed');

@@ -14,19 +14,26 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     required String conversationId,
     required String messageId,
   }) async {
-    await _controller.viewModel.readMessage(
-      conversationId: conversationId,
-      messageId: messageId,
+    await IsmChatMarkUnreadCoordinator.read(
+      conversationId,
+      () => _controller.viewModel.readMessage(
+        conversationId: conversationId,
+        messageId: messageId,
+      ),
     );
   }
 
   /// Reads all messages in the conversation.
   Future<void> readAllMessages() async {
-    await _controller.viewModel.readAllMessages(
-      conversationId: _controller.conversation?.conversationId ?? '',
-      timestamp: _controller.messages.isNotEmpty
-          ? DateTime.now().millisecondsSinceEpoch
-          : _controller.conversation?.lastMessageSentAt ?? 0,
+    final conversationId = _controller.conversation?.conversationId ?? '';
+    await IsmChatMarkUnreadCoordinator.read(
+      conversationId,
+      () => _controller.viewModel.readAllMessages(
+        conversationId: conversationId,
+        timestamp: _controller.messages.isNotEmpty
+            ? DateTime.now().millisecondsSinceEpoch
+            : _controller.conversation?.lastMessageSentAt ?? 0,
+      ),
     );
   }
 
@@ -151,7 +158,8 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     return true;
   }
 
-  /// [conversation] with [lastMessage] as its preview and nothing unread.
+  /// [conversation] with [lastMessage] as its preview and nothing unread,
+  /// unless a message in it was marked unread.
   IsmChatConversationModel _withLastMessage(
     IsmChatConversationModel conversation,
     IsmChatMessageModel lastMessage,
@@ -166,9 +174,9 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
         (lastMessage.messageId ?? '').isEmpty) {
       // The send was confirmed before the chat page reloaded its row. Keep
       // the server id, or the list would show the message as still sending.
-      return conversation.copyWith(unreadMessagesCount: 0);
+      return IsmChatMarkUnreadCoordinator.afterRead(conversation, conversation);
     }
-    return conversation.copyWith(
+    final next = conversation.copyWith(
       lastMessageDetails: conversation.lastMessageDetails?.copyWith(
         audioOnly: lastMessage.audioOnly,
         meetingId: lastMessage.meetingId,
@@ -233,8 +241,8 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
         metaData: lastMessage.metaData,
         isInvalidMessage: lastMessage.isInvalidMessage,
       ),
-      unreadMessagesCount: 0,
     );
+    return IsmChatMarkUnreadCoordinator.afterRead(conversation, next);
   }
 
   /// Updates the unread message count for the conversation.
@@ -242,8 +250,10 @@ mixin IsmChatPageMessageManagementMixin on GetxController {
     final saved =
         await _controller.conversationController.updateConversationRow(
       conversationId: _controller.conversation?.conversationId ?? '',
-      show: (row) => row.copyWith(unreadMessagesCount: 0),
-      save: (stored) => stored?.copyWith(unreadMessagesCount: 0),
+      show: (row) => IsmChatMarkUnreadCoordinator.afterRead(row, row),
+      save: (stored) => stored == null
+          ? null
+          : IsmChatMarkUnreadCoordinator.afterRead(stored, stored),
     );
     if (saved != null) {
       await _controller.conversationController.getConversationsFromDB();

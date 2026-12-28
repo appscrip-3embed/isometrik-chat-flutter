@@ -68,6 +68,9 @@ mixin IsmChatPageUtilityMethodsMixin on GetxController {
   void addLocalOutgoingRow(IsmChatMessageModel message) {
     // Replying means the unread messages were seen.
     _controller._unreadDividerKey = null;
+    IsmChatMarkUnreadCoordinator.onOwnMessageSent(
+      _controller.conversation?.conversationId ?? '',
+    );
     if (IsmChatThreadCoordinator.isThreadTargetedEcho(message)) {
       final thread = IsmChatThreadController.instance;
       if (thread != null && thread.addLocalReply(message)) {

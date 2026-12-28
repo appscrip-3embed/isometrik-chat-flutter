@@ -428,104 +428,111 @@ mixin IsmChatPageSendMessageCoreMixin {
       return;
     }
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(textMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(textMessage);
-    }
-
-    if ([
-      IsmChatCustomMessageType.image,
-      IsmChatCustomMessageType.video
-    ].contains(textMessage.metaData?.replyMessage?.parentMessageMessageType)) {}
-
-    if (textMessage.metaData?.replyMessage != null) {
-      final replyMessage = textMessage.metaData?.replyMessage;
-      final isImageReply = replyMessage?.parentMessageMessageType ==
-          IsmChatCustomMessageType.image;
-      final isVideoReply = replyMessage?.parentMessageMessageType ==
-          IsmChatCustomMessageType.video;
-      if (isImageReply || isVideoReply) {
-        Uint8List? bytes;
-        String? parentMessageAttachmentUrl;
-        final isForceValidUrl =
-            replyMessage?.parentMessageAttachmentUrl?.isForceValidUrl ?? false;
-
-        if (isForceValidUrl == false) {
-          if (isImageReply) {
-            if ((replyMessage?.parentMessageAttachmentUrl ?? '')
-                .startsWith('blob')) {
-              bytes = await IsmChatBlob.blobUrlToBytes(
-                  replyMessage?.parentMessageAttachmentUrl ?? '');
-            } else {
-              bytes = await File(replyMessage?.parentMessageAttachmentUrl ?? '')
-                  .readAsBytes();
-            }
-          } else if (isVideoReply) {
-            bytes = (replyMessage?.parentMessageAttachmentUrl ?? '')
-                .strigToUnit8List;
-          }
-          final parentOutcome = await _controller.commonController
-              .postMediaUrlWithSameNameHandling(
-            conversationId: textMessage.conversationId ?? '',
-            nameWithExtension:
-                _controller.replayMessage?.attachments?.first.name ?? '',
-            mediaType: IsmChatMediaType.image.value,
-            mediaId: sentAt.toString(),
-            bytes: bytes ?? Uint8List(0),
-            isLoading: false,
-          );
-          parentMessageAttachmentUrl = parentOutcome?.presigned?.mediaUrl;
-        } else {
-          parentMessageAttachmentUrl = replyMessage?.parentMessageAttachmentUrl;
-        }
-
-        textMessage.metaData = textMessage.metaData?.copyWith(
-          replyMessage: replyMessage?.copyWith(
-            parentMessageAttachmentUrl: parentMessageAttachmentUrl,
-          ),
-        );
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(textMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(textMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(textMessage);
       }
+
+      if ([
+        IsmChatCustomMessageType.image,
+        IsmChatCustomMessageType.video
+      ].contains(textMessage.metaData?.replyMessage?.parentMessageMessageType)) {}
+
+      if (textMessage.metaData?.replyMessage != null) {
+        final replyMessage = textMessage.metaData?.replyMessage;
+        final isImageReply = replyMessage?.parentMessageMessageType ==
+            IsmChatCustomMessageType.image;
+        final isVideoReply = replyMessage?.parentMessageMessageType ==
+            IsmChatCustomMessageType.video;
+        if (isImageReply || isVideoReply) {
+          Uint8List? bytes;
+          String? parentMessageAttachmentUrl;
+          final isForceValidUrl =
+              replyMessage?.parentMessageAttachmentUrl?.isForceValidUrl ?? false;
+
+          if (isForceValidUrl == false) {
+            if (isImageReply) {
+              if ((replyMessage?.parentMessageAttachmentUrl ?? '')
+                  .startsWith('blob')) {
+                bytes = await IsmChatBlob.blobUrlToBytes(
+                    replyMessage?.parentMessageAttachmentUrl ?? '');
+              } else {
+                bytes = await File(replyMessage?.parentMessageAttachmentUrl ?? '')
+                    .readAsBytes();
+              }
+            } else if (isVideoReply) {
+              bytes = (replyMessage?.parentMessageAttachmentUrl ?? '')
+                  .strigToUnit8List;
+            }
+            final parentOutcome = await _controller.commonController
+                .postMediaUrlWithSameNameHandling(
+              conversationId: textMessage.conversationId ?? '',
+              nameWithExtension:
+                  _controller.replayMessage?.attachments?.first.name ?? '',
+              mediaType: IsmChatMediaType.image.value,
+              mediaId: sentAt.toString(),
+              bytes: bytes ?? Uint8List(0),
+              isLoading: false,
+            );
+            parentMessageAttachmentUrl = parentOutcome?.presigned?.mediaUrl;
+          } else {
+            parentMessageAttachmentUrl = replyMessage?.parentMessageAttachmentUrl;
+          }
+
+          textMessage.metaData = textMessage.metaData?.copyWith(
+            replyMessage: replyMessage?.copyWith(
+              parentMessageAttachmentUrl: parentMessageAttachmentUrl,
+            ),
+          );
+        }
+      }
+      final encrypted = IsmChatConfig.messageEncrypted ?? false;
+      // Backend always gets the original (unmasked) plaintext / ciphertext.
+      final apiPlainBody = IsmChatSensitiveContentMasker.resolveApiBody(
+        storedBody: textMessage.body,
+        metaData: textMessage.metaData,
+      );
+      var body = encrypted
+          ? IsmChatUtility.encryptMessage(
+              apiPlainBody,
+              conversationId,
+            )
+          : apiPlainBody;
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      // FCM preview: plaintext truncated when encrypted; full original otherwise.
+      final notificationBody = encrypted
+          ? IsmChatUtility.truncateNotificationBody(apiPlainBody)
+          : apiPlainBody;
+      await _controller.sendMessage(
+        isBroadcast: _controller.isBroadcast,
+        metaData: IsmChatSensitiveContentMasker.stripLocalUnmaskedFromMeta(
+          textMessage.metaData,
+        ),
+        deviceId: textMessage.deviceId ?? '',
+        body: body,
+        customType: textMessage.customType?.value ?? '',
+        createdAt: sentAt,
+        parentMessageId: textMessage.parentMessageId,
+        conversationId: textMessage.conversationId ?? '',
+        messageType: textMessage.messageType?.value ?? 0,
+        notificationBody: notificationBody,
+        notificationTitle: notificationTitle,
+        mentionedUsers:
+            _controller.userMentionedList.map((e) => e.toMap()).toList(),
+        sendPushNotification: pushNotifications,
+        encrypted: encrypted,
+      );
+    } finally {
+      releaseSend();
     }
-    final encrypted = IsmChatConfig.messageEncrypted ?? false;
-    // Backend always gets the original (unmasked) plaintext / ciphertext.
-    final apiPlainBody = IsmChatSensitiveContentMasker.resolveApiBody(
-      storedBody: textMessage.body,
-      metaData: textMessage.metaData,
-    );
-    var body = encrypted
-        ? IsmChatUtility.encryptMessage(
-            apiPlainBody,
-            conversationId,
-          )
-        : apiPlainBody;
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    // FCM preview: plaintext truncated when encrypted; full original otherwise.
-    final notificationBody = encrypted
-        ? IsmChatUtility.truncateNotificationBody(apiPlainBody)
-        : apiPlainBody;
-    _controller.sendMessage(
-      isBroadcast: _controller.isBroadcast,
-      metaData: IsmChatSensitiveContentMasker.stripLocalUnmaskedFromMeta(
-        textMessage.metaData,
-      ),
-      deviceId: textMessage.deviceId ?? '',
-      body: body,
-      customType: textMessage.customType?.value ?? '',
-      createdAt: sentAt,
-      parentMessageId: textMessage.parentMessageId,
-      conversationId: textMessage.conversationId ?? '',
-      messageType: textMessage.messageType?.value ?? 0,
-      notificationBody: notificationBody,
-      notificationTitle: notificationTitle,
-      mentionedUsers:
-          _controller.userMentionedList.map((e) => e.toMap()).toList(),
-      sendPushNotification: pushNotifications,
-      encrypted: encrypted,
-    );
   }
 
   /// Sends an "about text" message.
@@ -611,29 +618,36 @@ mixin IsmChatPageSendMessageCoreMixin {
     _controller.messages.add(aboutTextMessage);
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(aboutTextMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(aboutTextMessage);
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(aboutTextMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(aboutTextMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(aboutTextMessage);
+      }
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      await _controller.sendMessage(
+        isBroadcast: _controller.isBroadcast,
+        metaData: aboutTextMessage.metaData,
+        deviceId: aboutTextMessage.deviceId ?? '',
+        body: aboutTextMessage.body,
+        customType: aboutTextMessage.customType?.value ?? '',
+        createdAt: sentAt,
+        parentMessageId: aboutTextMessage.parentMessageId,
+        conversationId: aboutTextMessage.conversationId ?? '',
+        messageType: aboutTextMessage.messageType?.value ?? 0,
+        notificationBody: aboutTextMessage.body,
+        notificationTitle: notificationTitle,
+        sendPushNotification: pushNotifications,
+      );
+    } finally {
+      releaseSend();
     }
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    _controller.sendMessage(
-      isBroadcast: _controller.isBroadcast,
-      metaData: aboutTextMessage.metaData,
-      deviceId: aboutTextMessage.deviceId ?? '',
-      body: aboutTextMessage.body,
-      customType: aboutTextMessage.customType?.value ?? '',
-      createdAt: sentAt,
-      parentMessageId: aboutTextMessage.parentMessageId,
-      conversationId: aboutTextMessage.conversationId ?? '',
-      messageType: aboutTextMessage.messageType?.value ?? 0,
-      notificationBody: aboutTextMessage.body,
-      notificationTitle: notificationTitle,
-      sendPushNotification: pushNotifications,
-    );
   }
 
   /// Creates or retrieves a conversation.

@@ -129,33 +129,40 @@ mixin IsmChatConversationsStoryOperationsMixin on GetxController {
       ),
     );
 
-    await IsmChatConfig.dbWrapper?.saveMessage(
-      imageMessage,
-      IsmChatDbBox.pending,
-    );
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(imageMessage.conversationId, sentAt);
+    try {
+      await IsmChatConfig.dbWrapper?.saveMessage(
+        imageMessage,
+        IsmChatDbBox.pending,
+      );
 
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            userDetails.userName;
-    await _controller.commonController.sendMessage(
-      showInConversation: true,
-      encrypted: IsmChatConfig.messageEncrypted ?? false,
-      events: {
-        'updateUnreadCount': true,
-        'sendPushNotification': sendPushNotification
-      },
-      body: imageMessage.body,
-      conversationId: imageMessage.conversationId ?? '',
-      createdAt: sentAt,
-      deviceId: imageMessage.deviceId ?? '',
-      messageType: imageMessage.messageType?.value ?? 0,
-      notificationBody: IsmChatStrings.sentImage,
-      notificationTitle: notificationTitle,
-      attachments: [imageMessage.attachments?.first.toMap() ?? {}],
-      customType: imageMessage.customType?.value ?? '',
-      metaData: imageMessage.metaData,
-      parentMessageId: imageMessage.parentMessageId,
-      isUpdateMesage: true,
-    );
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              userDetails.userName;
+      await _controller.commonController.sendMessage(
+        showInConversation: true,
+        encrypted: IsmChatConfig.messageEncrypted ?? false,
+        events: {
+          'updateUnreadCount': true,
+          'sendPushNotification': sendPushNotification
+        },
+        body: imageMessage.body,
+        conversationId: imageMessage.conversationId ?? '',
+        createdAt: sentAt,
+        deviceId: imageMessage.deviceId ?? '',
+        messageType: imageMessage.messageType?.value ?? 0,
+        notificationBody: IsmChatStrings.sentImage,
+        notificationTitle: notificationTitle,
+        attachments: [imageMessage.attachments?.first.toMap() ?? {}],
+        customType: imageMessage.customType?.value ?? '',
+        metaData: imageMessage.metaData,
+        parentMessageId: imageMessage.parentMessageId,
+        isUpdateMesage: true,
+      );
+    } finally {
+      releaseSend();
+    }
   }
 }

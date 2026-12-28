@@ -1143,9 +1143,12 @@ class IsmChatMqttController extends GetxController
     required String conversationId,
     required String messageId,
   }) async {
-    await _viewModel.readSingleMessage(
-      conversationId: conversationId,
-      messageId: messageId,
+    await IsmChatMarkUnreadCoordinator.read(
+      conversationId,
+      () => _viewModel.readSingleMessage(
+        conversationId: conversationId,
+        messageId: messageId,
+      ),
     );
   }
 }

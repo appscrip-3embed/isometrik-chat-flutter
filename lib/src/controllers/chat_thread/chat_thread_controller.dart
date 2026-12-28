@@ -4,6 +4,7 @@ import 'package:camera/camera.dart' show XFile;
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
+import 'package:isometrik_chat_flutter/src/utilities/in_flight_sends.dart';
 import 'package:isometrik_chat_flutter/src/utilities/composer_keyboard.dart';
 
 /// Reactive state + actions for one open thread (Slack-style replies).
@@ -840,8 +841,10 @@ class IsmChatThreadController extends GetxController {
     }
     // Queue it like a channel message so a dropped connection retries it from
     // [IsmChatConversationsController.sendPendingMessgae] instead of losing it.
-    await _queuePendingReply(pending);
+    // Held before that save, so a flush cannot send it as well.
+    final releaseSend = IsmChatInFlightSends.hold(convId, pending.sentAt);
     try {
+      await _queuePendingReply(pending);
       final result = await _viewModel.sendThreadReply(
         conversationId: convId,
         parentMessageId: parentMessageId,
@@ -908,6 +911,7 @@ class IsmChatThreadController extends GetxController {
       }
       return true;
     } finally {
+      releaseSend();
       _isSending.value = false;
     }
   }

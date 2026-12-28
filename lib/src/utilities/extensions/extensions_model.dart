@@ -1949,6 +1949,29 @@ extension MentionMessage on IsmChatMessageModel {
       customType != IsmChatCustomMessageType.deletedForEveryone &&
       (messageId ?? '').trim().isNotEmpty;
 
+  /// Own or received, on the server, not deleted and not a status row.
+  bool get isEligibleForMarkUnread =>
+      (messageId ?? '').trim().isNotEmpty &&
+      !IsmChatMessageModel.isGroupSystemActorCustomType(customType) &&
+      !const [
+        IsmChatCustomMessageType.date,
+        IsmChatCustomMessageType.block,
+        IsmChatCustomMessageType.unblock,
+        IsmChatCustomMessageType.conversationCreated,
+        IsmChatCustomMessageType.deletedForMe,
+        IsmChatCustomMessageType.deletedForEveryone,
+      ].contains(customType);
+
+  /// Whether **Mark as unread** may appear in the long-press focus menu.
+  /// Channel only: not in broadcasts or the thread panel.
+  bool get canShowMarkUnreadInFocusMenu =>
+      IsmChatMarkUnreadCoordinator.isEnabled &&
+      isEligibleForMarkUnread &&
+      metaData?.isBroadCastMessage != true &&
+      !(IsmChatUtility.chatPageControllerRegistered &&
+          IsmChatUtility.chatPageController.isBroadcast) &&
+      !IsmChatThreadCoordinator.isMessageInOpenThreadPanel(this);
+
   /// True when this message is in the open chat and the signed-in user has
   /// left or been removed from that group, so Reply / Reply in thread are off.
   ///
@@ -2048,6 +2071,9 @@ extension MentionMessage on IsmChatMessageModel {
 
     if (!canShowEditInFocusMenu) {
       menu.remove(IsmChatFocusMenuType.edit);
+    }
+    if (!canShowMarkUnreadInFocusMenu) {
+      menu.remove(IsmChatFocusMenuType.markUnread);
     }
 
     return menu;

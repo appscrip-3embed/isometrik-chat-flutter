@@ -11,13 +11,6 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
   IsmChatConversationsController get _controller =>
       this as IsmChatConversationsController;
 
-  /// Pending rows being retried right now, keyed `conversationId:sentAt`.
-  ///
-  /// A reconnect fires several connectivity events, and opening a chat also
-  /// flushes. A media retry uploads before it sends, so without this guard
-  /// two flushes would both upload and both send the same row.
-  static final Set<String> _retryingPendingKeys = <String>{};
-
   /// Attachment types whose bytes must be uploaded before the message is sent.
   static const Set<IsmChatMediaType> _uploadableAttachmentTypes = {
     IsmChatMediaType.image,
@@ -53,8 +46,14 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
             '';
 
     for (final x in messages.values) {
-      final key = '${x.conversationId}:${x.sentAt}';
-      if (!_retryingPendingKeys.add(key)) {
+      // Skip rows that a live send or another flush is sending: a reconnect
+      // fires several events, and a live row is pending until it is posted.
+      final claimed = IsmChatInFlightSends.tryClaim(
+        x.conversationId,
+        x.sentAt,
+        onReleased: () => _flushAfterLiveSend(x.conversationId ?? ''),
+      );
+      if (!claimed) {
         continue;
       }
       try {
@@ -73,9 +72,21 @@ mixin IsmChatConversationsPendingMessagesMixin on GetxController {
         // One bad row (missing file, bad bytes) must not block the rest.
         IsmChatLog.error(e, st);
       } finally {
-        _retryingPendingKeys.remove(key);
+        IsmChatInFlightSends.releaseClaim(x.conversationId, x.sentAt);
       }
     }
+  }
+
+  /// Runs the flush that skipped a row of [conversationId] during its live
+  /// send. Does nothing when that send succeeded: the row is gone by then.
+  void _flushAfterLiveSend(String conversationId) {
+    if (conversationId.isEmpty || _controller.isClosed) return;
+    unawaited(
+      sendPendingMessgae(conversationId: conversationId)
+          .catchError((Object e, StackTrace st) {
+        IsmChatLog.error('Flushing pending messages failed: $e', st);
+      }),
+    );
   }
 
   Future<void> _retryPendingMessage(

@@ -170,12 +170,14 @@ mixin IsmChatMqttEventMessageHandlersMixin {
             conversationId) {
       IsmChatUtility.chatPageController.bumpMessagesGeneration();
     }
-    // The chat open beside the list (web) has nothing unread.
+    // The chat open beside the list (web) has nothing unread, unless a message
+    // in it was marked unread.
     int unreadAfter(IsmChatConversationModel row) {
       final isOpenBesideList = IsmChatResponsive.isWeb(
             IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
           ) &&
-          _isChatOpen(conversationId);
+          _isChatOpen(conversationId) &&
+          !IsmChatMarkUnreadCoordinator.isReadPaused(conversationId);
       return isOpenBesideList ? 0 : (row.unreadMessagesCount ?? 0) + 1;
     }
 

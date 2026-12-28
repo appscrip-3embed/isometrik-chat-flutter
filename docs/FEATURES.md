@@ -501,9 +501,15 @@ enum IsmChatFeature {
   giphyPicker,        // ✅ Supported
   threadReply,        // ✅ Supported (needs IsmChatConfig.threadsEnabled)
   edit,               // ✅ Opt-in — add to `features`; see docs/EDIT_MESSAGE.md
+  markMessageUnread,  // ✅ Opt-in — add to `features`; see docs/MARK_UNREAD.md
   // mediaDownload,   // 📝 Planned (commented out)
 }
 ```
+
+### Mark as unread ✅ (opt-in)
+
+**Gate:** `IsmChatFeature.markMessageUnread` (excluded from default `IsmChatPageProperties.features`)  
+**Docs:** [MARK_UNREAD.md](./MARK_UNREAD.md)
 
 ### Edit message ✅ (opt-in)
 

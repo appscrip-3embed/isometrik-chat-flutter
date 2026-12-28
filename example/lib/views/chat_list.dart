@@ -167,6 +167,7 @@ class ChatList extends StatelessWidget {
                   ...ismChatDefaultPageFeatures,
                   IsmChatFeature.edit,
                   IsmChatFeature.pinConversation,
+                  IsmChatFeature.markMessageUnread,
                 ],
                 // Configure the interval for periodic conversation details API calls
                 // Default is 1 minute. You can customize it as needed:

@@ -64,7 +64,10 @@ mixin IsmChatMqttEventBroadcastMixin {
                     (IsmChatUtility.chatPageControllerRegistered &&
                         IsmChatUtility.chatPageController.conversation
                                 ?.conversationId ==
-                            actionModel.conversationId)
+                            actionModel.conversationId) &&
+                    !IsmChatMarkUnreadCoordinator.isReadPaused(
+                      actionModel.conversationId,
+                    )
                 ? 0
                 : (conversation.unreadMessagesCount ?? 0) + 1,
             lastMessageDetails: conversation.lastMessageDetails?.copyWith(
