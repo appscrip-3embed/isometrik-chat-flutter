@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -649,6 +650,28 @@ class _PopupMenuWidget extends StatelessWidget {
               ),
             ),
           if (IsmChatProperties.chatPageProperties.features
+              .contains(IsmChatFeature.markConversationUnread)) ...[
+            PopupMenuItem(
+              value: 7,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.mark_chat_unread_outlined,
+                    color: IsmChatConfig
+                            .chatTheme.chatPageHeaderTheme?.iconColor ??
+                        IsmChatConfig.chatTheme.primaryColor,
+                  ),
+                  IsmChatDimens.boxWidth8,
+                  Text(
+                    IsmChatStrings.markAsUnread,
+                    style: IsmChatConfig
+                        .chatTheme.chatPageHeaderTheme?.popupLableStyle,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (IsmChatProperties.chatPageProperties.features
               .contains(IsmChatFeature.clearChat)) ...[
             PopupMenuItem(
               value: 4,
@@ -750,6 +773,8 @@ class _PopupMenuWidget extends StatelessWidget {
                   IsRenderChatPageScreen.none;
             }
             controller.startMessageSearch();
+          } else if (value == 7) {
+            unawaited(controller.markConversationUnread());
           } else {
             IsmChatProperties.chatPageProperties.header?.popupItems
                 ?.call(context, controller.conversation)[value - 6]

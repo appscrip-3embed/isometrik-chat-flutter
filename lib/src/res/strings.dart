@@ -72,6 +72,7 @@ class IsmChatStrings {
   static String get boradcastMessge => IsmChatL10n.get('boradcastMessge');
   static String get newBroadCast => IsmChatL10n.get('newBroadCast');
   static String get clearChat => IsmChatL10n.get('clearChat');
+  static String get markAsUnread => IsmChatL10n.get('markAsUnread');
   static String get clearAllMessages => IsmChatL10n.get('clearAllMessages');
   static String get chatClearedSuccessfully =>
       IsmChatL10n.get('chatClearedSuccessfully');

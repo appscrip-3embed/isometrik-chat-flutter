@@ -15,8 +15,10 @@ mixin IsmChatPageEditMessageMixin on GetxController {
       ..editingMessage = message
       ..isEditing = true
       ..chatInputController.value = TextEditingValue(
-        text: message.body,
-        selection: TextSelection.collapsed(offset: message.body.length),
+        text: message.editableComposerText,
+        selection: TextSelection.collapsed(
+          offset: message.editableComposerText.length,
+        ),
       )
       ..showSendButton = true
       ..focusComposer()
@@ -76,7 +78,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
     if (!original.canShowEditInFocusMenu) {
       return false;
     }
-    if (plainBody == original.body.trim()) {
+    if (plainBody == original.editableComposerText.trim()) {
       return false;
     }
 
@@ -87,10 +89,23 @@ mixin IsmChatPageEditMessageMixin on GetxController {
     _controller.isMessageSent = true;
     final encrypted = IsmChatConfig.messageEncrypted ?? false;
     final encryptionId = _encryptionIdForEdit(original);
-    final apiBody = encrypted
-        ? IsmChatUtility.encryptMessage(plainBody, encryptionId)
+    final mediaType = _attachmentMediaTypeForEdit(original);
+    final wireBodyPlain = mediaType != null
+        ? IsmChatUtility.outboundAttachmentBody(
+            plainBody,
+            mediaType: mediaType,
+          )
         : plainBody;
+    final apiBody = encrypted
+        ? IsmChatUtility.encryptMessage(wireBodyPlain, encryptionId)
+        : wireBodyPlain;
     final tags = textEditSearchableTags(plainBody);
+    final onlyEmoji = IsmChatUtility.isOnlyEmoji(plainBody);
+    final nextMeta =
+        _metaDataAfterTextEdit(original, plainBody, onlyEmoji: onlyEmoji);
+    final metaPayload = mediaType != null
+        ? _wireMetaPayloadForCaptionEdit(nextMeta, plainBody, onlyEmoji)
+        : null;
 
     try {
       final ok = await _controller.viewModel.editMessageText(
@@ -99,6 +114,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
         body: apiBody,
         searchableTags: tags,
         isLoading: false,
+        metaData: metaPayload,
       );
       if (!ok) {
         IsmChatUtility.showToast(IsmChatStrings.editMessageFailed);
@@ -106,12 +122,10 @@ mixin IsmChatPageEditMessageMixin on GetxController {
       }
 
       final updated = original.copyWith(
-        body: plainBody,
+        body: wireBodyPlain,
         searchableTags: tags,
         messageUpdated: true,
-        metaData: original.metaData?.copyWith(
-          isOnelyEmoji: IsmChatUtility.isOnlyEmoji(plainBody),
-        ),
+        metaData: nextMeta,
       );
       await _applyLocalMessageEdit(updated);
       return true;
@@ -163,7 +177,7 @@ mixin IsmChatPageEditMessageMixin on GetxController {
     );
 
     IsmChatThreadController.applyMessageDetailsUpdate(updated);
-    unawaited(_controller.getMessagesFromDB(conversationId));
+    await IsmChatConfig.dbWrapper?.saveMessage(updated);
     if (IsmChatUtility.conversationControllerRegistered) {
       unawaited(
         IsmChatUtility.conversationController.getConversationsFromDB(),
@@ -174,5 +188,57 @@ mixin IsmChatPageEditMessageMixin on GetxController {
   /// Applies a remote edit (MQTT or host). Reuse from MQTT mixin.
   Future<void> applyMessageEditFromRemote(IsmChatMessageModel updated) async {
     await _applyLocalMessageEdit(updated);
+  }
+
+  IsmChatMetaData? _metaDataAfterTextEdit(
+    IsmChatMessageModel original,
+    String plainBody, {
+    required bool onlyEmoji,
+  }) {
+    const captionEditableTypes = {
+      IsmChatCustomMessageType.image,
+      IsmChatCustomMessageType.video,
+      IsmChatCustomMessageType.file,
+    };
+    if (captionEditableTypes.contains(original.customType)) {
+      final base = original.metaData ?? IsmChatMetaData();
+      return base.copyWith(
+        captionMessage: plainBody,
+        isOnelyEmoji: onlyEmoji,
+      );
+    }
+    return original.metaData?.copyWith(isOnelyEmoji: onlyEmoji);
+  }
+
+  /// PATCH payload for attachment captions.
+  ///
+  /// [IsmChatMetaData.toMap] ends with `customMetaData`, which can still hold an
+  /// old `captionMessage` and overwrite the fresh caption we just set.
+  Map<String, dynamic> _wireMetaPayloadForCaptionEdit(
+    IsmChatMetaData? meta,
+    String plainBody,
+    bool onlyEmoji,
+  ) {
+    final map = Map<String, dynamic>.from(meta?.toMap() ?? const {});
+    map['captionMessage'] = plainBody;
+    map['isOnelyEmoji'] = onlyEmoji;
+    return map;
+  }
+
+  IsmChatMediaType? _attachmentMediaTypeForEdit(IsmChatMessageModel message) {
+    switch (message.customType) {
+      case IsmChatCustomMessageType.image:
+        return message.isGifMessage
+            ? IsmChatMediaType.gif
+            : message.isStickerMessage
+                ? IsmChatMediaType.sticker
+                : IsmChatMediaType.image;
+      case IsmChatCustomMessageType.video:
+        return IsmChatMediaType.video;
+      case IsmChatCustomMessageType.file:
+        return IsmChatMediaType.file;
+      default:
+        return null;
+    }
   }
 }

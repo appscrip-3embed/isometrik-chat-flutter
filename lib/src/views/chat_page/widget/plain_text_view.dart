@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
@@ -62,35 +64,74 @@ class IsmChatPlainTextView extends StatelessWidget {
       ),
       body: SafeArea(
         child: SelectionArea(
-          child: ListView.builder(
+          // Match web `.code-scroll`: monospace lines keep column alignment
+          // (ASCII tables); long lines scroll horizontally instead of wrapping.
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: IsmChatDimens.edgeInsets16,
-            itemCount: lines.length,
-            itemBuilder: (_, index) => Padding(
-              padding: EdgeInsets.only(bottom: IsmChatDimens.four),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SelectionContainer.disabled(
-                    child: SizedBox(
-                      width: gutterWidth,
-                      child: Text(
-                        '${index + 1}',
-                        textAlign: TextAlign.right,
-                        style: theme.lineNumberTextStyle,
+            child: SizedBox(
+              width: _contentMinWidth(context, lines, theme.codeTextStyle),
+              child: ListView.builder(
+                shrinkWrap: true,
+                physics: const ClampingScrollPhysics(),
+                itemCount: lines.length,
+                itemBuilder: (_, index) => Padding(
+                  padding: EdgeInsets.only(bottom: IsmChatDimens.four),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SelectionContainer.disabled(
+                        child: SizedBox(
+                          width: gutterWidth,
+                          child: Text(
+                            '${index + 1}',
+                            textAlign: TextAlign.right,
+                            style: theme.lineNumberTextStyle,
+                          ),
+                        ),
                       ),
-                    ),
+                      IsmChatDimens.boxWidth16,
+                      Expanded(
+                        child: Text(
+                          lines[index],
+                          style: theme.codeTextStyle,
+                          softWrap: false,
+                          overflow: TextOverflow.clip,
+                        ),
+                      ),
+                    ],
                   ),
-                  IsmChatDimens.boxWidth16,
-                  Expanded(
-                    child: Text(lines[index], style: theme.codeTextStyle),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// At least viewport width so short blocks still use the full screen; wider
+  /// when any line is longer (tables pasted from web).
+  static double _contentMinWidth(
+    BuildContext context,
+    List<String> lines,
+    TextStyle style,
+  ) {
+    final viewport = MediaQuery.sizeOf(context).width;
+    final scaler = MediaQuery.textScalerOf(context);
+    var maxLine = 0.0;
+    for (final line in lines) {
+      final painter = TextPainter(
+        text: TextSpan(text: line, style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      if (painter.width > maxLine) maxLine = painter.width;
+      painter.dispose();
+    }
+    const gutterPad = 16.0;
+    return math.max(viewport, maxLine + gutterPad);
   }
 
   /// Width of the widest line number, so the text column lines up.

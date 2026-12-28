@@ -44,12 +44,23 @@ void main() {
     expect(m.focusMenuList, isNot(contains(IsmChatFocusMenuType.edit)));
   });
 
-  test('hidden for receiver and non-text', () {
+  test('hidden for receiver; image caption editable for sender', () {
     expect(eligible(sentByMe: false).canShowEditInFocusMenu, isFalse);
     expect(
       message(
         customType: IsmChatCustomMessageType.image,
         sentAt: DateTime.now().millisecondsSinceEpoch,
+        sentByMe: true,
+        messageId: 'img-1',
+      ).canShowEditInFocusMenu,
+      isTrue,
+    );
+    expect(
+      message(
+        customType: IsmChatCustomMessageType.audio,
+        sentAt: DateTime.now().millisecondsSinceEpoch,
+        sentByMe: true,
+        messageId: 'aud-1',
       ).canShowEditInFocusMenu,
       isFalse,
     );
@@ -75,6 +86,23 @@ void main() {
           .canShowEditInFocusMenu,
       isFalse,
     );
+  });
+
+  test('attachmentDisplayCaption prefers metadata then body', () {
+    final withMeta = message(
+      customType: IsmChatCustomMessageType.image,
+      body: 'visible in list',
+      metaData: IsmChatMetaData(caption: 'old meta'),
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    expect(withMeta.attachmentDisplayCaption, 'old meta');
+
+    final bodyOnly = message(
+      customType: IsmChatCustomMessageType.image,
+      body: 'caption from body',
+      sentAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    expect(bodyOnly.attachmentDisplayCaption, 'caption from body');
   });
 
   test('hidden after 15 minutes', () {
