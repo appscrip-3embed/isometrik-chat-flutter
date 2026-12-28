@@ -121,27 +121,34 @@ mixin IsmChatPageSendMessageAudioMixin {
     _controller.addLocalOutgoingRow(audioMessage);
     unawaited(_controller.scrollDown());
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(audioMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(audioMessage);
-    }
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(audioMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(audioMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(audioMessage);
+      }
 
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    // Note: ismPostMediaUrl is provided by send_message_media mixin
-    await _controller.ismPostMediaUrl(
-      imageAndFile: true,
-      bytes: bytes,
-      createdAt: sentAt,
-      ismChatChatMessageModel: audioMessage,
-      mediaId: sentAt.toString(),
-      mediaType: IsmChatMediaType.audio.value,
-      nameWithExtension: nameWithExtension ?? '',
-      notificationBody: IsmChatStrings.sentAudio,
-      notificationTitle: notificationTitle,
-    );
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      // Note: ismPostMediaUrl is provided by send_message_media mixin
+      await _controller.ismPostMediaUrl(
+        imageAndFile: true,
+        bytes: bytes,
+        createdAt: sentAt,
+        ismChatChatMessageModel: audioMessage,
+        mediaId: sentAt.toString(),
+        mediaType: IsmChatMediaType.audio.value,
+        nameWithExtension: nameWithExtension ?? '',
+        notificationBody: IsmChatStrings.sentAudio,
+        notificationTitle: notificationTitle,
+      );
+    } finally {
+      releaseSend();
+    }
   }
 }

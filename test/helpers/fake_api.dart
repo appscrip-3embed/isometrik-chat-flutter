@@ -7,11 +7,12 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 /// A canned HTTP response used by [FakeChatApi].
 class FakeResponse {
-  const FakeResponse(this.body, {this.status = 200, this.delay});
+  const FakeResponse(this.body, {this.status = 200, this.delay, this.error});
 
   /// Encodes [json] as the response body.
   FakeResponse.json(Object? json, {this.status = 200, this.delay})
-      : body = jsonEncode(json);
+      : body = jsonEncode(json),
+        error = null;
 
   final String body;
   final int status;
@@ -19,6 +20,10 @@ class FakeResponse {
   /// Optional artificial latency. Use with a short
   /// `IsmChatApiWrapper(timeout: ...)` to exercise the timeout branch.
   final Duration? delay;
+
+  /// Thrown after [delay] instead of answering: a connection that drops while
+  /// the request is in progress.
+  final Object? error;
 }
 
 /// One HTTP request captured by [FakeChatApi].
@@ -116,6 +121,7 @@ class FakeChatApi {
         if (response.delay != null) {
           await Future<void>.delayed(response.delay!);
         }
+        if (response.error != null) throw response.error!;
         return http.Response(response.body, response.status,
             request: request);
       });

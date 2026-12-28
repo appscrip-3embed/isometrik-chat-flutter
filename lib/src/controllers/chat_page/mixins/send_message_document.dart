@@ -206,58 +206,65 @@ mixin IsmChatPageSendMessageDocumentMixin {
     _controller.addLocalOutgoingRow(documentMessage);
     unawaited(_controller.scrollDown());
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(documentMessage);
-    }
-
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-
-    final outgoingAttachments = <Map<String, dynamic>>[];
-    // One progress for all the files, sized up front.
-    final upload = IsmChatUploads.begin(sentAt)
-      ..expect(
-        localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
-      );
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(documentMessage.conversationId, sentAt);
     try {
-      for (var i = 0; i < files.length; i++) {
-        final file = files[i];
-        final map = await _uploadDocumentAttachmentMap(
-          conversationId: conversationId,
-          file: file,
-          mediaId: localAttachments[i].mediaId ?? '${sentAt}_$i',
-          upload: upload,
-        );
-        if (map == null || upload.isCancelled) {
-          _markMultipleDocumentUploadFailed(sentAt);
-          return;
-        }
-        outgoingAttachments.add(map);
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(documentMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(documentMessage);
       }
-    } finally {
-      // The files are up; posting the message can no longer be cancelled.
-      IsmChatUploads.end(upload);
-    }
 
-    await _controller.sendMessage(
-      body: body,
-      conversationId: conversationId,
-      createdAt: sentAt,
-      deviceId: documentMessage.deviceId ?? '',
-      messageType: documentMessage.messageType?.value ?? 0,
-      notificationBody: IsmChatStrings.sentDoc,
-      notificationTitle: notificationTitle,
-      attachments: outgoingAttachments,
-      customType: IsmChatCustomMessageType.multipleAttachments.value,
-      metaData: documentMessage.metaData,
-      isBroadcast: _controller.isBroadcast,
-      localEcho: documentMessage,
-    );
-    _clearMultipleDocumentUploadState(sentAt);
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+
+      final outgoingAttachments = <Map<String, dynamic>>[];
+      // One progress for all the files, sized up front.
+      final upload = IsmChatUploads.begin(sentAt)
+        ..expect(
+          localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
+        );
+      try {
+        for (var i = 0; i < files.length; i++) {
+          final file = files[i];
+          final map = await _uploadDocumentAttachmentMap(
+            conversationId: conversationId,
+            file: file,
+            mediaId: localAttachments[i].mediaId ?? '${sentAt}_$i',
+            upload: upload,
+          );
+          if (map == null || upload.isCancelled) {
+            _markMultipleDocumentUploadFailed(sentAt);
+            return;
+          }
+          outgoingAttachments.add(map);
+        }
+      } finally {
+        // The files are up; posting the message can no longer be cancelled.
+        IsmChatUploads.end(upload);
+      }
+
+      await _controller.sendMessage(
+        body: body,
+        conversationId: conversationId,
+        createdAt: sentAt,
+        deviceId: documentMessage.deviceId ?? '',
+        messageType: documentMessage.messageType?.value ?? 0,
+        notificationBody: IsmChatStrings.sentDoc,
+        notificationTitle: notificationTitle,
+        attachments: outgoingAttachments,
+        customType: IsmChatCustomMessageType.multipleAttachments.value,
+        metaData: documentMessage.metaData,
+        isBroadcast: _controller.isBroadcast,
+        localEcho: documentMessage,
+      );
+      _clearMultipleDocumentUploadState(sentAt);
+    } finally {
+      releaseSend();
+    }
   }
 
   void _clearMultipleDocumentUploadState(int createdAt) {
@@ -583,32 +590,39 @@ mixin IsmChatPageSendMessageDocumentMixin {
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(documentMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(documentMessage);
-    }
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(documentMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(documentMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(documentMessage);
+      }
 
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    // Note: ismPostMediaUrl is provided by send_message_media mixin
-    await _controller.ismPostMediaUrl(
-      imageAndFile: false,
-      body: source.body,
-      createdAt: sentAt,
-      ismChatChatMessageModel: documentMessage,
-      mediaId: mediaId,
-      mediaType: IsmChatMediaType.file.value,
-      nameWithExtension: nameWithExtension,
-      notificationBody: IsmChatStrings.sentDoc,
-      notificationTitle: notificationTitle,
-      thumbnailNameWithExtension: thumbnailNameWithExtension,
-      thumbnailMediaId: thumbnailMediaId,
-      thumbnailBytes: thumbnailBytes,
-      thumbanilMediaType: IsmChatMediaType.image.value,
-      skipThumbnail: thumbnailBytes == null || thumbnailBytes.isEmpty,
-    );
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      // Note: ismPostMediaUrl is provided by send_message_media mixin
+      await _controller.ismPostMediaUrl(
+        imageAndFile: false,
+        body: source.body,
+        createdAt: sentAt,
+        ismChatChatMessageModel: documentMessage,
+        mediaId: mediaId,
+        mediaType: IsmChatMediaType.file.value,
+        nameWithExtension: nameWithExtension,
+        notificationBody: IsmChatStrings.sentDoc,
+        notificationTitle: notificationTitle,
+        thumbnailNameWithExtension: thumbnailNameWithExtension,
+        thumbnailMediaId: thumbnailMediaId,
+        thumbnailBytes: thumbnailBytes,
+        thumbanilMediaType: IsmChatMediaType.image.value,
+        skipThumbnail: thumbnailBytes == null || thumbnailBytes.isEmpty,
+      );
+    } finally {
+      releaseSend();
+    }
   }
 }

@@ -174,104 +174,121 @@ mixin IsmChatPageSendMessageMediaMixin {
       'mediaBatchId': batchSentAts.first,
     };
 
-    final pendingUploads = <Future<void> Function()>[];
-    int? lastSentAt;
+    // Every row is saved as pending before the first upload starts, so all
+    // of them are held from here. Each is released after its own upload.
+    final releases = {
+      for (final sentAt in batchSentAts)
+        sentAt: IsmChatInFlightSends.hold(resolvedConversationId, sentAt),
+    };
+    try {
+      final pendingUploads =
+          <({int sentAt, Future<void> Function() upload})>[];
+      int? lastSentAt;
 
-    for (var i = 0; i < mediaList.length; i++) {
-      final media = mediaList[i];
-      final sentAt = batchSentAts[i];
-      final mediaType = media.isVideo
-          ? IsmChatCustomMessageType.video
-          : IsmChatCustomMessageType.image;
-      final isAllowed = await IsmChatProperties
-          .chatPageProperties.messageAllowedConfig
-          .shouldAllowOutboundSend(
-        context:
-            IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
-        conversation: IsmChatUtility.chatPageController.conversation!,
-        customType: mediaType,
-        messageText: _controller.chatInputController.text.trim(),
-      );
-      if (!isAllowed) {
-        continue;
-      }
-      lastSentAt = sentAt;
-
-      if (media.isVideo) {
-        await sendVideo(
-          webMediaModel: media,
-          conversationId: resolvedConversationId,
-          userId: userId,
-          metaDataFromDelegate: batchMetaData,
-          preAssignedSentAt: sentAt,
-          skipConversationCreate: true,
-          deferUpload: true,
+      for (var i = 0; i < mediaList.length; i++) {
+        final media = mediaList[i];
+        final sentAt = batchSentAts[i];
+        final mediaType = media.isVideo
+            ? IsmChatCustomMessageType.video
+            : IsmChatCustomMessageType.image;
+        final isAllowed = await IsmChatProperties
+            .chatPageProperties.messageAllowedConfig
+            .shouldAllowOutboundSend(
+          context:
+              IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context,
+          conversation: IsmChatUtility.chatPageController.conversation!,
+          customType: mediaType,
+          messageText: _controller.chatInputController.text.trim(),
         );
-        pendingUploads.add(
-          () => _completeDeferredVideoUpload(
-            sentAt: sentAt,
+        if (!isAllowed) {
+          continue;
+        }
+        lastSentAt = sentAt;
+
+        if (media.isVideo) {
+          await sendVideo(
             webMediaModel: media,
             conversationId: resolvedConversationId,
-          ),
-        );
-      } else if (_isGifExtension(media.platformFile.extension)) {
-        await sendGif(
-          conversationId: resolvedConversationId,
-          userId: userId,
-          webMediaModel: media,
-          metaDataFromDelegate: batchMetaData,
-          preAssignedSentAt: sentAt,
-          skipConversationCreate: true,
-          deferUpload: true,
-        );
-        pendingUploads.add(
-          () => _completeDeferredVisualUpload(
+            userId: userId,
+            metaDataFromDelegate: batchMetaData,
+            preAssignedSentAt: sentAt,
+            skipConversationCreate: true,
+            deferUpload: true,
+          );
+          pendingUploads.add((
             sentAt: sentAt,
+            upload: () => _completeDeferredVideoUpload(
+              sentAt: sentAt,
+              webMediaModel: media,
+              conversationId: resolvedConversationId,
+            ),
+          ));
+        } else if (_isGifExtension(media.platformFile.extension)) {
+          await sendGif(
+            conversationId: resolvedConversationId,
+            userId: userId,
             webMediaModel: media,
-            notificationBody: IsmChatStrings.sentGif,
-          ),
-        );
-      } else {
-        await sendImage(
-          conversationId: resolvedConversationId,
-          userId: userId,
-          webMediaModel: media,
-          metaDataFromDelegate: batchMetaData,
-          preAssignedSentAt: sentAt,
-          skipConversationCreate: true,
-          deferUpload: true,
-        );
-        pendingUploads.add(
-          () => _completeDeferredImageUpload(
+            metaDataFromDelegate: batchMetaData,
+            preAssignedSentAt: sentAt,
+            skipConversationCreate: true,
+            deferUpload: true,
+          );
+          pendingUploads.add((
             sentAt: sentAt,
+            upload: () => _completeDeferredVisualUpload(
+              sentAt: sentAt,
+              webMediaModel: media,
+              notificationBody: IsmChatStrings.sentGif,
+            ),
+          ));
+        } else {
+          await sendImage(
+            conversationId: resolvedConversationId,
+            userId: userId,
             webMediaModel: media,
-          ),
-        );
+            metaDataFromDelegate: batchMetaData,
+            preAssignedSentAt: sentAt,
+            skipConversationCreate: true,
+            deferUpload: true,
+          );
+          pendingUploads.add((
+            sentAt: sentAt,
+            upload: () => _completeDeferredImageUpload(
+              sentAt: sentAt,
+              webMediaModel: media,
+            ),
+          ));
+        }
       }
-    }
 
-    _controller.isreplying = false;
-    unawaited(_controller.scrollDown());
+      _controller.isreplying = false;
+      unawaited(_controller.scrollDown());
 
-    // Every row above already showed its preview; save only the last one.
-    final lastRow =
-        lastSentAt == null ? null : _controller.localOutgoingRow(lastSentAt);
-    if (lastRow != null && !_controller.isBroadcast) {
-      _controller.updateLastMessagOnCurrentTime(lastRow);
-    }
+      // Every row above already showed its preview; save only the last one.
+      final lastRow =
+          lastSentAt == null ? null : _controller.localOutgoingRow(lastSentAt);
+      if (lastRow != null && !_controller.isBroadcast) {
+        _controller.updateLastMessagOnCurrentTime(lastRow);
+      }
 
-    _controller.activeBatchMediaUploads++;
-    try {
-      for (final upload in pendingUploads) {
-        await upload();
+      _controller.activeBatchMediaUploads++;
+      try {
+        for (final (:sentAt, :upload) in pendingUploads) {
+          await upload();
+          releases[sentAt]?.call();
+        }
+      } finally {
+        _controller.activeBatchMediaUploads--;
+        if (_controller.activeBatchMediaUploads < 0) {
+          _controller.activeBatchMediaUploads = 0;
+        }
+        if (_controller.activeBatchMediaUploads == 0) {
+          await _controller.getMessagesFromDB(resolvedConversationId);
+        }
       }
     } finally {
-      _controller.activeBatchMediaUploads--;
-      if (_controller.activeBatchMediaUploads < 0) {
-        _controller.activeBatchMediaUploads = 0;
-      }
-      if (_controller.activeBatchMediaUploads == 0) {
-        await _controller.getMessagesFromDB(resolvedConversationId);
+      for (final release in releases.values) {
+        release();
       }
     }
   }
@@ -363,74 +380,81 @@ mixin IsmChatPageSendMessageMediaMixin {
     _controller.addLocalOutgoingRow(mediaMessage);
     unawaited(_controller.scrollDown());
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
-      _controller.updateLastMessagOnCurrentTime(mediaMessage);
-    }
-
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    final outgoingAttachments = <Map<String, dynamic>>[];
-    // One progress for the whole album, sized up front so it does not jump
-    // back as each file starts.
-    final upload = IsmChatUploads.begin(sentAt)
-      ..expect(
-        localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
-      );
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(mediaMessage.conversationId, sentAt);
     try {
-      for (var i = 0; i < mediaList.length; i++) {
-        final map = await _uploadPickedMediaAttachment(
-          conversationId: conversationId,
-          media: mediaList[i],
-          local: localAttachments[i],
-          upload: upload,
-        );
-        if (map == null || upload.isCancelled) {
-          _markUploadFailed(sentAt);
-          return;
-        }
-        outgoingAttachments.add(map);
-        final uploadedAttachment = _attachmentFromOutgoingMap(
-          map,
-          fallback: localAttachments[i],
-        );
-        _replaceMultipleAttachment(
-          sentAt: sentAt,
-          index: i,
-          attachment: uploadedAttachment,
-        );
-        // Persist CDN URLs into the pending row so reconnect retry skips
-        // attachments that already uploaded and only re-uploads the rest.
-        await _persistPendingMultipleAttachment(
-          conversationId: conversationId,
-          sentAt: sentAt,
-          index: i,
-          attachment: uploadedAttachment,
-        );
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
+        _controller.updateLastMessagOnCurrentTime(mediaMessage);
       }
-    } finally {
-      // The files are up; posting the message can no longer be cancelled.
-      IsmChatUploads.end(upload);
-    }
 
-    await _controller.sendMessage(
-      body: body,
-      conversationId: conversationId,
-      createdAt: sentAt,
-      deviceId: mediaMessage.deviceId ?? '',
-      messageType: mediaMessage.messageType?.value ?? 0,
-      notificationBody: mediaPreviewLabel,
-      notificationTitle: notificationTitle,
-      attachments: outgoingAttachments,
-      customType: IsmChatCustomMessageType.multipleAttachments.value,
-      metaData: mediaMessage.metaData,
-      isBroadcast: _controller.isBroadcast,
-      localEcho: mediaMessage,
-    );
-    _clearMessageUploadingState(sentAt);
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      final outgoingAttachments = <Map<String, dynamic>>[];
+      // One progress for the whole album, sized up front so it does not jump
+      // back as each file starts.
+      final upload = IsmChatUploads.begin(sentAt)
+        ..expect(
+          localAttachments.fold<int>(0, (sum, a) => sum + (a.size ?? 0)),
+        );
+      try {
+        for (var i = 0; i < mediaList.length; i++) {
+          final map = await _uploadPickedMediaAttachment(
+            conversationId: conversationId,
+            media: mediaList[i],
+            local: localAttachments[i],
+            upload: upload,
+          );
+          if (map == null || upload.isCancelled) {
+            _markUploadFailed(sentAt);
+            return;
+          }
+          outgoingAttachments.add(map);
+          final uploadedAttachment = _attachmentFromOutgoingMap(
+            map,
+            fallback: localAttachments[i],
+          );
+          _replaceMultipleAttachment(
+            sentAt: sentAt,
+            index: i,
+            attachment: uploadedAttachment,
+          );
+          // Persist CDN URLs into the pending row so reconnect retry skips
+          // attachments that already uploaded and only re-uploads the rest.
+          await _persistPendingMultipleAttachment(
+            conversationId: conversationId,
+            sentAt: sentAt,
+            index: i,
+            attachment: uploadedAttachment,
+          );
+        }
+      } finally {
+        // The files are up; posting the message can no longer be cancelled.
+        IsmChatUploads.end(upload);
+      }
+
+      await _controller.sendMessage(
+        body: body,
+        conversationId: conversationId,
+        createdAt: sentAt,
+        deviceId: mediaMessage.deviceId ?? '',
+        messageType: mediaMessage.messageType?.value ?? 0,
+        notificationBody: mediaPreviewLabel,
+        notificationTitle: notificationTitle,
+        attachments: outgoingAttachments,
+        customType: IsmChatCustomMessageType.multipleAttachments.value,
+        metaData: mediaMessage.metaData,
+        isBroadcast: _controller.isBroadcast,
+        localEcho: mediaMessage,
+      );
+      _clearMessageUploadingState(sentAt);
+    } finally {
+      releaseSend();
+    }
   }
 
   /// First preview caption, otherwise text still in the composer.
@@ -843,25 +867,33 @@ mixin IsmChatPageSendMessageMediaMixin {
       _controller.isreplying = false;
     }
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(videoMessage, IsmChatDbBox.pending);
+    // A deferred row is held by the batch that uploads it.
+    final releaseSend = deferUpload
+        ? null
+        : IsmChatInFlightSends.hold(conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(videoMessage, IsmChatDbBox.pending);
 
-      _controller.updateLastMessagOnCurrentTime(
-        videoMessage,
-        save: !deferUpload,
+        _controller.updateLastMessagOnCurrentTime(
+          videoMessage,
+          save: !deferUpload,
+        );
+      }
+
+      if (deferUpload) {
+        return;
+      }
+
+      await _completeDeferredVideoUpload(
+        sentAt: sentAt,
+        webMediaModel: webMediaModel,
+        conversationId: conversationId,
       );
+    } finally {
+      releaseSend?.call();
     }
-
-    if (deferUpload) {
-      return;
-    }
-
-    await _completeDeferredVideoUpload(
-      sentAt: sentAt,
-      webMediaModel: webMediaModel,
-      conversationId: conversationId,
-    );
   }
 
   Future<void> _completeDeferredVideoUpload({
@@ -1025,24 +1057,32 @@ mixin IsmChatPageSendMessageMediaMixin {
       _controller.isreplying = false;
     }
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(imageMessage, IsmChatDbBox.pending);
+    // A deferred row is held by the batch that uploads it.
+    final releaseSend = deferUpload
+        ? null
+        : IsmChatInFlightSends.hold(conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(imageMessage, IsmChatDbBox.pending);
 
-      _controller.updateLastMessagOnCurrentTime(
-        imageMessage,
-        save: !deferUpload,
+        _controller.updateLastMessagOnCurrentTime(
+          imageMessage,
+          save: !deferUpload,
+        );
+      }
+
+      if (deferUpload) {
+        return;
+      }
+
+      await _completeDeferredImageUpload(
+        sentAt: sentAt,
+        webMediaModel: webMediaModel,
       );
+    } finally {
+      releaseSend?.call();
     }
-
-    if (deferUpload) {
-      return;
-    }
-
-    await _completeDeferredImageUpload(
-      sentAt: sentAt,
-      webMediaModel: webMediaModel,
-    );
   }
 
   Future<void> _completeDeferredImageUpload({
@@ -1199,38 +1239,45 @@ mixin IsmChatPageSendMessageMediaMixin {
     _controller.addLocalOutgoingRow(mediaMessage);
     unawaited(_controller.scrollDown());
     _controller.isreplying = false;
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
+    // Held before the pending save, so a flush cannot send it as well.
+    final releaseSend =
+        IsmChatInFlightSends.hold(mediaMessage.conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(mediaMessage, IsmChatDbBox.pending);
 
-      _controller.updateLastMessagOnCurrentTime(mediaMessage);
+        _controller.updateLastMessagOnCurrentTime(mediaMessage);
+      }
+
+      final notificationTitle =
+          IsmChatConfig.communicationConfig.userConfig.userName ??
+              _controller.conversationController.userDetails?.userName ??
+              '';
+      final attachment =
+          mediaMessage.attachments?.first.toOutgoingMap() ?? <String, dynamic>{};
+
+      await _controller.sendMessage(
+        metaData: mediaMessage.metaData,
+        deviceId: mediaMessage.deviceId ?? '',
+        body: wireBody,
+        customType: _resolveOutgoingCustomType(mediaMessage),
+        createdAt: mediaMessage.sentAt,
+        conversationId: mediaMessage.conversationId ?? '',
+        messageType: mediaMessage.messageType?.value ?? 0,
+        notificationBody: notificationBody,
+        notificationTitle: notificationTitle,
+        attachments: [attachment],
+        isBroadcast: _controller.isBroadcast,
+        parentMessageId: mediaMessage.parentMessageId,
+        localEcho: mediaMessage,
+        sendPushNotification: sendPushNotification,
+        searchableTags: searchableTags ??
+            _gifStickerSearchableTags(mediaType, nameWithExtension),
+      );
+    } finally {
+      releaseSend();
     }
-
-    final notificationTitle =
-        IsmChatConfig.communicationConfig.userConfig.userName ??
-            _controller.conversationController.userDetails?.userName ??
-            '';
-    final attachment =
-        mediaMessage.attachments?.first.toOutgoingMap() ?? <String, dynamic>{};
-
-    await _controller.sendMessage(
-      metaData: mediaMessage.metaData,
-      deviceId: mediaMessage.deviceId ?? '',
-      body: wireBody,
-      customType: _resolveOutgoingCustomType(mediaMessage),
-      createdAt: mediaMessage.sentAt,
-      conversationId: mediaMessage.conversationId ?? '',
-      messageType: mediaMessage.messageType?.value ?? 0,
-      notificationBody: notificationBody,
-      notificationTitle: notificationTitle,
-      attachments: [attachment],
-      isBroadcast: _controller.isBroadcast,
-      parentMessageId: mediaMessage.parentMessageId,
-      localEcho: mediaMessage,
-      sendPushNotification: sendPushNotification,
-      searchableTags: searchableTags ??
-          _gifStickerSearchableTags(mediaType, nameWithExtension),
-    );
   }
 
   /// Sends a message with an image URL.
@@ -1936,25 +1983,33 @@ mixin IsmChatPageSendMessageMediaMixin {
       _controller.isreplying = false;
     }
 
-    if (!_controller.isBroadcast) {
-      await IsmChatConfig.dbWrapper
-          ?.saveMessage(visualMessage, IsmChatDbBox.pending);
+    // A deferred row is held by the batch that uploads it.
+    final releaseSend = deferUpload
+        ? null
+        : IsmChatInFlightSends.hold(conversationId, sentAt);
+    try {
+      if (!_controller.isBroadcast) {
+        await IsmChatConfig.dbWrapper
+            ?.saveMessage(visualMessage, IsmChatDbBox.pending);
 
-      _controller.updateLastMessagOnCurrentTime(
-        visualMessage,
-        save: !deferUpload,
+        _controller.updateLastMessagOnCurrentTime(
+          visualMessage,
+          save: !deferUpload,
+        );
+      }
+
+      if (deferUpload) {
+        return;
+      }
+
+      await _completeDeferredVisualUpload(
+        sentAt: sentAt,
+        webMediaModel: webMediaModel,
+        notificationBody: notificationBody,
       );
+    } finally {
+      releaseSend?.call();
     }
-
-    if (deferUpload) {
-      return;
-    }
-
-    await _completeDeferredVisualUpload(
-      sentAt: sentAt,
-      webMediaModel: webMediaModel,
-      notificationBody: notificationBody,
-    );
   }
 
   Future<void> _completeDeferredVisualUpload({
@@ -2020,10 +2075,17 @@ mixin IsmChatPageSendMessageMediaMixin {
     final conversationId =
         row.conversationId ?? _controller.conversation?.conversationId ?? '';
     if (conversationId.isEmpty || _controller.isBroadcast) return;
-    await IsmChatConfig.dbWrapper?.removePendingMessage(
-      conversationId,
-      {'$createdAt': row},
-    );
+    // The send releases its hold while this runs; keep the row held until it
+    // is gone, or a waiting flush would send the cancelled message.
+    final release = IsmChatInFlightSends.hold(conversationId, createdAt);
+    try {
+      await IsmChatConfig.dbWrapper?.removePendingMessage(
+        conversationId,
+        {'$createdAt': row},
+      );
+    } finally {
+      release();
+    }
     // It was the chat-list preview: show the newest message left instead.
     final previous = _controller.messages.lastOrNull;
     if (wasNewest &&
