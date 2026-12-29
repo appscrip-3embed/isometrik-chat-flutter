@@ -215,21 +215,12 @@ class IsmChatThreadCoordinator {
     return null;
   }
 
-  /// Max visible characters for the subject in **replied to a thread: …**
-  /// (file names, text, type labels) before `...` is appended.
-  static const int channelThreadContextSubjectMaxLength = 10;
-
-  static String _truncateChannelThreadSubject(String text) =>
-      IsmChatUtility.truncateNotificationBody(
-        text,
-        maxLength: channelThreadContextSubjectMaxLength,
-      );
-
   /// Human label for the parent in **replied to a thread: …**
   ///
   /// Media rows use localized type names ([IsmChatStrings.image],
   /// [IsmChatStrings.document], …), not attachment file names. Plain text
-  /// parents show a short body snippet.
+  /// parents show the whole body on one line, mentions without their `@`; the
+  /// row cuts it at the bubble width.
   static String threadReplyContextSubject(IsmChatMessageModel? parent) {
     late final String subject;
     if (parent == null) {
@@ -246,13 +237,16 @@ class IsmChatThreadCoordinator {
             IsmChatUtility.lastMessageBodyForConversationSync(parent).trim();
         if (body.isNotEmpty &&
             !IsmChatUtility.isOutboundAttachmentPlaceholderBody(body)) {
-          subject = body;
+          final segments = parent.mentionListForBody(body);
+          subject = segments.isEmpty
+              ? body
+              : segments.map((segment) => segment.displayText).join();
         } else {
           subject = IsmChatStrings.threadContextSubjectFallback;
         }
       }
     }
-    return _truncateChannelThreadSubject(subject);
+    return subject.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   /// Non-text bubble label (photo, document, …) for thread panel and channel

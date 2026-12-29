@@ -124,14 +124,27 @@ class MessageBubble extends StatelessWidget {
         minWidth: MediaQuery.sizeOf(context).width * .1,
       );
     }
+    final base = shellConstraints(context, _message);
+    if (_message.customType == IsmChatCustomMessageType.reply ||
+        _message.isStickerMessage) {
+      return base.copyWith(minWidth: 0);
+    }
+    return base;
+  }
 
+  /// Width limits of the bubble shell for [message] in the chat. Shared with
+  /// [IsmChatThreadChannelContext], which must not be wider than a bubble.
+  static BoxConstraints shellConstraints(
+    BuildContext context,
+    IsmChatMessageModel message,
+  ) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isWeb = IsmChatResponsive.isWeb(context);
     final padding = IsmChatPageTheme.resolveBubblePadding(
       custom: IsmChatConfig.chatTheme.chatPageTheme?.messageBubblePadding,
     );
     // Border.all(width: 1) insets content on both sides.
-    final border = _message.borderColor != null ? 2.0 : 0.0;
+    final border = message.borderColor != null ? 2.0 : 0.0;
     // Same painted max for text and media — content is
     // [chatMediaBubbleMaxWidth], chrome is padding + border.
     final shellMax = IsmChatMediaGridLayout.chatBubbleShellMaxWidth(
@@ -149,11 +162,6 @@ class MessageBubble extends StatelessWidget {
     // Host theme may set e.g. 80% screen; still match media shell width.
     if (base.maxWidth > shellMax) {
       base = base.copyWith(maxWidth: shellMax);
-    }
-
-    if (_message.customType == IsmChatCustomMessageType.reply ||
-        _message.isStickerMessage) {
-      return base.copyWith(minWidth: 0);
     }
     return base;
   }
