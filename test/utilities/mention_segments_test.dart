@@ -567,6 +567,21 @@ void main() {
       expect(mentions(segments), ['@Everyone']);
     });
 
+    test('is shown without the @', () {
+      final segments = ismChatMentionSegmentsForBody(
+        'hi @Everyone and @Ann Lee',
+        const [],
+        authoritativeMentionedUsers: [annLee],
+        mentionEveryone: true,
+      );
+      expect(
+        segments.map((s) => s.displayText).join(),
+        'hi Everyone and Ann Lee',
+      );
+      // Taps and parsing still get the text as written.
+      expect(mentions(segments), ['@Everyone', '@Ann Lee']);
+    });
+
     test('a longer word is not @Everyone', () {
       final segments = ismChatMentionSegmentsForBody(
         'hi @Everyoneelse',
@@ -575,6 +590,37 @@ void main() {
         mentionEveryone: true,
       );
       expect(mentions(segments), isNot(contains('@Everyone')));
+    });
+  });
+
+  group('LocalMentionAndLinkData.displayText', () {
+    String shown(String body, {List<UserDetails>? mentioned}) =>
+        ismChatMentionSegmentsForBody(
+          body,
+          mentioned ?? const [],
+          authoritativeMentionedUsers: mentioned,
+        ).map((s) => s.displayText).join();
+
+    test('drops the @ for a person known only by word count', () {
+      expect(
+        shown(
+          'ask @User One now',
+          mentioned: [_wireMentionOnly(id: 'u1', wordCount: 2, order: 1)],
+        ),
+        'ask User One now',
+      );
+    });
+
+    test('keeps the @ of a handle that names nobody, and of emails', () {
+      expect(shown('follow @rasika123'), 'follow @rasika123');
+      expect(shown('mail a@b.com'), 'mail a@b.com');
+      expect(
+        shown(
+          '@User One see @rasika123',
+          mentioned: [_wireMentionOnly(id: 'u1', wordCount: 2, order: 1)],
+        ),
+        'User One see @rasika123',
+      );
     });
   });
 }

@@ -650,7 +650,7 @@ class _PopupMenuWidget extends StatelessWidget {
               ),
             ),
           if (IsmChatProperties.chatPageProperties.features
-              .contains(IsmChatFeature.markConversationUnread)) ...[
+              .contains(IsmChatFeature.markMessageUnread)) ...[
             PopupMenuItem(
               value: 7,
               child: Row(

@@ -1621,6 +1621,7 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
         LocalMentionAndLinkData(
           text: text.substring(i, everyoneEnd),
           isLink: true,
+          isMention: true,
         ),
       );
       i = everyoneEnd;
@@ -1628,6 +1629,8 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
     }
     if (text[i] == '@' && _isComposerMentionAt(text, i)) {
       int? end;
+      // False when [end] is only the end of an `@word` that matched nobody.
+      var isMention = true;
 
       if (useAuthoritativeMentions && mentionSlotIndex < authoritative.length) {
         end = _mentionEndForUser(
@@ -1644,6 +1647,7 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
         end = mentionEndAt(i);
         if (end == null || end <= i + 1) {
           end = _mentionHandleEndAfterAt(text, i);
+          isMention = false;
         }
       } else if (!useAuthoritativeMentions) {
         end = mentionEndAt(i);
@@ -1656,6 +1660,7 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
         }
         if (end == null || end <= i + 1) {
           end = _mentionHandleEndAfterAt(text, i);
+          isMention = false;
         }
       }
 
@@ -1667,6 +1672,7 @@ List<LocalMentionAndLinkData> _buildMentionAndLinkSegments(
           LocalMentionAndLinkData(
             text: text.substring(i, end),
             isLink: true,
+            isMention: isMention,
           ),
         );
         if (useAuthoritativeMentions ||
@@ -1758,6 +1764,10 @@ extension MentionMessage on IsmChatMessageModel {
         bodyText,
         buildMentionLookupCandidates(mentionedUsers: mentionedUsers),
         authoritativeMentionedUsers: mentionedUsers,
+        // Only the text is known here. In a group a written `@Everyone` is
+        // always the Everyone mention (the composer resolves it when typed).
+        mentionEveryone: IsmChatUtility.chatPageControllerRegistered &&
+            (IsmChatUtility.chatPageController.conversation?.isGroup ?? false),
       );
     } catch (e, st) {
       IsmChatLog.error(e, st);

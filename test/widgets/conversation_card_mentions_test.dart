@@ -116,13 +116,16 @@ void main() {
         ),
       );
 
-      final found = _findSpan(tester, '@Third Person');
+      final found = _findSpan(tester, 'Third Person');
       expect(found.span, isNotNull);
       expect(found.span!.style?.fontWeight, FontWeight.bold);
       expect(
         found.span!.style?.color ?? found.root?.color,
         found.root?.color,
       );
+
+      // The `@` is not shown.
+      expect(_findSpan(tester, '@').root, isNull);
 
       final plain = _findSpan(tester, ' check this');
       expect(plain.span, isNotNull);

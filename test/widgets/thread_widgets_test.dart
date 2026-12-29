@@ -82,6 +82,41 @@ void main() {
       );
       await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
     });
+
+    testWidgets('shows a long message up to the bubble width', (tester) async {
+      IsmChatConfig.threadsEnabled = true;
+      final page = Get.put(
+        IsmChatPageController(
+          IsmChatPageViewModel(
+            IsmChatPageRepository(apiWrapper: FakeChatApi().wrapper()),
+          ),
+        ),
+        tag: IsmChat.i.chatPageTag,
+      );
+      final longBody = List.filled(40, 'word').join(' ');
+      final shared = threadReply(
+        alsoSentToChannel: true,
+        parentMessageId: 'long-1',
+        body: 'ok',
+      );
+      page.messages = [message(messageId: 'long-1', body: longBody), shared];
+      await pumpChatHost(
+        tester,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: IsmChatThreadChannelContext(message: shared),
+        ),
+      );
+      final line = find.byKey(const Key('ism-thread-channel-context'));
+      final subject =
+          find.byKey(const Key('ism-thread-channel-context-subject'));
+      expect(tester.widget<Text>(subject).data, longBody);
+      final bubbleMax =
+          MessageBubble.shellConstraints(tester.element(line), shared).maxWidth;
+      expect(bubbleMax, lessThan(tester.view.physicalSize.width));
+      expect(tester.getSize(line).width, closeTo(bubbleMax, 1));
+      await Get.delete<IsmChatPageController>(tag: IsmChat.i.chatPageTag);
+    });
   });
 
   group('IsmChatThreadFooter', () {
@@ -455,7 +490,7 @@ void main() {
       final rich = tester
           .widgetList<RichText>(find.byType(RichText))
           .firstWhere(
-            (w) => w.text.toPlainText() == '@Opponent please check this',
+            (w) => w.text.toPlainText().endsWith('Opponent please check this'),
           );
       final rootStyle = (rich.text as TextSpan).style;
       expect(rootStyle?.color, isNotNull);

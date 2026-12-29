@@ -210,7 +210,7 @@ class IsmChatMentionRichText extends StatelessWidget {
 
     if (e.text.startsWith('@')) {
       return TextSpan(
-        text: e.text,
+        text: e.displayText,
         style: mentionStyle,
         recognizer: enableMentionTap
             ? (TapGestureRecognizer()
@@ -282,7 +282,7 @@ class IsmChatMentionRichText extends StatelessWidget {
       segments
           .map(
             (e) => TextSpan(
-              text: e.text,
+              text: e.displayText,
               style: e.isLink ? ismChatMentionTextStyle(style) : style,
             ),
           )

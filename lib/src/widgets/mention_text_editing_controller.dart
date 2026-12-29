@@ -4,6 +4,10 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 /// Composer controller that paints completed `@mentions` with the same style
 /// as message bubbles ([ismChatMentionTextStyle]) while the user types.
 ///
+/// The `@` of a completed mention is not painted, so it reads as it will once
+/// sent. A zero-width character stands in for it, which keeps every caret
+/// offset the same as in [text].
+///
 /// Only the rendering changes: [text] is untouched, so send, edit and mention
 /// resolution keep working on the plain string. [membersProvider] is read on
 /// every build so the list can load after the controller is created.
@@ -15,6 +19,8 @@ class IsmChatMentionTextEditingController extends TextEditingController {
 
   /// Group members whose names count as mentions (empty → no highlighting).
   final List<UserDetails> Function() membersProvider;
+
+  static const _hiddenAt = '\u200B';
 
   @override
   TextSpan buildTextSpan({
@@ -34,7 +40,8 @@ class IsmChatMentionTextEditingController extends TextEditingController {
 
     final base = style ?? const TextStyle();
     final mentionStyle = ismChatMentionTextStyle(base);
-    final composing = withComposing &&
+    final composing =
+        withComposing &&
             value.isComposingRangeValid &&
             !value.composing.isCollapsed
         ? value.composing
@@ -70,7 +77,11 @@ class IsmChatMentionTextEditingController extends TextEditingController {
           const TextStyle(decoration: TextDecoration.underline),
         );
       }
-      children.add(TextSpan(text: text.substring(start, end), style: spanStyle));
+      var shown = text.substring(start, end);
+      if (ranges.any((r) => r.start == start)) {
+        shown = '$_hiddenAt${shown.substring(1)}';
+      }
+      children.add(TextSpan(text: shown, style: spanStyle));
     }
     return TextSpan(style: base, children: children);
   }

@@ -193,9 +193,9 @@ void main() {
       );
       expect(
         IsmChatThreadCoordinator.threadReplyContextSubject(
-          message(body: 'hello thread'),
+          message(body: 'hello thread,\n\nthis is  the whole message'),
         ),
-        'hello thre...',
+        'hello thread, this is the whole message',
       );
       expect(
         IsmChatThreadCoordinator.threadReplyContextSubject(null),

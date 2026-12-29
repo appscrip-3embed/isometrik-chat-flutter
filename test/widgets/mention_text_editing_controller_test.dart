@@ -4,15 +4,18 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 
 import '../helpers/test_bootstrap.dart';
 
-UserDetails _member(String id, String userName,
-        {String? firstName, String? lastName}) =>
-    UserDetails(
-      userProfileImageUrl: '',
-      userName: userName,
-      userIdentifier: '$id@test.com',
-      userId: id,
-      metaData: IsmChatMetaData(firstName: firstName, lastName: lastName),
-    );
+UserDetails _member(
+  String id,
+  String userName, {
+  String? firstName,
+  String? lastName,
+}) => UserDetails(
+  userProfileImageUrl: '',
+  userName: userName,
+  userIdentifier: '$id@test.com',
+  userId: id,
+  metaData: IsmChatMetaData(firstName: firstName, lastName: lastName),
+);
 
 void main() {
   setUp(configureChatSdk);
@@ -27,10 +30,10 @@ void main() {
     test('finds completed member mentions only', () {
       const text = 'hi @Mr. Ajay and @bob, also @Opp';
       final ranges = composerMentionRanges(text, members);
-      expect(
-        ranges.map((r) => text.substring(r.start, r.end)),
-        ['@Mr. Ajay', '@bob'],
-      );
+      expect(ranges.map((r) => text.substring(r.start, r.end)), [
+        '@Mr. Ajay',
+        '@bob',
+      ]);
     });
 
     test('ignores email addresses', () {
@@ -38,8 +41,9 @@ void main() {
     });
   });
 
-  testWidgets('composer paints mentions with the bubble mention style',
-      (tester) async {
+  testWidgets('composer paints mentions with the bubble mention style', (
+    tester,
+  ) async {
     final controller = IsmChatMentionTextEditingController(
       membersProvider: () => members,
       text: 'hey @Mr. Ajay how are you',
@@ -59,9 +63,13 @@ void main() {
       ),
     );
 
-    expect(span.toPlainText(), controller.text);
+    // The @ is replaced by a character with no width: same length, so the
+    // caret stays in step with the text that is sent.
+    expect(span.toPlainText(), 'hey \u200BMr. Ajay how are you');
+    expect(span.toPlainText().length, controller.text.length);
+    expect(controller.text, 'hey @Mr. Ajay how are you');
     final parts = span.children!.cast<TextSpan>();
-    final mention = parts.firstWhere((e) => e.text == '@Mr. Ajay');
+    final mention = parts.firstWhere((e) => e.text == '\u200BMr. Ajay');
     expect(mention.style?.color, IsmChatConfig.chatTheme.mentionColor);
     expect(mention.style?.fontWeight, FontWeight.bold);
     final plain = parts.firstWhere((e) => e.text == ' how are you');

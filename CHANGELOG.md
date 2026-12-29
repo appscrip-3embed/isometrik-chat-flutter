@@ -160,6 +160,15 @@
 
 ### Changed
 
+- **Mentions are shown without the `@`** in bubbles, captions, replies, threads,
+  the chat list and the composer: `@Everyone` reads as a highlighted
+  "Everyone". The text that is sent keeps the `@`, and so does a typed
+  `@handle` that names nobody in the chat. Hosts that draw `LocalMentionAndLinkData`
+  themselves can use its new `displayText` and `isMention`.
+- **"replied to a thread:" shows the whole message** on one line, up to the
+  widest message bubble, instead of its first 10 characters. Mentions in it are
+  shown without the `@`.
+  `IsmChatThreadCoordinator.channelThreadContextSubjectMaxLength` is removed.
 - **Uploads stream from disk, with progress and cancel.** Photos, videos,
   documents and albums are sent in 64 KB chunks straight from the file
   instead of being read into memory first. A ring on the bubble shows
