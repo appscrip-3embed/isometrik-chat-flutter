@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +117,47 @@ void main() {
 
     expect(find.byType(IsmChatUserProfileSheet), findsOneWidget);
     expect(find.text(kOpponentName), findsOneWidget);
+  }, useDatabase: false);
+
+  chatTestWidgets('a mention is shown without the @ and still opens the profile',
+      (tester, ctx) async {
+    ctx.page.conversation = groupConversation();
+    final source = message(
+      body: 'hi @$kOpponentName',
+      sentByMe: true,
+      isGroup: true,
+      conversationId: kGroupConversationId,
+      mentionedUsers: [user()],
+    );
+    await pumpSdkScreen(
+      tester,
+      child: Scaffold(
+        body: IsmChatMentionRichText(
+          body: source.body,
+          style: const TextStyle(),
+          message: source,
+        ),
+      ),
+    );
+
+    TapGestureRecognizer? tap;
+    final rich = tester.widget<RichText>(
+      find.descendant(
+        of: find.byType(IsmChatMentionRichText),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(rich.text.toPlainText(), 'hi $kOpponentName');
+    rich.text.visitChildren((span) {
+      if (span is TextSpan && span.text == kOpponentName) {
+        tap = span.recognizer as TapGestureRecognizer?;
+      }
+      return true;
+    });
+    tap!.onTap!();
+    await settle(tester, rounds: 4);
+
+    expect(find.byType(IsmChatUserProfileSheet), findsOneWidget);
   }, useDatabase: false);
 
   chatTestWidgets('contact info shows host actions after Message',

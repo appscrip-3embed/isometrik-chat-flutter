@@ -427,7 +427,7 @@ class _IsmChatConversationCardState extends State<IsmChatConversationCard>
         children: [
           for (final segment in segments)
             TextSpan(
-              text: segment.text,
+              text: segment.displayText,
               style: _isMentionSegment(segment) ? mentionStyle : null,
             ),
         ],

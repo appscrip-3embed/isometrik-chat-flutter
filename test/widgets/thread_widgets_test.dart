@@ -455,7 +455,7 @@ void main() {
       final rich = tester
           .widgetList<RichText>(find.byType(RichText))
           .firstWhere(
-            (w) => w.text.toPlainText() == '@Opponent please check this',
+            (w) => w.text.toPlainText().endsWith('Opponent please check this'),
           );
       final rootStyle = (rich.text as TextSpan).style;
       expect(rootStyle?.color, isNotNull);
