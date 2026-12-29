@@ -82,6 +82,10 @@ mixin IsmChatMqttEventUtilitiesMixin {
 }
 
 String resolveMessageNotificationTitle(IsmChatMessageModel message) {
+  // The title sent over MQTT wins; the rest are fallbacks when it is missing.
+  final notificationTitle = message.notificationTitle?.trim() ?? '';
+  if (notificationTitle.isNotEmpty) return notificationTitle;
+
   // Prefer conversation title when present — MQTT may omit isGroup but still
   // send conversationTitle (e.g. group chats).
   final conversationTitle = _resolveGroupNotificationTitle(
@@ -107,10 +111,6 @@ String resolveMessageNotificationTitle(IsmChatMessageModel message) {
       cachedConversation?.opponentDetails?.displayName.trim() ?? '';
   if (cachedOpponentName.isNotEmpty) return cachedOpponentName;
 
-  final notificationTitle = message.notificationTitle?.trim();
-  if (notificationTitle != null && notificationTitle.isNotEmpty) {
-    return notificationTitle;
-  }
   final fallback = message.senderInfo?.userName ?? '';
   return fallback;
 }

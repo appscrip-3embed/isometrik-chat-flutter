@@ -465,7 +465,8 @@ class IsmChatUtility {
 
   /// FCM / push notification title for outgoing messages.
   ///
-  /// Same rule as local MQTT notifications ([resolveMessageNotificationTitle]):
+  /// Receivers show this title as is in local MQTT notifications
+  /// ([resolveMessageNotificationTitle]):
   /// 1. Prefer conversationTitle when present (group chats)
   /// 2. Prefer sender full name (first + last) for 1:1
   /// 3. Fall back to [senderUserName]

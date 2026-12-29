@@ -377,10 +377,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     }
 
     final notificationTitle = resolveMessageNotificationTitle(message);
-    final notificationBody = _resolveNotificationBody(
-      message,
-      preferNotificationBody: false,
-    );
+    final notificationBody = _resolveNotificationBody(message);
     if (IsmChatResponsive.isMobile(
         IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context)) {
       if (self is IsmChatMqttEventVariablesMixin) {
@@ -437,10 +434,8 @@ mixin IsmChatMqttEventMessageHandlersMixin {
   }
 }
 
-String _resolveNotificationBody(
-  IsmChatMessageModel message, {
-  required bool preferNotificationBody,
-}) {
+/// Alert text: the MQTT `notificationBody` first, then the message body.
+String _resolveNotificationBody(IsmChatMessageModel message) {
   if (message.encrypted == true) {
     return IsmChatUtility.truncateNotificationBody(
       _decryptedNotificationBody(message),
@@ -449,19 +444,17 @@ String _resolveNotificationBody(
   final notification = message.notificationBody?.trim() ?? '';
   final content = message.body.trim();
   // Web PDF sends store the file name in body. Alerts should say "Document".
-  if (_isDocumentAlert(message)) {
+  if (_isDocumentAlert(message) &&
+      (notification.isEmpty ||
+          IsmChatUtility.looksLikeDocumentFileName(notification))) {
     return IsmChatUtility.resolveDocumentNotificationBody(
       body: content,
       attachmentName: message.attachments?.firstOrNull?.name,
       notificationBody: notification,
     );
   }
-  // MQTT often sends plaintext in [body] while [notificationBody] is empty.
-  // Prefer explicit notification copy when present (e.g. "Sent an image").
-  if (preferNotificationBody) {
-    return notification.isNotEmpty ? notification : content;
-  }
-  return content.isNotEmpty ? content : notification;
+  // MQTT can send plaintext in [body] while [notificationBody] is empty.
+  return notification.isNotEmpty ? notification : content;
 }
 
 bool _isDocumentAlert(IsmChatMessageModel message) {
@@ -475,10 +468,10 @@ bool _isDocumentAlert(IsmChatMessageModel message) {
 }
 
 String _decryptedNotificationBody(IsmChatMessageModel message) {
-  if (message.body.isNotEmpty) return message.body;
-
-  final encryptedText = message.notificationBody ?? '';
-  if (encryptedText.isEmpty) return '';
+  // [body] is already decrypted by the model. [notificationBody] may be a
+  // plaintext preview or ciphertext; decryptMessage returns plaintext as is.
+  final notification = message.notificationBody?.trim() ?? '';
+  if (notification.isEmpty) return message.body;
 
   final metaData = message.metaData;
   final isBroadcast = metaData?.isBroadCastMessage == true;
@@ -486,7 +479,7 @@ String _decryptedNotificationBody(IsmChatMessageModel message) {
   final decryptionId = isBroadcast && groupcastId.isNotEmpty
       ? groupcastId
       : message.conversationId ?? '';
-  return IsmChatUtility.decryptMessage(encryptedText, decryptionId);
+  return IsmChatUtility.decryptMessage(notification, decryptionId);
 }
 
 /// MQTT / new chat rows only — never call from history/API load.
