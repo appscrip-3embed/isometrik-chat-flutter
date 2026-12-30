@@ -29,6 +29,10 @@
 
 ### Added
 
+- **Reactions send the emoji character.** `POST /chat/reaction` now includes
+  `emoji` (for example `👍`) next to `reactionType`; `IsmChatEmoji.emoji`
+  returns it.
+
 - **Mark as unread, opt-in** (`IsmChatFeature.markMessageUnread`): a message
   menu item on own and received messages, and `IsmChat.i.markMessageUnread`.
   The unread divider sits above that message when the chat is opened again.

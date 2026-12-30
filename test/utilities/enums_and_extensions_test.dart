@@ -145,6 +145,7 @@ void main() {
       for (final emoji in IsmChatEmoji.values) {
         expect(IsmChatEmoji.fromMap(emoji.value), emoji);
         expect(emoji.emojiKeyword, isNotEmpty);
+        expect(emoji.emoji, isNotEmpty);
       }
     });
   });

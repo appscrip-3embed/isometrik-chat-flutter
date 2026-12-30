@@ -225,6 +225,12 @@ void main() {
         conversationId: 'c',
       );
       expect(Reaction.fromJson(model.toJson()), model);
+      expect(model.toMap(), {
+        'reactionType': 'yes',
+        'emoji': '👍',
+        'messageId': 'm',
+        'conversationId': 'c',
+      });
       expect(model.copyWith(messageId: 'x').messageId, 'x');
       expect(model == model, isTrue);
       expect(model.hashCode, isA<int>());

@@ -28,6 +28,7 @@ class Reaction {
 
   Map<String, dynamic> toMap() => <String, dynamic>{
         'reactionType': reactionType.value,
+        'emoji': reactionType.emoji,
         'messageId': messageId,
         'conversationId': conversationId,
       }.removeNullValues();

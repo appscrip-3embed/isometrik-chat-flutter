@@ -945,6 +945,13 @@ enum IsmChatEmoji {
   final String value;
   final String emojiKeyword;
 
+  /// The emoji character shown in the UI for this reaction, for example 👍.
+  /// Same lookup as the `reactions` list the reaction widgets render.
+  String get emoji => defaultEmojiSet
+      .expand((category) => category.emoji)
+      .firstWhere((e) => e.name == emojiKeyword)
+      .emoji;
+
   /// The emoji for a reaction key, or null when this SDK does not know it
   /// (sent by another platform or a newer SDK version).
   static IsmChatEmoji? tryFromValue(String? value) => value == null
