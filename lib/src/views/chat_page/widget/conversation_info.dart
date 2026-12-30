@@ -336,6 +336,10 @@ class _IsmChatConverstaionInfoViewState
           final tokens = IsmChatDesignTokens.of(context);
           final isGroup = _isGroup(controller);
           final isAdmin = _isAdmin(controller);
+          final hostSection = isGroup
+              ? IsmChatProperties.chatPageProperties.groupInfoSectionBuilder
+                  ?.call(context, controller.conversation!)
+              : null;
           final danger = groupTheme.destructiveColor ?? tokens.danger;
           final canSearch = IsmChatProperties.chatPageProperties.features
               .contains(IsmChatFeature.searchMessage);
@@ -790,6 +794,10 @@ class _IsmChatConverstaionInfoViewState
                                   ),
                               ],
                             ),
+                            if (hostSection != null) ...[
+                              const SizedBox(height: 24),
+                              hostSection,
+                            ],
                             const SizedBox(height: 24),
                             IsmChatSectionCard(
                               color: groupTheme.surfaceBackgroundColor,
