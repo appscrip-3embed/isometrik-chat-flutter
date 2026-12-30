@@ -289,6 +289,7 @@ enum IsmChatCustomMessageType {
         return null;
       case IsmChatActionEvents.conversationPinned:
       case IsmChatActionEvents.conversationUnpinned:
+      case IsmChatActionEvents.conversationSettingsUpdated:
         return null;
       case IsmChatActionEvents.reactionAdd:
         return null;
@@ -627,7 +628,11 @@ enum IsmChatActionEvents {
   conversationPinned,
 
   /// The signed-in user unpinned a conversation (sent only to that user).
-  conversationUnpinned;
+  conversationUnpinned,
+
+  /// A conversation setting changed (for example push notifications).
+  /// Never shown as a chat row.
+  conversationSettingsUpdated;
 
   factory IsmChatActionEvents.fromName(String name) {
     switch (name) {
@@ -703,6 +708,8 @@ enum IsmChatActionEvents {
         return IsmChatActionEvents.conversationPinned;
       case 'conversationUnpinned':
         return IsmChatActionEvents.conversationUnpinned;
+      case 'conversationSettingsUpdated':
+        return IsmChatActionEvents.conversationSettingsUpdated;
       default:
         return IsmChatActionEvents.typingEvent;
     }
@@ -783,6 +790,8 @@ enum IsmChatActionEvents {
         return 'conversationPinned';
       case IsmChatActionEvents.conversationUnpinned:
         return 'conversationUnpinned';
+      case IsmChatActionEvents.conversationSettingsUpdated:
+        return 'conversationSettingsUpdated';
     }
   }
 }

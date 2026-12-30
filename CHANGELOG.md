@@ -292,6 +292,8 @@
 
 ### Fixed
 
+- **Empty bubble after a conversation setting changed** (for example push
+  notifications). `conversationSettingsUpdated` rows are no longer shown.
 - **Broadcast documents were uploaded twice** (file and thumbnail each sent
   a second time).
 - **Global search "load more" replaced the results** with the next page

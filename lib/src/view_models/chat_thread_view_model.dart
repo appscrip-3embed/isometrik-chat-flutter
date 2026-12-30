@@ -25,6 +25,7 @@ class IsmChatThreadViewModel {
     'reactionRemove',
     'conversationDetailsUpdated',
     'messageDetailsUpdated',
+    'conversationSettingsUpdated',
   ];
 
   /// Loads one page of a thread, oldest-first by default.

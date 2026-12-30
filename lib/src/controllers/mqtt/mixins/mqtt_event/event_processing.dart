@@ -291,6 +291,8 @@ mixin IsmChatMqttEventProcessingMixin {
         break;
       case IsmChatActionEvents.userUpdate:
         break;
+      case IsmChatActionEvents.conversationSettingsUpdated:
+        break;
       case IsmChatActionEvents.messageDetailsUpdated:
         if (self is IsmChatMqttEventMessageDetailsUpdatedMixin) {
           (self as IsmChatMqttEventMessageDetailsUpdatedMixin)
