@@ -29,6 +29,12 @@
 
 ### Added
 
+- **`IsmChatPageProperties.groupInfoSectionBuilder`**: an app section on group
+  info, between the participants and Clear chat / Exit group.
+- **Group type notice**: `conversationTypeUpdated` shows "... changed the type
+  of the group" instead of an empty message. Host apps with an exhaustive
+  `switch` on `IsmChatCustomMessageType` or `IsmChatActionEvents` need a case.
+
 - **Mark as unread, opt-in** (`IsmChatFeature.markMessageUnread`): a message
   menu item on own and received messages, and `IsmChat.i.markMessageUnread`.
   The unread divider sits above that message when the chat is opened again.

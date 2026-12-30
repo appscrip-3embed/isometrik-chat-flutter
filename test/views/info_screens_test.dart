@@ -49,6 +49,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  chatTestWidgets('group info: app section sits below the participants',
+      (tester, ctx) async {
+    final previous = IsmChatProperties.chatPageProperties;
+    addTearDown(() => IsmChatProperties.chatPageProperties = previous);
+    IsmChatProperties.chatPageProperties = IsmChatPageProperties(
+      groupInfoSectionBuilder: (_, conversation) =>
+          Text('section ${conversation.conversationId}'),
+    );
+    await _mountGroupInfo(tester, ctx);
+
+    final section = find.text('section ${_adminGroup().conversationId}');
+    final top = tester.getTopLeft(section).dy;
+    expect(
+      top,
+      greaterThan(tester.getTopLeft(find.text(IsmChatStrings.you)).dy),
+    );
+    expect(
+      top,
+      lessThan(tester.getTopLeft(find.text(IsmChatStrings.clearChat)).dy),
+    );
+  });
+
   chatTestWidgets('group info: exit row uses the destructive colour',
       (tester, ctx) async {
     await _mountGroupInfo(tester, ctx);

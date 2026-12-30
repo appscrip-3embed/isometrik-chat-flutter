@@ -64,6 +64,7 @@ class IsmChatPageProperties {
     this.giphyApiKey,
     this.userProfileActionsBuilder,
     this.groupInfoActionsBuilder,
+    this.groupInfoSectionBuilder,
   }) : features = features ?? ismChatDefaultPageFeatures;
 
   final Widget? placeholder;
@@ -443,4 +444,11 @@ class IsmChatPageProperties {
   /// 1:1 conversation info uses [userProfileActionsBuilder] instead.
   /// Return an empty list (or omit) for no extra actions.
   final GroupInfoActionsBuilder? groupInfoActionsBuilder;
+
+  /// Extra section on group info ([IsmChatConverstaionInfoView] for groups),
+  /// between the participants and Clear chat / Exit group.
+  ///
+  /// Rebuilt when the conversation changes. An [IsmChatSectionCard] matches
+  /// the sections around it. Return `null` (or omit) for no section.
+  final GroupInfoSectionBuilder? groupInfoSectionBuilder;
 }
