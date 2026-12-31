@@ -262,6 +262,10 @@ mixin IsmChatMqttEventProcessingMixin {
             self is IsmChatMqttEventUtilitiesMixin) {
           (self as IsmChatMqttEventReactionsMixin)
               .handleAddAndRemoveReaction(actionModel);
+          if (payload != null) {
+            unawaited((self as IsmChatMqttEventReactionsMixin)
+                .handleReactionNotification(actionModel, payload));
+          }
           (self as IsmChatMqttEventUtilitiesMixin)
               .handleUnreadMessages(actionModel.userDetails?.userId ?? '');
         }

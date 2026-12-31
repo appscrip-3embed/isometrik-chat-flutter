@@ -127,6 +127,8 @@ const Map<String, String> kIsmChatLocalePt = {
   'tapInfo': 'Toque para mais informações',
   'removeReaction': 'Toque para remover a reação',
   'alreadyAddedReaction': 'Você já reagiu com este emoji',
+  'reactedNotification': '{name} reagiu',
+  'someone': 'Alguém',
   'remove': 'Remover',
   'youAreOnlyAdmin': 'Escolha um novo admin antes de sair, ou um membro será escolhido automaticamente.',
   'contactInfo': 'Info do contato',

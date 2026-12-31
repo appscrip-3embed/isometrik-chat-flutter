@@ -199,6 +199,9 @@ class IsmChatStrings {
   static String get removeReaction => IsmChatL10n.get('removeReaction');
   static String get alreadyAddedReaction =>
       IsmChatL10n.get('alreadyAddedReaction');
+  static String reactedNotification(String name) =>
+      IsmChatL10n.get('reactedNotification').replaceAll('{name}', name);
+  static String get someone => IsmChatL10n.get('someone');
   static String get remove => IsmChatL10n.get('remove');
   static String get youAreOnlyAdmin => IsmChatL10n.get('youAreOnlyAdmin');
   static String get contactInfo => IsmChatL10n.get('contactInfo');

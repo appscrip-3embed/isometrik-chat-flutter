@@ -81,6 +81,22 @@ mixin IsmChatMqttEventUtilitiesMixin {
   }
 }
 
+/// Whether the user turned push notifications off for [conversationId]. Local
+/// alerts follow the same setting.
+Future<bool> isConversationMuted(String conversationId) async {
+  if (conversationId.isEmpty) return false;
+  IsmChatConversationModel? conversation;
+  if (IsmChatUtility.conversationControllerRegistered) {
+    conversation =
+        IsmChatUtility.conversationController.getConversation(conversationId);
+  }
+  conversation ??= await IsmChatConfig.dbWrapper?.getConversation(
+    conversationId,
+    scope: IsmChatMessageScope.none,
+  );
+  return conversation?.isPushNotificationEnabled == false;
+}
+
 /// Title of a local alert: the payload's [IsmChatMessageModel.notificationTitle]
 /// (e.g. "Bob mentioned you in Ops"), else the group or sender name.
 String resolveMessageNotificationTitle(IsmChatMessageModel message) {
