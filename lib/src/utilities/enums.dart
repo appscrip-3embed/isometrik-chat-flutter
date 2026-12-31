@@ -293,6 +293,7 @@ enum IsmChatCustomMessageType {
         return null;
       case IsmChatActionEvents.conversationPinned:
       case IsmChatActionEvents.conversationUnpinned:
+      case IsmChatActionEvents.conversationSettingsUpdated:
         return null;
       case IsmChatActionEvents.reactionAdd:
         return null;
@@ -636,7 +637,11 @@ enum IsmChatActionEvents {
   conversationPinned,
 
   /// The signed-in user unpinned a conversation (sent only to that user).
-  conversationUnpinned;
+  conversationUnpinned,
+
+  /// A conversation setting changed (for example push notifications).
+  /// Never shown as a chat row.
+  conversationSettingsUpdated;
 
   factory IsmChatActionEvents.fromName(String name) {
     switch (name) {
@@ -714,6 +719,8 @@ enum IsmChatActionEvents {
         return IsmChatActionEvents.conversationPinned;
       case 'conversationUnpinned':
         return IsmChatActionEvents.conversationUnpinned;
+      case 'conversationSettingsUpdated':
+        return IsmChatActionEvents.conversationSettingsUpdated;
       default:
         return IsmChatActionEvents.typingEvent;
     }
@@ -796,6 +803,8 @@ enum IsmChatActionEvents {
         return 'conversationPinned';
       case IsmChatActionEvents.conversationUnpinned:
         return 'conversationUnpinned';
+      case IsmChatActionEvents.conversationSettingsUpdated:
+        return 'conversationSettingsUpdated';
     }
   }
 }
@@ -957,6 +966,13 @@ enum IsmChatEmoji {
 
   final String value;
   final String emojiKeyword;
+
+  /// The emoji character shown in the UI for this reaction, for example 👍.
+  /// Same lookup as the `reactions` list the reaction widgets render.
+  String get emoji => defaultEmojiSet
+      .expand((category) => category.emoji)
+      .firstWhere((e) => e.name == emojiKeyword)
+      .emoji;
 
   /// The emoji for a reaction key, or null when this SDK does not know it
   /// (sent by another platform or a newer SDK version).

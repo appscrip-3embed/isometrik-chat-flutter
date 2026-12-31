@@ -33,12 +33,14 @@ class IsmChatConversationPinCoordinator {
   static bool isPinned(IsmChatConversationModel conversation) =>
       isEnabled && conversation.isPinned == true;
 
-  /// Whether [message] only records a pin or unpin.
+  /// Whether [message] only records a pin, an unpin or a changed
+  /// conversation setting.
   ///
   /// The server keeps these as status messages. They have no body, so they
   /// would show up in the chat as empty bubbles.
   static bool isStatusMessage(IsmChatMessageModel message) =>
-      isStatusAction(message.action);
+      isStatusAction(message.action) ||
+      message.action == IsmChatActionEvents.conversationSettingsUpdated.name;
 
   /// Whether a wire/list [action] is a pin or unpin status event.
   ///

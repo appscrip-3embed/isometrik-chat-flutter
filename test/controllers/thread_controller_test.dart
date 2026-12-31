@@ -1225,6 +1225,8 @@ void main() {
           customType: IsmChatCustomMessageType.block,
           sentAt: 2000,
         ),
+        threadReply(messageId: 'settings', sentAt: 3000)
+            .copyWith(action: 'conversationSettingsUpdated'),
       ]);
       expect(sanitized.map((e) => e.messageId), ['early', 'late']);
     });

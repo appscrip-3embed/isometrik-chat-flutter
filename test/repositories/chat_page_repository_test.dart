@@ -352,6 +352,9 @@ void main() {
       }),
     );
     expect(await repo.addReacton(reaction: reaction), isNotNull);
+    final reactionReq = api.requestsTo('/reaction', method: 'POST').last;
+    expect(reactionReq.json['reactionType'], 'yes');
+    expect(reactionReq.json['emoji'], '👍');
     expect(await repo.deleteReacton(reaction: reaction), isNotNull);
     expect(await repo.getReacton(reaction: reaction), hasLength(1));
 

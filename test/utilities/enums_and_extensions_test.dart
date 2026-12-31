@@ -107,6 +107,34 @@ void main() {
         expect(event.toString(), isNotEmpty);
       }
     });
+
+    test('conversationSettingsUpdated round-trips and is a status row', () {
+      const event = IsmChatActionEvents.conversationSettingsUpdated;
+      expect(IsmChatActionEvents.fromName('conversationSettingsUpdated'), event);
+      expect(event.toString(), 'conversationSettingsUpdated');
+
+      // Shape the history API returns: no body, no customType.
+      IsmChatMessageModel row(String action) => IsmChatMessageModel.fromMap({
+            'action': action,
+            'conversationId': kDirectConversationId,
+            'conversationStatusMessage': true,
+            'messageId': 'settings-1',
+            'sentAt': 1,
+            'userId': kMeId,
+            'config': {'config.pushNotifications': true},
+          });
+      bool hidden(String action) =>
+          IsmChatConversationPinCoordinator.isStatusMessage(row(action));
+      expect(hidden('conversationSettingsUpdated'), isTrue);
+      expect(hidden('conversationPinned'), isTrue);
+      expect(hidden('conversationTitleUpdated'), isFalse);
+      expect(hidden(''), isFalse);
+      // Settings changes have no chat-list copy, unlike pin / unpin.
+      expect(
+        IsmChatConversationPinCoordinator.isStatusAction(event.name),
+        isFalse,
+      );
+    });
   });
 
   group('remaining enums', () {
@@ -145,6 +173,7 @@ void main() {
       for (final emoji in IsmChatEmoji.values) {
         expect(IsmChatEmoji.fromMap(emoji.value), emoji);
         expect(emoji.emojiKeyword, isNotEmpty);
+        expect(emoji.emoji, isNotEmpty);
       }
     });
   });

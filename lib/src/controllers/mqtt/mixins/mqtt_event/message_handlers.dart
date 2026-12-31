@@ -377,10 +377,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
     }
 
     final notificationTitle = resolveMessageNotificationTitle(message);
-    final notificationBody = _resolveNotificationBody(
-      message,
-      preferNotificationBody: false,
-    );
+    final notificationBody = resolveMessageNotificationBody(message);
     if (IsmChatResponsive.isMobile(
         IsmChatConfig.kNavigatorKey.currentContext ?? IsmChatConfig.context)) {
       if (self is IsmChatMqttEventVariablesMixin) {
@@ -437,31 +434,27 @@ mixin IsmChatMqttEventMessageHandlersMixin {
   }
 }
 
-String _resolveNotificationBody(
-  IsmChatMessageModel message, {
-  required bool preferNotificationBody,
-}) {
+/// Body of a local alert: the payload's [IsmChatMessageModel.notificationBody],
+/// else the message text. An encrypted message is decrypted first, because its
+/// notification body is cipher text.
+String resolveMessageNotificationBody(IsmChatMessageModel message) {
   if (message.encrypted == true) {
     return IsmChatUtility.truncateNotificationBody(
       _decryptedNotificationBody(message),
     );
   }
   final notification = message.notificationBody?.trim() ?? '';
+  if (notification.isNotEmpty) return notification;
+
   final content = message.body.trim();
   // Web PDF sends store the file name in body. Alerts should say "Document".
   if (_isDocumentAlert(message)) {
     return IsmChatUtility.resolveDocumentNotificationBody(
       body: content,
       attachmentName: message.attachments?.firstOrNull?.name,
-      notificationBody: notification,
     );
   }
-  // MQTT often sends plaintext in [body] while [notificationBody] is empty.
-  // Prefer explicit notification copy when present (e.g. "Sent an image").
-  if (preferNotificationBody) {
-    return notification.isNotEmpty ? notification : content;
-  }
-  return content.isNotEmpty ? content : notification;
+  return content;
 }
 
 bool _isDocumentAlert(IsmChatMessageModel message) {

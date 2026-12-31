@@ -81,7 +81,12 @@ mixin IsmChatMqttEventUtilitiesMixin {
   }
 }
 
+/// Title of a local alert: the payload's [IsmChatMessageModel.notificationTitle]
+/// (e.g. "Bob mentioned you in Ops"), else the group or sender name.
 String resolveMessageNotificationTitle(IsmChatMessageModel message) {
+  final notificationTitle = message.notificationTitle?.trim() ?? '';
+  if (notificationTitle.isNotEmpty) return notificationTitle;
+
   // Prefer conversation title when present — MQTT may omit isGroup but still
   // send conversationTitle (e.g. group chats).
   final conversationTitle = _resolveGroupNotificationTitle(
@@ -107,12 +112,7 @@ String resolveMessageNotificationTitle(IsmChatMessageModel message) {
       cachedConversation?.opponentDetails?.displayName.trim() ?? '';
   if (cachedOpponentName.isNotEmpty) return cachedOpponentName;
 
-  final notificationTitle = message.notificationTitle?.trim();
-  if (notificationTitle != null && notificationTitle.isNotEmpty) {
-    return notificationTitle;
-  }
-  final fallback = message.senderInfo?.userName ?? '';
-  return fallback;
+  return message.senderInfo?.userName ?? '';
 }
 
 String resolveCreateConversationNotificationTitle(

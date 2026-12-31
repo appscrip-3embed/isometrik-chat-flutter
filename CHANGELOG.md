@@ -29,6 +29,9 @@
 
 ### Added
 
+- **Reactions send the emoji character.** `POST /chat/reaction` now includes
+  `emoji` (for example `👍`) next to `reactionType`; `IsmChatEmoji.emoji`
+  returns it.
 - **`IsmChatPageProperties.groupInfoSectionBuilder`**: an app section on group
   info, between the participants and Clear chat / Exit group.
 - **Group type notice**: `conversationTypeUpdated` shows "... changed the type
@@ -294,6 +297,11 @@
 
 ### Fixed
 
+- Local message notifications use the payload's `notificationTitle` and
+  `notificationBody` first (e.g. "Bob mentioned you in Ops"). The group or
+  sender name and the message text are used only when those are empty.
+- **Empty bubble after a conversation setting changed** (for example push
+  notifications). `conversationSettingsUpdated` rows are no longer shown.
 - **Broadcast documents were uploaded twice** (file and thumbnail each sent
   a second time).
 - **Global search "load more" replaced the results** with the next page
