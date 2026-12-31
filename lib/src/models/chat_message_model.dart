@@ -316,6 +316,10 @@ class IsmChatMessageModel {
     if (model.isMultipleAttachmentsMessage) {
       return IsmChatCustomMessageType.multipleAttachments;
     }
+    // Rows cached before this notice was known were stored as empty text.
+    if (model.action == IsmChatActionEvents.conversationTypeUpdated.name) {
+      return IsmChatCustomMessageType.conversationTypeUpdated;
+    }
     final type = model.customType;
     if (type != null && type != IsmChatCustomMessageType.text) {
       return type;

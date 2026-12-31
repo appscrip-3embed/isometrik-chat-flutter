@@ -32,6 +32,11 @@
 - **Reactions send the emoji character.** `POST /chat/reaction` now includes
   `emoji` (for example `👍`) next to `reactionType`; `IsmChatEmoji.emoji`
   returns it.
+- **`IsmChatPageProperties.groupInfoSectionBuilder`**: an app section on group
+  info, between the participants and Clear chat / Exit group.
+- **Group type notice**: `conversationTypeUpdated` shows "... changed the type
+  of the group" instead of an empty message. Host apps with an exhaustive
+  `switch` on `IsmChatCustomMessageType` or `IsmChatActionEvents` need a case.
 
 - **Mark as unread, opt-in** (`IsmChatFeature.markMessageUnread`): a message
   menu item on own and received messages, and `IsmChat.i.markMessageUnread`.

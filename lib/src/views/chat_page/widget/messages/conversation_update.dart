@@ -9,6 +9,17 @@ class IsmChatConversationUpdate extends StatelessWidget {
 
   final IsmChatMessageModel message;
 
+  String get _what {
+    switch (message.customType) {
+      case IsmChatCustomMessageType.conversationTitleUpdated:
+        return 'title';
+      case IsmChatCustomMessageType.conversationTypeUpdated:
+        return 'type';
+      default:
+        return 'profile picture';
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Container(
         decoration: BoxDecoration(
@@ -19,7 +30,7 @@ class IsmChatConversationUpdate extends StatelessWidget {
         ),
         padding: IsmChatDimens.edgeInsets8_4,
         child: Text(
-          '${message.initiator} changed the ${message.customType == IsmChatCustomMessageType.conversationTitleUpdated ? 'title' : 'profile picture'} of the group',
+          '${message.initiator} changed the $_what of the group',
           textAlign: TextAlign.center,
           style: IsmChatConfig
                   .chatTheme.chatPageTheme?.centerMessageTheme?.textStyle ??

@@ -310,4 +310,19 @@ void main() {
       expect(original.toMap()['conversationId'], kDirectConversationId);
     });
   });
+
+  test('a group type change is a notice, also when cached as empty text', () {
+    for (final customType in [null, 'AttachmentMessage:Text']) {
+      final message = IsmChatMessageModel.fromMap({
+        'conversationId': 'c1',
+        'action': 'conversationTypeUpdated',
+        'body': '',
+        if (customType != null) 'customType': customType,
+      });
+      expect(
+        IsmChatMessageModel.resolveCustomType(message),
+        IsmChatCustomMessageType.conversationTypeUpdated,
+      );
+    }
+  });
 }

@@ -117,7 +117,10 @@ enum IsmChatCustomMessageType {
 
   /// Teams-style plain-text / code block. `body` holds the block verbatim;
   /// an optional caption lives in `metaData.captionMessage`.
-  plainText(107);
+  plainText(107),
+
+  /// A group was made public or private.
+  conversationTypeUpdated(108);
 
   const IsmChatCustomMessageType(this.number);
 
@@ -166,6 +169,7 @@ enum IsmChatCustomMessageType {
           IsmChatCustomMessageType.conversationTitleUpdated,
       'conversationImageUpdated':
           IsmChatCustomMessageType.conversationImageUpdated,
+      'conversationTypeUpdated': IsmChatCustomMessageType.conversationTypeUpdated,
       'messagesDeleteForAll': IsmChatCustomMessageType.deletedForEveryone,
       'memberJoin': IsmChatCustomMessageType.memberJoin,
       'observerJoin': IsmChatCustomMessageType.observerJoin,
@@ -317,6 +321,8 @@ enum IsmChatCustomMessageType {
         return IsmChatCustomMessageType.conversationTitleUpdated;
       case IsmChatActionEvents.conversationImageUpdated:
         return IsmChatCustomMessageType.conversationImageUpdated;
+      case IsmChatActionEvents.conversationTypeUpdated:
+        return IsmChatCustomMessageType.conversationTypeUpdated;
       case IsmChatActionEvents.memberJoin:
         return IsmChatCustomMessageType.memberJoin;
       case IsmChatActionEvents.observerJoin:
@@ -380,6 +386,8 @@ enum IsmChatCustomMessageType {
         return 'conversationTitleUpdated';
       case IsmChatCustomMessageType.conversationImageUpdated:
         return 'conversationImageUpdated';
+      case IsmChatCustomMessageType.conversationTypeUpdated:
+        return 'conversationTypeUpdated';
       case IsmChatCustomMessageType.memberJoin:
         return 'memberJoin';
       case IsmChatCustomMessageType.observerJoin:
@@ -612,6 +620,7 @@ enum IsmChatActionEvents {
   conversationDetailsUpdated,
   conversationTitleUpdated,
   conversationImageUpdated,
+  conversationTypeUpdated,
   broadcast,
   memberJoin,
   observerJoin,
@@ -682,6 +691,8 @@ enum IsmChatActionEvents {
         return IsmChatActionEvents.conversationTitleUpdated;
       case 'conversationImageUpdated':
         return IsmChatActionEvents.conversationImageUpdated;
+      case 'conversationTypeUpdated':
+        return IsmChatActionEvents.conversationTypeUpdated;
       case 'broadcast':
         return IsmChatActionEvents.broadcast;
       case 'memberJoin':
@@ -764,6 +775,8 @@ enum IsmChatActionEvents {
         return 'conversationTitleUpdated';
       case IsmChatActionEvents.conversationImageUpdated:
         return 'conversationImageUpdated';
+      case IsmChatActionEvents.conversationTypeUpdated:
+        return 'conversationTypeUpdated';
       case IsmChatActionEvents.broadcast:
         return 'broadcast';
       case IsmChatActionEvents.memberJoin:

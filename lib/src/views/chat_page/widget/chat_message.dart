@@ -60,6 +60,7 @@ class _IsmChatMessageState extends State<IsmChatMessage>
       IsmChatCustomMessageType.memberLeave,
       IsmChatCustomMessageType.conversationImageUpdated,
       IsmChatCustomMessageType.conversationTitleUpdated,
+      IsmChatCustomMessageType.conversationTypeUpdated,
       IsmChatCustomMessageType.memberJoin,
       IsmChatCustomMessageType.observerJoin,
       IsmChatCustomMessageType.observerLeave,

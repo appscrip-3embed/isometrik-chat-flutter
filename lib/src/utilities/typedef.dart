@@ -181,6 +181,13 @@ typedef GroupInfoActionsBuilder = List<IsmChatProfileAction> Function(
   IsmChatConversationModel,
 );
 
+/// Host section (group type, …) on the group info screen, below the
+/// participants. Return `null` to show nothing.
+typedef GroupInfoSectionBuilder = Widget? Function(
+  BuildContext,
+  IsmChatConversationModel,
+);
+
 /// Builds the center/system UI for a `conversationCreated` message.
 ///
 /// Return `null` to fall back to the SDK default widget.

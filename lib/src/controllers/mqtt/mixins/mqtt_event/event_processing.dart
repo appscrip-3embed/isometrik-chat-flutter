@@ -269,6 +269,7 @@ mixin IsmChatMqttEventProcessingMixin {
       case IsmChatActionEvents.conversationDetailsUpdated:
       case IsmChatActionEvents.conversationTitleUpdated:
       case IsmChatActionEvents.conversationImageUpdated:
+      case IsmChatActionEvents.conversationTypeUpdated:
         if (self is IsmChatMqttEventConversationOperationsMixin &&
             self is IsmChatMqttEventUtilitiesMixin) {
           (self as IsmChatMqttEventConversationOperationsMixin)

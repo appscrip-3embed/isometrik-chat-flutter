@@ -412,6 +412,7 @@ extension ModelConversion on IsmChatConversationModel {
         IsmChatCustomMessageType.conversationCreated,
         IsmChatCustomMessageType.conversationImageUpdated,
         IsmChatCustomMessageType.conversationTitleUpdated,
+        IsmChatCustomMessageType.conversationTypeUpdated,
       ].contains(lastMessageDetails!.customType)) {
         return IsmChatDimens.box0;
       }
@@ -613,6 +614,8 @@ extension LastMessageBody on LastMessageDetails {
         return 'Changed this group profile';
       case IsmChatCustomMessageType.conversationTitleUpdated:
         return 'Changed this group title';
+      case IsmChatCustomMessageType.conversationTypeUpdated:
+        return 'Changed this group type';
       case IsmChatCustomMessageType.removeMember:
       case IsmChatCustomMessageType.addMember:
       case IsmChatCustomMessageType.memberLeave:
@@ -741,6 +744,7 @@ extension LastMessageBody on LastMessageDetails {
       case IsmChatCustomMessageType.deletedForMe:
       case IsmChatCustomMessageType.conversationImageUpdated:
       case IsmChatCustomMessageType.conversationTitleUpdated:
+      case IsmChatCustomMessageType.conversationTypeUpdated:
       case IsmChatCustomMessageType.date:
       case IsmChatCustomMessageType.text:
       case IsmChatCustomMessageType.reply:
