@@ -25,7 +25,8 @@ class AttachmentConfig {
 
   /// Shows recent photos and videos inside the mobile attachment panel
   /// (WhatsApp style): a strip under the tiles that drags up into a full
-  /// gallery with Photos / Albums and multi-select. iOS and Android only.
+  /// gallery with Photos / Albums and multi-select. Tapping a strip item
+  /// selects it and opens the gallery. iOS and Android only.
   ///
   /// Off by default because it reads the photo library directly (the Photos
   /// tile uses the system picker, which needs no permission). When on, the

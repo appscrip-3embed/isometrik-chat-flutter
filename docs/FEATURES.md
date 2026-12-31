@@ -502,6 +502,7 @@ enum IsmChatFeature {
   threadReply,        // ✅ Supported (needs IsmChatConfig.threadsEnabled)
   edit,               // ✅ Opt-in — add to `features`; see docs/EDIT_MESSAGE.md
   markMessageUnread,  // ✅ Opt-in — add to `features`; see docs/MARK_UNREAD.md
+  publicGroups,       // ✅ Opt-in — add to `features`
   // mediaDownload,   // 📝 Planned (commented out)
 }
 ```
@@ -510,6 +511,14 @@ enum IsmChatFeature {
 
 **Gate:** `IsmChatFeature.markMessageUnread` (excluded from default `IsmChatPageProperties.features`)  
 **Docs:** [MARK_UNREAD.md](./MARK_UNREAD.md)
+
+### Public groups ✅ (opt-in)
+
+**Gate:** `IsmChatFeature.publicGroups` (excluded from default `IsmChatPageProperties.features`)  
+
+Group info shows whether the group is Public or Private. Group admins can switch it after confirming (`PATCH /chat/conversation/type`).
+
+Someone who left a public group but kept the chat gets **Join group** in place of the composer (`PUT /chat/conversation/join`). Not shown to someone an admin removed.
 
 ### Edit message ✅ (opt-in)
 

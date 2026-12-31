@@ -173,10 +173,13 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
   /// [fromGroupInfo]: opened from a group-info participant row — Message
   /// closes group info first, and group admins also get Make / Dismiss admin
   /// and Remove from group.
+  /// [fromMembersList]: the row was on [IsmChatGroupMembersView], one more
+  /// screen for Message to close.
   Future<void> showUserProfileSheet(
     UserDetails userDetails, {
     IsmChatMessageModel? sourceMessage,
     bool fromGroupInfo = false,
+    bool fromMembersList = false,
   }) async {
     if (_controller.isMessageSeleted) return;
     final userId = userDetails.userId.trim().isNotEmpty
@@ -216,6 +219,7 @@ mixin IsmChatPageOtherOperationsMixin on GetxController {
         sourceMessage: sourceMessage,
         // The 1:1 cache above has no group role / member id; keep the row's.
         groupMember: fromGroupInfo ? userDetails : null,
+        fromMembersList: fromMembersList,
       ),
     );
   }

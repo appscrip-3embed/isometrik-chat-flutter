@@ -108,6 +108,11 @@ class IsmChatGroupSystemMessageCoordinator {
       memberName: memberName.isEmpty ? null : memberName,
       showInConversation: true,
       senderInfo: senderInfo,
+      // The same notice is also fetched from the API after a change made here;
+      // its id keeps the two copies one row.
+      messageId: actionModel.action == IsmChatActionEvents.conversationTypeUpdated
+          ? actionModel.messageId
+          : null,
       ),
     );
   }

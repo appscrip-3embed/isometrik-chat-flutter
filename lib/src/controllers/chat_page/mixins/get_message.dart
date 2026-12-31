@@ -874,6 +874,11 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         _controller.isCoverationApiDetails = true;
         return null;
       }
+      final groupTypeRevision = _controller.groupTypeRevision;
+      final wasOut =
+          _controller.conversation?.hasCurrentUserLeftGroup ?? false;
+      final wasLocked = _controller.isActionAllowed;
+      var learnedLeft = false;
       final data = await _controller.viewModel.getConverstaionDetails(
         conversationId: conversationId,
         // Always include members so per-member `pushNotification` (mute) is available
@@ -898,9 +903,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         // the current user still has access to this conversation. We explicitly
         // clear the "removed" state so the UI banner/input restriction does not
         // remain stuck after the user is added back.
-        // Only-leave users still get 200 with `usersOwnDetails.hasLeft`.
-        _controller.isActionAllowed =
-            responeData.usersOwnDetails?.hasLeft == true;
+        // Only-leave users still get 200 with `leftMembers` / `hasLeft`.
         final messageMap = {
           for (var message in _controller.messages) message.key: message,
         };
@@ -911,6 +914,14 @@ mixin IsmChatPageGetMessageMixin on GetxController {
           _controller.isCoverationApiDetails = true;
           return null;
         }
+        // Left or joined while this request was running (live event, or this
+        // device): the reply can still hold the old membership.
+        final isOut = _controller.conversation?.hasCurrentUserLeftGroup ?? false;
+        final keepLocalMembership = isOut != wasOut;
+        final leftNow =
+            keepLocalMembership ? isOut : responeData.hasCurrentUserLeftGroup;
+        learnedLeft = leftNow && !isOut;
+        _controller.isActionAllowed = leftNow;
         // Prefer local DB for block flag so a just-completed unblock is not
         // overwritten by stale conversation-details API data.
         final messagingDisabled = cached?.messagingDisabled ??
@@ -922,11 +933,31 @@ mixin IsmChatPageGetMessageMixin on GetxController {
                 ? responeData.members
                 : (_controller.conversation?.members ?? cached?.members);
 
-        _controller.conversation = responeData
+        final currentUser = [
+          IsmChatConfig.communicationConfig.userConfig.userId,
+        ];
+        final reply = !keepLocalMembership
+            ? responeData
+            : (leftNow
+                    ? responeData.withLeftMembers(currentUser)
+                    : responeData.withoutLeftMembers(currentUser))
+                .copyWith(
+                lastMessageDetails:
+                    _controller.conversation?.lastMessageDetails,
+              );
+        _controller.conversation = reply
             .copyWith(
               conversationId: conversationId,
               messagingDisabled: messagingDisabled,
+              // Changed here while this request was running: the reply can
+              // still hold the old type.
+              conversationType:
+                  groupTypeRevision == _controller.groupTypeRevision
+                      ? null
+                      : _controller.conversation?.conversationType,
               members: resolvedMembers,
+              leftMembers: reply.leftMembers ??
+                  _controller.conversation?.leftMembers,
               metaData: responeData.metaData?.copyWith(blockedMessage: null),
               outSideMessage: _controller.conversation?.outSideMessage,
               messages: messageMap,
@@ -978,7 +1009,14 @@ mixin IsmChatPageGetMessageMixin on GetxController {
       }
       // Only mark as removed when this response is still for the open chat.
       if (data.statusCode == 400 && conversationId.isNotEmpty) {
+        learnedLeft = !wasLocked;
         _controller.isActionAllowed = true;
+      }
+      if (learnedLeft) {
+        // Left on another device and no live event came: fetch the "You left"
+        // row and the chat list preview, which only a reopen used to bring.
+        unawaited(_controller.getMessagesFromAPI());
+        unawaited(_controller.conversationController.getChatConversations());
       }
       _controller.isCoverationApiDetails = true;
       // Sync list controller only when this response still matches the open chat.

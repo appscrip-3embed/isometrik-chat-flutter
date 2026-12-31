@@ -193,6 +193,36 @@ class IsmChatPageRepository {
     }
   }
 
+  /// Makes a group public or private (the server allows group admins only).
+  Future<IsmChatResponseModel?> changeGroupType({
+    required String conversationId,
+    required IsmChatConversationType type,
+  }) async {
+    try {
+      final response = await _apiWrapper.patch(
+        IsmChatAPI.conversationType,
+        payload: {
+          'conversationId': conversationId,
+          'conversationType': type.value,
+          // People who join a public group can read its earlier messages. The
+          // server rejects this for a private group.
+          if (type == IsmChatConversationType.public) 'historyVisible': true,
+        },
+        headers: IsmChatUtility.tokenCommonHeader(),
+      );
+      return response.hasError ? null : response;
+    } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'changeGroupType',
+        e,
+        st,
+        conversationId: conversationId,
+      );
+      IsmChatLog.error('Change group type error  $e', st);
+      return null;
+    }
+  }
+
   /// change group title
   Future<IsmChatResponseModel?> changeGroupTitle({
     required String conversationTitle,
@@ -381,6 +411,51 @@ class IsmChatPageRepository {
         conversationId: conversationId,
       );
       IsmChatLog.error('Get eligible members $e', st);
+      return null;
+    }
+  }
+
+  /// Largest page `GET /chat/conversation/members` accepts.
+  static const int membersPageLimit = 20;
+
+  /// One page of group members, by name when [searchTag] is set.
+  ///
+  /// Empty when nobody matches or [skip] is past the last member; `null` when
+  /// the members could not be loaded.
+  Future<List<UserDetails>?> getConversationMembers({
+    required String conversationId,
+    int skip = 0,
+    int limit = membersPageLimit,
+    String? searchTag,
+  }) async {
+    try {
+      // The server reads searchTag as a pattern: unescaped, "(" fails and "."
+      // matches everyone. An empty one is rejected.
+      final search = RegExp.escape(searchTag?.trim() ?? '');
+      final response = await _apiWrapper.get(
+        '${IsmChatAPI.conversationMembers}?conversationId=$conversationId&skip=$skip&limit=$limit${search.isEmpty ? '' : '&searchTag=${_q(search)}'}',
+        headers: IsmChatUtility.tokenCommonHeader(),
+        showDailog: false,
+        // "No match" is a 404 here, not a problem for the host app.
+        notifyInvalidate: false,
+      );
+      if (response.hasError) {
+        // A group itself always has members.
+        final isEnd = response.errorCode == 404 && (skip > 0 || search.isNotEmpty);
+        return isEnd ? [] : null;
+      }
+      final data = jsonDecode(response.data) as Map<String, dynamic>;
+      return (data['conversationMembers'] as List? ?? [])
+          .map((e) => UserDetails.fromMap(e as Map<String, dynamic>))
+          .toList();
+    } catch (e, st) {
+      IsmChatSdkEvents.repoError(
+        'getConversationMembers',
+        e,
+        st,
+        conversationId: conversationId,
+      );
+      IsmChatLog.error('Get conversation members $e', st);
       return null;
     }
   }

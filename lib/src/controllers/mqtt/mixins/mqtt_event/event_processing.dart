@@ -270,10 +270,18 @@ mixin IsmChatMqttEventProcessingMixin {
               .handleUnreadMessages(actionModel.userDetails?.userId ?? '');
         }
         break;
+      case IsmChatActionEvents.conversationTypeUpdated:
+        if (self is IsmChatMqttEventGroupOperationsMixin &&
+            self is IsmChatMqttEventUtilitiesMixin) {
+          (self as IsmChatMqttEventGroupOperationsMixin)
+              .handleGroupTypeUpdate(actionModel);
+          (self as IsmChatMqttEventUtilitiesMixin)
+              .handleUnreadMessages(actionModel.userDetails?.userId ?? '');
+        }
+        break;
       case IsmChatActionEvents.conversationDetailsUpdated:
       case IsmChatActionEvents.conversationTitleUpdated:
       case IsmChatActionEvents.conversationImageUpdated:
-      case IsmChatActionEvents.conversationTypeUpdated:
         if (self is IsmChatMqttEventConversationOperationsMixin &&
             self is IsmChatMqttEventUtilitiesMixin) {
           (self as IsmChatMqttEventConversationOperationsMixin)

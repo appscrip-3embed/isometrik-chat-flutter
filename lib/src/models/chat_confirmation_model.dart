@@ -54,6 +54,9 @@ enum IsmChatConfirmationType {
   /// [IsmChatConfirmationActionId.changeGroupTitle] action.
   changeGroupTitle,
 
+  /// Make a group public or private (Group Info).
+  changeGroupType,
+
   /// User tapped a reaction they already added to a message.
   alreadyAddedReaction,
 
@@ -91,7 +94,9 @@ extension IsmChatConfirmationTypeX on IsmChatConfirmationType {
         IsmChatConfirmationType.alreadyAddedReaction ||
         IsmChatConfirmationType.makeAdmin =>
           IsmChatDialogTone.info,
-        IsmChatConfirmationType.changeGroupTitle => IsmChatDialogTone.neutral,
+        IsmChatConfirmationType.changeGroupType ||
+        IsmChatConfirmationType.changeGroupTitle =>
+          IsmChatDialogTone.neutral,
       };
 
   IconData? get defaultIcon => switch (this) {
@@ -117,7 +122,9 @@ extension IsmChatConfirmationTypeX on IsmChatConfirmationType {
           Icons.admin_panel_settings_outlined,
         IsmChatConfirmationType.revokeAdmin => Icons.remove_moderator_outlined,
         IsmChatConfirmationType.removeMember => Icons.person_remove_outlined,
-        IsmChatConfirmationType.changeGroupTitle => null,
+        IsmChatConfirmationType.changeGroupType ||
+        IsmChatConfirmationType.changeGroupTitle =>
+          null,
         IsmChatConfirmationType.alreadyAddedReaction =>
           Icons.emoji_emotions_outlined,
       };
@@ -135,6 +142,7 @@ enum IsmChatConfirmationActionId {
   exitGroup,
   leaveGroupAndDeleteForMe,
   changeGroupTitle,
+  changeGroupType,
   dismiss,
   cannotBlockWhenTheyBlockedMe,
   makeAdmin,

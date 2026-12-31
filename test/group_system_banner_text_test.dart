@@ -34,6 +34,45 @@ void main() {
     );
   });
 
+  test('join banner says group for current user and others', () {
+    IsmChatMessageModel join(String id, String name) => IsmChatMessageModel(
+          body: '',
+          customType: IsmChatCustomMessageType.memberJoin,
+          sentAt: 1,
+          sentByMe: id == kMeId,
+          userId: id,
+          userName: name,
+        );
+    expect(
+      join(kMeId, kMeName).groupMemberJoinBannerText(),
+      'You joined the group',
+    );
+    expect(
+      join(kOpponentId, kOpponentName).groupMemberJoinBannerText(),
+      '$kOpponentName joined the group',
+    );
+  });
+
+  test('chat list preview says group when a member joins', () {
+    LastMessageDetails join(String id, String name) => LastMessageDetails(
+          showInConversation: true,
+          sentAt: 1,
+          senderName: name,
+          sentByMe: id == kMeId,
+          senderId: id,
+          messageType: 0,
+          messageId: 'm1',
+          conversationId: 'c1',
+          body: '',
+          customType: IsmChatCustomMessageType.memberJoin,
+        );
+    expect(join(kMeId, kMeName).messageBody, 'You joined the group');
+    expect(
+      join(kOpponentId, kOpponentName).messageBody,
+      '$kOpponentName joined the group',
+    );
+  });
+
   test('add member banner for added user', () {
     final message = IsmChatMessageModel(
       body: '',

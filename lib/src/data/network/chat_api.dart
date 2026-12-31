@@ -83,6 +83,7 @@ class IsmChatAPI {
   static String get joinConversation => '$chatConversation/join';
   static String get conversationAdmin => '$chatConversation/admin';
   static String get conversationTitle => '$chatConversation/title';
+  static String get conversationType => '$chatConversation/type';
   static String get conversationImage => '$chatConversation/image';
   static String get blockUser => '$user/block';
   static String get unblockUser => '$user/unblock';

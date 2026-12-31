@@ -58,10 +58,8 @@ class IsmGalleryGrid extends StatelessWidget {
     required this.feed,
     required this.controller,
     required this.selection,
-    required this.openness,
     required this.theme,
     required this.maxSelection,
-    required this.onOpen,
     required this.onToggle,
     this.padding = EdgeInsets.zero,
     super.key,
@@ -71,16 +69,10 @@ class IsmGalleryGrid extends StatelessWidget {
   final ScrollController controller;
   final IsmGallerySelection selection;
 
-  /// Sheet expansion (0 strip .. 1 open): fades the selection circles.
-  final Animation<double> openness;
-
   final IsmChatAttachmentCardTheme theme;
   final int maxSelection;
 
-  /// Tap with nothing selected: send this one asset.
-  final ValueChanged<AssetEntity> onOpen;
-
-  /// Long press, circle tap, or tap while selecting.
+  /// Tap or long press: select or deselect.
   final ValueChanged<AssetEntity> onToggle;
 
   final EdgeInsets padding;
@@ -129,10 +121,8 @@ class IsmGalleryGrid extends StatelessWidget {
                     thumbPx: thumbPx,
                     source: IsmChatInlineGallery.instance.source,
                     selection: selection,
-                    openness: openness,
                     theme: theme,
                     maxSelection: maxSelection,
-                    onOpen: onOpen,
                     onToggle: onToggle,
                   );
                 },
@@ -175,10 +165,8 @@ class IsmGalleryThumbnailCell extends StatelessWidget {
     required this.thumbPx,
     required this.source,
     required this.selection,
-    required this.openness,
     required this.theme,
     required this.maxSelection,
-    required this.onOpen,
     required this.onToggle,
     super.key,
   });
@@ -187,10 +175,8 @@ class IsmGalleryThumbnailCell extends StatelessWidget {
   final int thumbPx;
   final IsmChatGalleryDataSource source;
   final IsmGallerySelection selection;
-  final Animation<double> openness;
   final IsmChatAttachmentCardTheme theme;
   final int maxSelection;
-  final ValueChanged<AssetEntity> onOpen;
   final ValueChanged<AssetEntity> onToggle;
 
   bool get _isVideo => asset.type == AssetType.video;
@@ -229,7 +215,6 @@ class IsmGalleryThumbnailCell extends StatelessWidget {
       builder: (context, image) {
         final order = selection.indexOf(asset);
         final selected = order >= 0;
-        final selecting = !selection.isEmpty;
         final full = selection.length >= maxSelection;
         return Semantics(
           button: true,
@@ -237,7 +222,7 @@ class IsmGalleryThumbnailCell extends StatelessWidget {
           label: _isVideo ? 'Video' : 'Photo',
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => selecting ? onToggle(asset) : onOpen(asset),
+            onTap: () => onToggle(asset),
             onLongPress: () => onToggle(asset),
             child: Stack(
               fit: StackFit.expand,
@@ -248,26 +233,11 @@ class IsmGalleryThumbnailCell extends StatelessWidget {
                 else if (full)
                   const ColoredBox(color: Color(0x80000000)),
                 Positioned(
-                  top: 0,
-                  right: 0,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    // At the strip the circle is hidden: a tap opens.
-                    onTap: () => openness.value >= 0.5 || selecting
-                        ? onToggle(asset)
-                        : onOpen(asset),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: selected
-                          ? _OrderBadge(order: order + 1, theme: theme)
-                          : FadeTransition(
-                              opacity: selecting
-                                  ? const AlwaysStoppedAnimation(1)
-                                  : openness,
-                              child: const _EmptyCircle(),
-                            ),
-                    ),
-                  ),
+                  top: 6,
+                  right: 6,
+                  child: selected
+                      ? _OrderBadge(order: order + 1, theme: theme)
+                      : const _EmptyCircle(),
                 ),
               ],
             ),

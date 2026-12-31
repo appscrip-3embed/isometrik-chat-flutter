@@ -39,7 +39,7 @@ class IsmChatLeaveGroupCoordinator {
     final members = List<UserDetails>.from(conversation.members ?? [])
       ..removeWhere((member) => member.userId.trim() == currentUserId);
 
-    return conversation.copyWith(
+    return conversation.withLeftMembers([currentUserId]).copyWith(
       members: members,
       membersCount: members.length,
     );
@@ -58,8 +58,8 @@ class IsmChatLeaveGroupCoordinator {
   }
 
   /// Inserts a `memberLeave` system row and drops the signed-in user from
-  /// [members]. Uses local [sentAt] so a later MQTT row with server time does
-  /// not collide on the same map key when both arrive.
+  /// [members], into `leftMembers`. Uses local [sentAt] so a later MQTT row
+  /// with server time does not collide on the same map key when both arrive.
   static Future<void> persistLocalMemberLeave(String conversationId) async {
     final trimmedId = conversationId.trim();
     if (trimmedId.isEmpty || _currentUserId.isEmpty) return;

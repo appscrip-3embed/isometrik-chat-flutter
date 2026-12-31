@@ -290,6 +290,13 @@ class IsmChatPageViewModel {
           conversationId: conversationId,
           isLoading: isLoading);
 
+  /// See [IsmChatPageRepository.changeGroupType].
+  Future<IsmChatResponseModel?> changeGroupType({
+    required String conversationId,
+    required IsmChatConversationType type,
+  }) =>
+      _repository.changeGroupType(conversationId: conversationId, type: type);
+
   /// change group title
   Future<IsmChatResponseModel?> changeGroupTitle({
     required String conversationTitle,
@@ -333,6 +340,19 @@ class IsmChatPageViewModel {
         conversationId: conversationId,
         isLoading: isLoading,
         limit: limit,
+        skip: skip,
+        searchTag: searchTag,
+      );
+
+  /// One page of group members. See
+  /// [IsmChatPageRepository.getConversationMembers].
+  Future<List<UserDetails>?> getConversationMembers({
+    required String conversationId,
+    int skip = 0,
+    String? searchTag,
+  }) =>
+      _repository.getConversationMembers(
+        conversationId: conversationId,
         skip: skip,
         searchTag: searchTag,
       );

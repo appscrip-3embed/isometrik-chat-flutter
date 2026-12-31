@@ -748,6 +748,8 @@ class IsmChatMqttController extends GetxController
       final page = IsmChatUtility.chatPageController;
       if ((page.conversation?.conversationId ?? '').isEmpty) return;
       await page.getMessagesFromAPI();
+      // A leave or removal missed meanwhile must also lock the composer.
+      await page.getConverstaionDetails(isLoading: false);
     } catch (e, st) {
       IsmChatLog.error('Refreshing the open chat failed: $e', st);
     }

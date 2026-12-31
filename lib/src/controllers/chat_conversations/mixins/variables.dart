@@ -164,6 +164,9 @@ mixin IsmChatConversationsVariablesMixin on GetxController {
   bool get isLoadingAllContacts => _isLoadingAllContacts.value;
   set isLoadingAllContacts(bool value) => _isLoadingAllContacts.value = value;
 
+  /// Web side panel: open [IsmChatGroupMembersView] with its search focused.
+  bool focusGroupMembersSearch = false;
+
   /// This variable use for store bool value
   ///
   /// When click search icon set `true` then show search textfiled
