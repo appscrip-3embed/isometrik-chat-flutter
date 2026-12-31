@@ -38,6 +38,16 @@ class IsmChatCallMeetingLiveness {
     _bump();
   }
 
+  /// Group call still open (someone joined/left but the room was not hung up).
+  /// Clears a mistaken [markEnded] so Join stays available for this session.
+  static void markOngoing(String? meetingId) {
+    final id = meetingId?.trim() ?? '';
+    if (id.isEmpty) return;
+    _ended.remove(id);
+    _live.add(id);
+    _bump();
+  }
+
   /// Other party accepted / joined (`joinRequestAccept` or group `memberJoin`).
   /// Still live until hang-up.
   static void markConnected(String? meetingId) {
