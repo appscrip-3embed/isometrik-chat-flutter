@@ -68,6 +68,61 @@ mixin IsmChatGroupAdminMixin on GetxController {
     }
   }
 
+  /// Makes the group public or private, and shows it at once when saved.
+  /// Returns whether it was saved.
+  Future<bool> changeGroupType({
+    required String conversationId,
+    required IsmChatConversationType type,
+  }) async {
+    if (conversationId.isEmpty) return false;
+    final response = await _controller.viewModel.changeGroupType(
+      conversationId: conversationId,
+      type: type,
+    );
+    if (response == null) {
+      IsmChatUtility.showToast(IsmChatStrings.groupTypeFailed, timeOutInSec: 2);
+      return false;
+    }
+    IsmChatUtility.showToast(IsmChatStrings.groupTypeChanged, timeOutInSec: 2);
+    unawaited(_applyGroupType(conversationId, type));
+    return true;
+  }
+
+  Future<void> _applyGroupType(
+    String conversationId,
+    IsmChatConversationType type,
+  ) async {
+    IsmChatConversationModel withType(IsmChatConversationModel c) =>
+        c.conversationId == conversationId
+            ? c.copyWith(conversationType: type)
+            : c;
+    final open = _controller.conversation;
+    final isOpen = open?.conversationId == conversationId;
+    if (isOpen) {
+      _controller
+        ..groupTypeRevision += 1
+        ..conversation = withType(open!);
+    }
+    final list = _controller.conversationController;
+    final current = list.currentConversation;
+    if (current != null) list.currentConversation = withType(current);
+    list.conversations = list.conversations.map(withType).toList();
+    await IsmChatConfig.dbWrapper?.updateConversation(
+      conversationId: conversationId,
+      scope: IsmChatMessageScope.none,
+      update: (stored) => stored == null ? null : withType(stored),
+    );
+    if (!isOpen || _controller.conversation?.conversationId != conversationId) {
+      return;
+    }
+    // The chat gets a notice about the change.
+    await _controller.getMessagesFromAPI(
+      lastMessageTimestamp: _controller.messages.isNotEmpty
+          ? _controller.messages.last.sentAt
+          : _controller.conversation?.lastMessageSentAt,
+    );
+  }
+
   /// change group profile
   Future<void> changeGroupProfile({
     required String conversationImageUrl,
@@ -143,6 +198,7 @@ mixin IsmChatGroupAdminMixin on GetxController {
     if (response?.hasError ?? true) {
       return;
     }
+    _controller.groupMemberChanges.add((memberId: apiMemberId, isAdmin: null));
     await _controller.getConverstaionDetails(
       isLoading: false,
     );
@@ -231,6 +287,7 @@ mixin IsmChatGroupAdminMixin on GetxController {
   void _syncMemberAdminLocally(String memberId, {required bool isAdmin}) {
     final id = memberId.trim();
     if (id.isEmpty) return;
+    _controller.groupMemberChanges.add((memberId: id, isAdmin: isAdmin));
 
     final conv = _controller.conversation;
     if (conv?.members != null) {

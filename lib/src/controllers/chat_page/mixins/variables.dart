@@ -265,6 +265,19 @@ mixin IsmChatPageVariablesMixin on GetxController {
   List<UserDetails> get groupMembers => _groupMembers;
   set groupMembers(List<UserDetails> value) => _groupMembers.value = value;
 
+  /// [groupMembers] as it changes, for [IsmChatGroupMembersView].
+  Stream<List<UserDetails>> get groupMembersStream => _groupMembers.stream;
+
+  /// A member whose role this user changed (`isAdmin`), or whom they removed
+  /// (null). [groupMembers] can hold only part of a big group, so the full list
+  /// cannot rely on it alone.
+  final groupMemberChanges =
+      StreamController<({String memberId, bool? isAdmin})>.broadcast();
+
+  /// Counts the group type changes made on this device, so a details reply
+  /// requested before one does not bring the old type back.
+  int groupTypeRevision = 0;
+
   final RxList<UserDetails> _readMessageMembers = <UserDetails>[].obs;
   List<UserDetails> get readMessageMembers => _readMessageMembers;
   set readMessageMembers(List<UserDetails> value) =>

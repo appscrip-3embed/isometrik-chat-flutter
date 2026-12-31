@@ -36,6 +36,8 @@ void main() {
       IsmChatCustomMessageType.memberLeave,
     );
     expect(saved.unreadMessagesCount, 0);
+    expect(saved.leftMembers, [kMeId]);
+    expect(saved.hasCurrentUserLeftGroup, isTrue);
   });
 
   test('mode maps to server removalAction', () {
@@ -57,6 +59,66 @@ void main() {
       ),
     );
     expect(left.hasCurrentUserLeftGroup, isTrue);
+  });
+
+  test('a user outside the members page has not left', () {
+    configureChatSdk();
+    final conv = groupConversation().copyWith(members: [user()]);
+    expect(conv.hasCurrentUserLeftGroup, isFalse);
+    expect(conv.copyWith(leftMembers: []).hasCurrentUserLeftGroup, isFalse);
+    expect(
+      conv.copyWith(leftMembers: [kOpponentId]).hasCurrentUserLeftGroup,
+      isFalse,
+    );
+    expect(
+      conv.copyWith(leftMembers: [kMeId]).isCurrentUserOutOfGroup,
+      isTrue,
+    );
+  });
+
+  test('withoutLeftMembers clears every left mark of the current user', () {
+    configureChatSdk();
+    final left = groupConversation().copyWith(
+      leftMembers: [kMeId, kOpponentId],
+      usersOwnDetails: IsmChatUserOwnDetails(
+        memberId: kMeId,
+        isAdmin: false,
+        isDeleted: false,
+        hasLeft: true,
+      ),
+    );
+    final back = left.withoutLeftMembers([kMeId]);
+    expect(back.leftMembers, [kOpponentId]);
+    expect(back.hasCurrentUserLeftGroup, isFalse);
+    expect(
+      left.withoutLeftMembers([kOpponentId]).hasCurrentUserLeftGroup,
+      isTrue,
+    );
+  });
+
+  test('leftMembers: missing is unknown, and a list refresh follows the server',
+      () async {
+    configureChatSdk();
+    expect(IsmChatConversationModel.fromMap({}).leftMembers, isNull);
+    final parsed = IsmChatConversationModel.fromMap({
+      'leftMembers': [kMeId],
+    });
+    expect(parsed.leftMembers, [kMeId]);
+    expect(IsmChatConversationModel.fromJson(parsed.toJson()).leftMembers,
+        [kMeId]);
+
+    final db = await openTestDatabase();
+    Future<bool> refresh(List<String>? leftMembers) async {
+      await db.createAndUpdateConversation(
+        groupConversation().copyWith(leftMembers: leftMembers),
+      );
+      final saved = await db.getConversation(kGroupConversationId);
+      return saved!.hasCurrentUserLeftGroup;
+    }
+
+    expect(await refresh([kMeId]), isTrue);
+    expect(await refresh(null), isTrue);
+    expect(await refresh([]), isFalse);
   });
 
   test('deleteForMe removes conversation from local database', () async {

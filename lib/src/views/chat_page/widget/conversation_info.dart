@@ -34,53 +34,13 @@ class IsmChatConverstaionInfoView extends StatefulWidget {
 class _IsmChatConverstaionInfoViewState
     extends State<IsmChatConverstaionInfoView> {
   final conversationController = IsmChatUtility.conversationController;
-  final FocusNode _participantsSearchFocusNode = FocusNode();
-  final GlobalKey _participantsSearchKey = GlobalKey();
 
   bool _isUpdatingMute = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _participantsSearchFocusNode.addListener(_handleParticipantsSearchFocus);
-  }
-
-  @override
-  void dispose() {
-    _participantsSearchFocusNode.removeListener(_handleParticipantsSearchFocus);
-    _participantsSearchFocusNode.dispose();
-    super.dispose();
-  }
 
   /// Pull-to-refresh: hit conversation-details API so name, admins, members, etc. stay fresh.
   /// Completion is handled by [IsmChatPullToRefresh].
   Future<void> _onPullToRefresh(IsmChatPageController controller) async {
     await controller.getConverstaionDetails();
-  }
-
-  void _handleParticipantsSearchFocus() {
-    if (_participantsSearchFocusNode.hasFocus) {
-      _pinSearchBarToTop();
-    }
-  }
-
-  Future<void> _pinSearchBarToTop() async {
-    final searchContext = _participantsSearchKey.currentContext;
-    if (searchContext == null) return;
-    await Scrollable.ensureVisible(
-      searchContext,
-      alignment: 0.02,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  /// Prefer "First Last" for display name; fallback to username.
-  String _memberDisplayName(UserDetails member) {
-    final fullName =
-        '${member.metaData?.firstName ?? ''} ${member.metaData?.lastName ?? ''}'
-            .trim();
-    return fullName.isNotEmpty ? fullName : member.userName;
   }
 
   /// Mute ON ⇒ `pushNotification: false` on the notifications API.
@@ -203,6 +163,34 @@ class _IsmChatConverstaionInfoViewState
     IsmChatUtility.chatPageController.startMessageSearch();
   }
 
+  /// Full participants list, with the search field focused when [focusSearch].
+  void _openMembers(BuildContext context, {bool focusSearch = false}) {
+    if (IsmChatResponsive.isWeb(context)) {
+      IsmChatUtility.conversationController
+        ..focusGroupMembersSearch = focusSearch
+        ..isRenderChatPageaScreen = IsRenderChatPageScreen.groupMembersView;
+    } else {
+      IsmChatRoute.goToRoute(
+        IsmChatGroupMembersView(autofocusSearch: focusSearch),
+      );
+    }
+  }
+
+  /// First participants, for the card in group info.
+  List<UserDetails> _previewMembers(IsmChatPageController controller) =>
+      orderGroupMembers(controller.groupMembers)
+          .take(kGroupMembersPreviewLimit)
+          .toList();
+
+  /// The server's count can be higher than the number of loaded members.
+  bool _hasMoreMembers(IsmChatPageController controller) {
+    final loaded = controller.groupMembers.length;
+    final total = controller.conversation?.membersCount ?? 0;
+    return loaded > 0 &&
+        (loaded > kGroupMembersPreviewLimit ||
+            total > kGroupMembersPreviewLimit);
+  }
+
   void _onAddMembers(BuildContext context, IsmChatPageController controller) {
     controller.participnatsEditingController.clear();
     if (IsmChatProperties.chatPageProperties.onAddGroupMembersTap != null) {
@@ -219,21 +207,6 @@ class _IsmChatConverstaionInfoViewState
       }
     }
   }
-
-  /// Others → profile sheet (Message / Info, plus Make / Dismiss admin and
-  /// Remove from group when you are an admin); self → no tap.
-  VoidCallback? _onMemberTap(
-    IsmChatPageController controller,
-    UserDetails member,
-  ) =>
-      IsmChatConfig.communicationConfig.userConfig.userId == member.userId ||
-              controller.conversation?.usersOwnDetails?.memberId ==
-                  member.userId
-          ? null
-          : () => controller.showUserProfileSheet(
-                member,
-                fromGroupInfo: true,
-              );
 
   Future<void> _onClearDirectChat(IsmChatPageController controller) async {
     final conv = controller.conversation;
@@ -431,13 +404,10 @@ class _IsmChatConverstaionInfoViewState
                   ),
               ],
             ),
-            // Keep participants list visible while typing in search.
-            resizeToAvoidBottomInset: true,
             body: SafeArea(
               // Pull-to-refresh → [IsmChatPageController.getConverstaionDetails].
               // The refresher needs a scrollable child; a fixed [Column] with a
-              // shrink-wrapped participants [ListView] overflowed on long groups
-              // (and when the search field opens the keyboard).
+              // shrink-wrapped participants [ListView] overflowed on long groups.
               child: IsmChatPullToRefresh(
                 enablePullUp: false,
                 onRefresh: () => _onPullToRefresh(controller),
@@ -538,8 +508,7 @@ class _IsmChatConverstaionInfoViewState
                                         .userProfileActionsBuilder
                                         ?.call(
                                       context,
-                                      controller
-                                          .conversation!.opponentDetails!,
+                                      controller.conversation!.opponentDetails!,
                                       controller.conversation,
                                     ) ??
                                     const <IsmChatProfileAction>[])
@@ -707,63 +676,31 @@ class _IsmChatConverstaionInfoViewState
                               title:
                                   '${controller.conversation?.membersCount} ${IsmChatStrings.participants}',
                               style: groupTheme.captionTextStyle,
+                              // The button's own padding makes up the rest of
+                              // the usual header spacing.
+                              padding: const EdgeInsetsDirectional.fromSTEB(
+                                IsmChatDesignTokens.gutter,
+                                8,
+                                4,
+                                0,
+                              ),
+                              // Opens the full list; typing happens there.
+                              trailing: IconButton(
+                                tooltip: IsmChatStrings.searchMembers,
+                                onPressed: () =>
+                                    _openMembers(context, focusSearch: true),
+                                icon: Icon(
+                                  Icons.search_rounded,
+                                  color: groupTheme.searchIconColor,
+                                ),
+                              ),
                             ),
-                            // Participants search + list in one card.
                             IsmChatSectionCard(
-                              key: _participantsSearchKey,
                               color: groupTheme.surfaceBackgroundColor,
                               dividerColor: groupTheme.dividerColor,
-                              dividerIndent: _MemberRow.dividerIndent,
+                              dividerIndent:
+                                  IsmChatGroupMemberRow.dividerIndent,
                               children: [
-                                IsmChatInputField(
-                                  autofocus: false,
-                                  focusNode: _participantsSearchFocusNode,
-                                  hint: IsmChatStrings.searchParticipantsHint,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    12,
-                                    12,
-                                    10,
-                                  ),
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 11,
-                                  ),
-                                  borderRadius: 12,
-                                  fillColor: groupTheme.searchFillColor,
-                                  hintStyle: groupTheme.searchHintTextStyle,
-                                  cursorColor:
-                                      IsmChatConfig.chatTheme.primaryColor,
-                                  style: groupTheme.inputTextStyle,
-                                  controller:
-                                      controller.participnatsEditingController,
-                                  suffixIcon: controller
-                                          .participnatsEditingController
-                                          .text
-                                          .isNotEmpty
-                                      ? IsmChatTapHandler(
-                                          onTap: () {
-                                            controller
-                                              ..participnatsEditingController
-                                                  .clear()
-                                              ..onGroupSearch('')
-                                              ..update();
-                                          },
-                                          child: Icon(
-                                            Icons.close_rounded,
-                                            color: groupTheme.searchIconColor,
-                                          ),
-                                        )
-                                      : Icon(
-                                          Icons.search_rounded,
-                                          color: groupTheme.searchIconColor,
-                                        ),
-                                  onChanged: (query) {
-                                    controller
-                                      ..onGroupSearch(query)
-                                      ..update();
-                                  },
-                                ),
                                 if (isAdmin)
                                   IsmChatSettingsTile(
                                     icon: Icons.person_add_alt_1_rounded,
@@ -776,24 +713,34 @@ class _IsmChatConverstaionInfoViewState
                                     onTap: () =>
                                         _onAddMembers(context, controller),
                                   ),
-                                for (final member in controller.groupMembers)
-                                  _MemberRow(
+                                for (final member
+                                    in _previewMembers(controller))
+                                  IsmChatGroupMemberRow(
                                     key: ValueKey(member.userId),
                                     member: member,
-                                    title: IsmChatConfig.communicationConfig
-                                                .userConfig.userId ==
-                                            member.userId
-                                        ? IsmChatStrings.you
-                                        : _memberDisplayName(member),
-                                    avatarName: _memberDisplayName(member)
-                                            .capitalizeFirst ??
-                                        '',
+                                    controller: controller,
                                     groupTheme: groupTheme,
-                                    showMenu: !member.isAdmin && isAdmin,
-                                    onTap: _onMemberTap(controller, member),
+                                  ),
+                                if (_hasMoreMembers(controller))
+                                  IsmChatSettingsTile(
+                                    title: IsmChatStrings.seeAll,
+                                    titleStyle:
+                                        groupTheme.listTileTitleTextStyle,
+                                    showChevron: true,
+                                    chevronColor: groupTheme.actionIconColor,
+                                    onTap: () => _openMembers(context),
                                   ),
                               ],
                             ),
+                            if (IsmChatGroupTypeCard.isShownFor(
+                              controller.conversation,
+                            )) ...[
+                              const SizedBox(height: 24),
+                              IsmChatGroupTypeCard(
+                                conversation: controller.conversation!,
+                                groupTheme: groupTheme,
+                              ),
+                            ],
                             if (hostSection != null) ...[
                               const SizedBox(height: 24),
                               hostSection,
@@ -903,102 +850,4 @@ class _IsmChatConverstaionInfoViewState
           ).withUnfocusGestureDetctor(context);
         },
       );
-}
-
-/// Participant row: 40px avatar, name / username, admin pill or menu hint.
-class _MemberRow extends StatelessWidget {
-  const _MemberRow({
-    super.key,
-    required this.member,
-    required this.title,
-    required this.avatarName,
-    required this.groupTheme,
-    required this.showMenu,
-    required this.onTap,
-  });
-
-  final UserDetails member;
-  final String title;
-  final String avatarName;
-  final IsmChatGroupInfoTheme groupTheme;
-  final bool showMenu;
-  final VoidCallback? onTap;
-
-  static const double _avatar = 40;
-  static const double dividerIndent = IsmChatDesignTokens.gutter + _avatar + 12;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = IsmChatDesignTokens.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          minHeight: IsmChatDesignTokens.avatarRowHeight,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: IsmChatDesignTokens.gutter,
-            vertical: 8,
-          ),
-          child: Row(
-            children: [
-              IsmChatProperties
-                      .conversationInfoAssets.groupMemberProfileImageBuilder
-                      ?.call(context, member) ??
-                  IsmChatImage.profile(
-                    IsmChatProperties
-                            .conversationInfoAssets.groupMemberProfileImageUrl
-                            ?.call(context, member) ??
-                        member.profileUrl,
-                    name: avatarName,
-                    dimensions: _avatar,
-                  ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: groupTheme.listTileTitleTextStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      member.userName,
-                      style: groupTheme.listTileSubtitleTextStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              if (member.isAdmin)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: tokens.accentSoft,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    IsmChatStrings.admin,
-                    style: groupTheme.adminBadgeTextStyle
-                        .copyWith(color: tokens.accent),
-                  ),
-                )
-              else if (showMenu)
-                Icon(
-                  Icons.more_horiz_rounded,
-                  color: groupTheme.actionIconColor,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

@@ -243,23 +243,34 @@ extension BlockStatus on IsmChatConversationModel {
 
   /// True when the signed-in user is no longer a member of this group.
   ///
-  /// Requires an explicit, populated [members] list that omits the current
-  /// user. An empty/null members list is treated as "unknown" (not left) so
-  /// stale [lastMessageDetails] from another group cannot trigger a false
-  /// "removed" banner.
+  /// Reads only what the server (or a live leave / removal event) says about
+  /// this user. [members] is just the first page in a large group, so a user
+  /// missing from it may still be a member.
   bool get hasCurrentUserLeftGroup {
     if (isGroup != true) return false;
-    // Server flag (only-leave / admin remove) — survives list refresh and
-    // other devices, where [members] may be absent.
     if (usersOwnDetails?.hasLeft == true) return true;
     final currentUserId =
         IsmChatConfig.communicationConfig.userConfig.userId.trim();
     if (currentUserId.isEmpty) return false;
+    return leftMembers?.any((id) => id.trim() == currentUserId) ?? false;
+  }
 
-    final memberList = members;
-    if (memberList == null || memberList.isEmpty) return false;
+  /// Records that the users in [ids] left or were removed.
+  IsmChatConversationModel withLeftMembers(Iterable<String> ids) =>
+      copyWith(leftMembers: {...?leftMembers, ...ids}.toList());
 
-    return !memberList.any((m) => m.userId.trim() == currentUserId);
+  /// Records that the users in [ids] are members (again).
+  IsmChatConversationModel withoutLeftMembers(Iterable<String> ids) {
+    final joined = ids.map((id) => id.trim()).toSet();
+    final currentUserId =
+        IsmChatConfig.communicationConfig.userConfig.userId.trim();
+    return copyWith(
+      leftMembers:
+          leftMembers?.where((id) => !joined.contains(id.trim())).toList(),
+      usersOwnDetails: joined.contains(currentUserId)
+          ? usersOwnDetails?.copyWith(hasLeft: false)
+          : null,
+    );
   }
 
   /// True when this is a group the signed-in user has left or was removed
@@ -545,6 +556,8 @@ extension LastMessageGroupBannerPreview on LastMessageDetails {
         );
       case IsmChatCustomMessageType.memberLeave:
         return _groupBannerMessageStub.groupMemberLeaveBannerText();
+      case IsmChatCustomMessageType.memberJoin:
+        return _groupBannerMessageStub.groupMemberJoinBannerText();
       default:
         return '';
     }
@@ -637,7 +650,13 @@ extension LastMessageBody on LastMessageDetails {
       case IsmChatCustomMessageType.removeAdmin:
         return 'Remove $adminOpponentName as an Admin';
       case IsmChatCustomMessageType.memberJoin:
-        return '$senderName join';
+        final joinPreview = groupSystemListPreview();
+        if (joinPreview.isNotEmpty) {
+          return joinPreview;
+        }
+        return IsmChatStrings.memberJoinedTheGroup(
+          senderName.isNotEmpty ? senderName : 'Someone',
+        );
       case IsmChatCustomMessageType.deletedForMe:
       case IsmChatCustomMessageType.deletedForEveryone:
         return sentByMe
@@ -870,9 +889,9 @@ extension GroupSystemBannerText on IsmChatMessageModel {
       return '';
     }
     if (_isLeaveSubjectCurrentUser) {
-      return '${IsmChatStrings.you} joined conversation';
+      return IsmChatStrings.youJoinedTheGroup;
     }
-    return '$name joined conversation';
+    return IsmChatStrings.memberJoinedTheGroup(name);
   }
 
   String groupAddRemoveMemberBannerText({required bool isAdded}) {

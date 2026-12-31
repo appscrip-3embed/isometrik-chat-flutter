@@ -58,6 +58,10 @@ mixin IsmChatConversationsWidgetRenderingMixin on GetxController {
         );
       case IsRenderChatPageScreen.groupEligibleView:
         return const IsmChatGroupEligibleUser();
+      case IsRenderChatPageScreen.groupMembersView:
+        return IsmChatGroupMembersView(
+          autofocusSearch: _controller.focusGroupMembersSearch,
+        );
       case IsRenderChatPageScreen.none:
         return const SizedBox.shrink();
       case IsRenderChatPageScreen.coversationMediaView:

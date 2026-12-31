@@ -239,10 +239,21 @@ class _IsmChatAttachmentPanelState extends State<IsmChatAttachmentPanel>
 
   int get _maxSelection => IsmChatConstants.maxOutboundPickerAttachments;
 
+  /// Selects or deselects [asset]. At the strip there is no room for the
+  /// send bar, so selecting there opens the sheet.
   void _toggle(AssetEntity asset) {
+    if (_driver.isAtStrip) {
+      _onDragBegin();
+      if (!_driver.canExpand || _driver.maxExtent <= 0) {
+        // The send bar cannot be shown: send this one right away.
+        unawaited(_send([asset]));
+        return;
+      }
+    }
     if (!_selection.toggle(asset, _maxSelection)) {
       IsmChatUtility.showToast(IsmChatStrings.maxPickerAttachmentsReached);
     }
+    if (_driver.isAtStrip && !_selection.isEmpty) _driver.settle(open: true);
   }
 
   Future<void> _send(List<AssetEntity> assets) async {
@@ -414,10 +425,8 @@ class _IsmChatAttachmentPanelState extends State<IsmChatAttachmentPanel>
           feed: gallery.recent,
           controller: _photosScroll,
           selection: _selection,
-          openness: openness,
           theme: theme,
           maxSelection: _maxSelection,
-          onOpen: (asset) => unawaited(_send([asset])),
           onToggle: _toggle,
           padding: EdgeInsets.only(bottom: barInset),
         ),
@@ -434,10 +443,8 @@ class _IsmChatAttachmentPanelState extends State<IsmChatAttachmentPanel>
           feed: _albumFeed,
           controller: _albumScroll,
           selection: _selection,
-          openness: openness,
           theme: theme,
           maxSelection: _maxSelection,
-          onOpen: (asset) => unawaited(_send([asset])),
           onToggle: _toggle,
           padding: EdgeInsets.only(bottom: barInset),
         ),

@@ -67,6 +67,7 @@ class IsmChatMqttActionModel {
     this.meetingId,
     this.messageDetails,
     this.deviceId,
+    this.conversationType,
   });
   factory IsmChatMqttActionModel.fromJson(String source) =>
       IsmChatMqttActionModel.fromMap(
@@ -200,6 +201,10 @@ class IsmChatMqttActionModel {
               )
             : null,
         deviceId: map['deviceId']?.toString().trim() ?? '',
+        conversationType: () {
+          final value = ismReadInt(map['conversationType']);
+          return value == null ? null : IsmChatConversationType.fromValue(value);
+        }(),
       );
 
   final String? conversationId;
@@ -231,6 +236,9 @@ class IsmChatMqttActionModel {
   final IsmChatMqttMessageDetails? messageDetails;
   final String? deviceId;
 
+  /// The new type on `conversationTypeUpdated`; null when not in the payload.
+  final IsmChatConversationType? conversationType;
+
   IsmChatMqttActionModel copyWith({
     String? conversationId,
     IsmChatMqttUserModel? userDetails,
@@ -259,6 +267,7 @@ class IsmChatMqttActionModel {
     bool? isGroup,
     String? meetingId,
     String? deviceId,
+    IsmChatConversationType? conversationType,
   }) =>
       IsmChatMqttActionModel(
         conversationId: conversationId ?? this.conversationId,
@@ -288,6 +297,7 @@ class IsmChatMqttActionModel {
         isGroup: isGroup ?? this.isGroup,
         meetingId: meetingId ?? this.meetingId,
         deviceId: deviceId ?? this.deviceId,
+        conversationType: conversationType ?? this.conversationType,
       );
 
   Map<String, dynamic> toMap() => <String, dynamic>{
@@ -317,6 +327,7 @@ class IsmChatMqttActionModel {
         'metaData': metaData?.toMap(),
         'isGroup': isGroup,
         'deviceId': deviceId,
+        'conversationType': conversationType?.value,
       }.removeNullValues();
 
   String toJson() => json.encode(toMap());
@@ -354,7 +365,8 @@ class IsmChatMqttActionModel {
         listEquals(other.attachments, attachments) &&
         other.metaData == metaData &&
         other.isGroup == isGroup &&
-        other.deviceId == deviceId;
+        other.deviceId == deviceId &&
+        other.conversationType == conversationType;
   }
 
   @override
@@ -384,7 +396,8 @@ class IsmChatMqttActionModel {
       attachments.hashCode ^
       metaData.hashCode ^
       isGroup.hashCode ^
-      deviceId.hashCode;
+      deviceId.hashCode ^
+      conversationType.hashCode;
 }
 
 class Members {

@@ -25,6 +25,7 @@ class IsmChatUserProfileSheet extends StatelessWidget {
     this.conversationId = '',
     this.sourceMessage,
     this.groupMember,
+    this.fromMembersList = false,
   });
 
   final UserDetails user;
@@ -39,6 +40,9 @@ class IsmChatUserProfileSheet extends StatelessWidget {
   /// Group participant row this sheet was opened from (group info), with its
   /// group role and member id. Null when opened from the chat.
   final UserDetails? groupMember;
+
+  /// Opened from [IsmChatGroupMembersView], a route above group info.
+  final bool fromMembersList;
 
   bool get _fromGroupInfo => groupMember != null;
 
@@ -71,6 +75,7 @@ class IsmChatUserProfileSheet extends StatelessWidget {
       // Group info is a route above the chat page on mobile (on web it is a
       // side panel that [openDirectChatWithUser] closes).
       IsmChatRoute.goBack<void>();
+      if (fromMembersList) IsmChatRoute.goBack<void>();
     }
     await IsmChatUtility.chatPageController.openDirectChatWithUser(user);
   }

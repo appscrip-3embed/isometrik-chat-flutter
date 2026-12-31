@@ -1030,7 +1030,12 @@ enum IsmChatFeature {
   /// `/chat/messages/unread`). **Opt-in:** omitted from
   /// [IsmChatPageProperties] default [features]; add explicitly. See
   /// `docs/MARK_UNREAD.md`.
-  markMessageUnread;
+  markMessageUnread,
+
+  /// For apps that use public groups: group info shows Public or Private, and
+  /// group admins can switch it (PATCH `/chat/conversation/type`). **Opt-in:** omitted from
+  /// [IsmChatPageProperties] default [features]; add explicitly.
+  publicGroups;
 }
 
 /// Chat-page features enabled when [IsmChatPageProperties.features] is omitted.
@@ -1039,7 +1044,8 @@ List<IsmChatFeature> get ismChatDefaultPageFeatures => IsmChatFeature.values
       (f) =>
           f != IsmChatFeature.edit &&
           f != IsmChatFeature.pinConversation &&
-          f != IsmChatFeature.markMessageUnread,
+          f != IsmChatFeature.markMessageUnread &&
+          f != IsmChatFeature.publicGroups,
     )
     .toList(growable: false);
 
@@ -1099,6 +1105,7 @@ enum IsRenderChatPageScreen {
   openChatMessagePage,
   observerUsersView,
   outSideView,
+  groupMembersView,
 }
 
 enum IsmChatConversationPosition {

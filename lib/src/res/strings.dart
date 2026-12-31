@@ -169,6 +169,11 @@ class IsmChatStrings {
   static String memberLeftTheGroup(String name) =>
       IsmChatL10n.get('memberLeftTheGroup').replaceAll('{name}', name);
 
+  static String get youJoinedTheGroup => IsmChatL10n.get('youJoinedTheGroup');
+
+  static String memberJoinedTheGroup(String name) =>
+      IsmChatL10n.get('memberJoinedTheGroup').replaceAll('{name}', name);
+
   static String addedMembersToGroup({
     required String initiator,
     required String members,
@@ -447,6 +452,10 @@ class IsmChatStrings {
   static String get closeSearch => IsmChatL10n.get('closeSearch');
   static String get searchParticipantsHint =>
       IsmChatL10n.get('searchParticipantsHint');
+  static String get seeAll => IsmChatL10n.get('seeAll');
+  static String get searchMembers => IsmChatL10n.get('searchMembers');
+  static String get noMembersFound => IsmChatL10n.get('noMembersFound');
+  static String get membersLoadFailed => IsmChatL10n.get('membersLoadFailed');
   static String get sms => IsmChatL10n.get('sms');
   static String get call => IsmChatL10n.get('call');
   static String get viewInfo => IsmChatL10n.get('viewInfo');
@@ -563,4 +572,20 @@ class IsmChatStrings {
       IsmChatL10n.get('gallerySelectedCount').replaceAll('{count}', '$count');
   static String galleryAlbumItems(int count) =>
       IsmChatL10n.get('galleryAlbumItems').replaceAll('{count}', '$count');
+  static String get groupType => IsmChatL10n.get('groupType');
+  static String get groupTypeAbout => IsmChatL10n.get('groupTypeAbout');
+  static String get groupTypePrivate => IsmChatL10n.get('groupTypePrivate');
+  static String get groupTypePublic => IsmChatL10n.get('groupTypePublic');
+  static String get groupTypePrivateInfo =>
+      IsmChatL10n.get('groupTypePrivateInfo');
+  static String get groupTypePublicInfo =>
+      IsmChatL10n.get('groupTypePublicInfo');
+  static String get makePrivate => IsmChatL10n.get('makePrivate');
+  static String get makePrivateTitle => IsmChatL10n.get('makePrivateTitle');
+  static String get makePrivateBody => IsmChatL10n.get('makePrivateBody');
+  static String get makePublic => IsmChatL10n.get('makePublic');
+  static String get makePublicTitle => IsmChatL10n.get('makePublicTitle');
+  static String get makePublicBody => IsmChatL10n.get('makePublicBody');
+  static String get groupTypeChanged => IsmChatL10n.get('groupTypeChanged');
+  static String get groupTypeFailed => IsmChatL10n.get('groupTypeFailed');
 }

@@ -29,6 +29,13 @@
 
 ### Added
 
+- **Full members list for groups.** Group info shows the first 10 members and a
+  "See all" row when there are more. "See all" and the search icon open
+  `IsmChatGroupMembersView`, which loads every member from the server page by
+  page. Search shows matches among the loaded members as you type and asks the
+  server only when the group is not fully loaded.
+  `IsRenderChatPageScreen` has a new last value, `groupMembersView`.
+
 - **Local notification for reactions.** When someone reacts to the signed-in
   user's message, `showNotification` is called with "👍 Bob reacted" and the
   message text. The data is the MQTT payload (`action: reactionAdd`). Skipped
@@ -40,6 +47,11 @@
   returns it.
 - **`IsmChatPageProperties.groupInfoSectionBuilder`**: an app section on group
   info, between the participants and Clear chat / Exit group.
+- **Group type in group info, opt-in** (`IsmChatFeature.publicGroups`): shows
+  Public or Private, and lets group admins switch it. Host apps with an
+  exhaustive `switch` on `IsmChatFeature`, `IsmChatConfirmationType` or
+  `IsmChatConfirmationActionId` need a case for `publicGroups` /
+  `changeGroupType`.
 - **Group type notice**: `conversationTypeUpdated` shows "... changed the type
   of the group" instead of an empty message. Host apps with an exhaustive
   `switch` on `IsmChatCustomMessageType` or `IsmChatActionEvents` need a case.
@@ -102,7 +114,8 @@
   mobile attachment panel now has a grab handle and pill-shaped tiles, and
   closes with a drag down. With `AttachmentConfig(showInlineGallery: true)`
   (iOS / Android, off by default) recent photos and videos peek under the
-  tiles; dragging or scrolling them up opens a full gallery over the chat
+  tiles; dragging them up, or tapping one to select it, opens a full
+  gallery over the chat
   with Photos | Albums, numbered multi-select (up to
   `IsmChatConstants.maxOutboundPickerAttachments`) and a send bar. X, a drag
   down, a tap on the dimmed chat or Android back returns to the panel; a
@@ -302,6 +315,11 @@
   are unaffected.
 
 ### Fixed
+
+- **"You left this group" comes from `leftMembers`.** The API returns only the
+  first page of `members`, so members of large groups could lose the composer.
+  The SDK now checks the new `IsmChatConversationModel.leftMembers` (user ids
+  that left or were removed) and `usersOwnDetails.hasLeft`, never `members`.
 
 - Local message notifications use the payload's `notificationTitle` and
   `notificationBody` first (e.g. "Bob mentioned you in Ops"). The group or

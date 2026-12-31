@@ -445,16 +445,44 @@ void main() {
       expect(attach.value, isFalse);
     }, setUpApi: (api) => api.registerSendDefaults());
 
-    chatTestWidgets('a tap at the strip sends that one item',
+    chatTestWidgets('taps from the strip select several, then send',
         (tester, ctx) async {
       enableGallery();
       await pumpPanel(tester);
       await tester.tap(thumb(0));
+      await tester.pumpAndSettle();
+      expect(picked, isEmpty, reason: 'a tap selects, it does not send');
+      expect(find.byKey(const Key('ism-gallery-scrim')), findsOneWidget);
+      expect(find.byKey(const Key('ism-gallery-send')).hitTestable(),
+          findsOneWidget);
+
+      await tester.tap(thumb(2));
+      await tester.pumpAndSettle();
+      expect(find.text(IsmChatStrings.gallerySelectedCount(2)), findsOneWidget);
+      await tester.tap(find.byKey(const Key('ism-gallery-send')));
       await tester.pump();
-      expect(picked.single.single.path, '/tmp/ism_gallery_a0.jpg');
+      expect(
+        picked.single.map((f) => f.path),
+        ['/tmp/ism_gallery_a0.jpg', '/tmp/ism_gallery_a2.jpg'],
+      );
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(attach.value, isFalse);
+    }, setUpApi: (api) => api.registerSendDefaults());
+
+    chatTestWidgets('deselecting at the strip keeps it collapsed',
+        (tester, ctx) async {
+      enableGallery();
+      await pumpPanel(tester);
+      await tester.tap(thumb(0));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('ism-gallery-close')));
+      await tester.pumpAndSettle();
+      await tester.tap(thumb(0));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ism-gallery-scrim')), findsNothing);
+      expect(find.text('1'), findsNothing);
+      expect(picked, isEmpty);
     }, setUpApi: (api) => api.registerSendDefaults());
 
     chatTestWidgets('albums: list, album, back', (tester, ctx) async {

@@ -95,6 +95,8 @@ class IsmChatConversationModel {
                   (e) => UserDetails.fromMap(e as Map<String, dynamic>),
                 ),
               ),
+        // Missing means "unknown", so it stays null and never clears a known list.
+        leftMembers: (map['leftMembers'] as List?)?.map((e) => '$e').toList(),
         usersOwnDetails: map['usersOwnDetails'] != null
             ? IsmChatUserOwnDetails.fromMap(
                 map['usersOwnDetails'] as Map<String, dynamic>)
@@ -261,6 +263,7 @@ class IsmChatConversationModel {
     this.config,
     this.userIds,
     this.members,
+    this.leftMembers,
     this.usersOwnDetails,
     this.createdBy,
     this.createdByUserName,
@@ -294,6 +297,10 @@ class IsmChatConversationModel {
   final String? conversationId;
   final ConversationConfigModel? config;
   final List<UserDetails>? members;
+
+  /// Ids of users who left or were removed. `null` means the source did not
+  /// say. [members] is only one page, so it cannot tell who left.
+  final List<String>? leftMembers;
   final IsmChatUserOwnDetails? usersOwnDetails;
   final String? createdBy;
   final String? createdByUserName;
@@ -409,6 +416,7 @@ class IsmChatConversationModel {
       config: config,
       userIds: userIds,
       members: members,
+      leftMembers: leftMembers,
       usersOwnDetails: usersOwnDetails,
       createdBy: createdBy,
       createdByUserName: createdByUserName,
@@ -449,6 +457,7 @@ class IsmChatConversationModel {
     ConversationConfigModel? config,
     int? adminCount,
     List<UserDetails>? members,
+    List<String>? leftMembers,
     IsmChatUserOwnDetails? usersOwnDetails,
     Map<String, IsmChatMessageModel>? messages,
     OutSideMessage? outSideMessage,
@@ -480,6 +489,7 @@ class IsmChatConversationModel {
         createdByUserName: createdByUserName ?? this.createdByUserName,
         config: config ?? this.config,
         members: members ?? this.members,
+        leftMembers: leftMembers ?? this.leftMembers,
         usersOwnDetails: usersOwnDetails ?? this.usersOwnDetails,
         messages: messages ?? this.messages,
         outSideMessage: outSideMessage ?? this.outSideMessage,
@@ -508,6 +518,7 @@ class IsmChatConversationModel {
         'config': config?.toMap(),
         'createdAt': createdAt,
         'members': members?.map((e) => e.toMap()).toList(),
+        'leftMembers': leftMembers,
         'usersOwnDetails': usersOwnDetails?.toMap(),
         'messages': messages != null
             ? {
@@ -540,7 +551,7 @@ class IsmChatConversationModel {
 
   @override
   String toString() =>
-      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags, isPinned: $isPinned, pinnedAt: $pinnedAt, markedUnreadMessageId: $markedUnreadMessageId)';
+      'IsmChatConversationModel(updatedAt: $updatedAt, unreadMessagesCount: $unreadMessagesCount, userIds: $userIds, privateOneToOne: $privateOneToOne, opponentDetails: $opponentDetails, metaData: $metaData, messagingDisabled: $messagingDisabled, membersCount: $membersCount, lastReadAt: $lastReadAt, lastMessageSentAt: $lastMessageSentAt, lastMessageDetails: $lastMessageDetails, isGroup: $isGroup, conversationType: $conversationType, createdAt: $createdAt, conversationTitle: $conversationTitle, conversationImageUrl: $conversationImageUrl, conversationId: $conversationId, config: $config, members: $members, leftMembers: $leftMembers, usersOwnDetails: $usersOwnDetails, createdBy: $createdBy, createdByUserName: $createdByUserName, messages: $messages, outSideMessage : $outSideMessage ,customType: $customType, pushNotifications : $pushNotifications, searchableTags : $searchableTags, isPinned: $isPinned, pinnedAt: $pinnedAt, markedUnreadMessageId: $markedUnreadMessageId)';
 
   @override
   bool operator ==(covariant IsmChatConversationModel other) {
@@ -565,6 +576,7 @@ class IsmChatConversationModel {
         other.conversationId == conversationId &&
         other.config == config &&
         listEquals(other.members, members) &&
+        listEquals(other.leftMembers, leftMembers) &&
         listEquals(other.searchableTags, searchableTags) &&
         listEquals(other.userIds, userIds) &&
         other.usersOwnDetails == usersOwnDetails &&
@@ -601,6 +613,7 @@ class IsmChatConversationModel {
       conversationId.hashCode ^
       config.hashCode ^
       members.hashCode ^
+      leftMembers.hashCode ^
       usersOwnDetails.hashCode ^
       createdBy.hashCode ^
       createdByUserName.hashCode ^

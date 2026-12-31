@@ -874,6 +874,7 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         _controller.isCoverationApiDetails = true;
         return null;
       }
+      final groupTypeRevision = _controller.groupTypeRevision;
       final data = await _controller.viewModel.getConverstaionDetails(
         conversationId: conversationId,
         // Always include members so per-member `pushNotification` (mute) is available
@@ -898,9 +899,9 @@ mixin IsmChatPageGetMessageMixin on GetxController {
         // the current user still has access to this conversation. We explicitly
         // clear the "removed" state so the UI banner/input restriction does not
         // remain stuck after the user is added back.
-        // Only-leave users still get 200 with `usersOwnDetails.hasLeft`.
+        // Only-leave users still get 200 with `leftMembers` / `hasLeft`.
         _controller.isActionAllowed =
-            responeData.usersOwnDetails?.hasLeft == true;
+            responeData.hasCurrentUserLeftGroup;
         final messageMap = {
           for (var message in _controller.messages) message.key: message,
         };
@@ -926,7 +927,15 @@ mixin IsmChatPageGetMessageMixin on GetxController {
             .copyWith(
               conversationId: conversationId,
               messagingDisabled: messagingDisabled,
+              // Changed here while this request was running: the reply can
+              // still hold the old type.
+              conversationType:
+                  groupTypeRevision == _controller.groupTypeRevision
+                      ? null
+                      : _controller.conversation?.conversationType,
               members: resolvedMembers,
+              leftMembers: responeData.leftMembers ??
+                  _controller.conversation?.leftMembers,
               metaData: responeData.metaData?.copyWith(blockedMessage: null),
               outSideMessage: _controller.conversation?.outSideMessage,
               messages: messageMap,

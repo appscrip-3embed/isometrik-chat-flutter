@@ -222,6 +222,59 @@ void main() {
     expect(await repo.getEligibleMembers(conversationId: conv), isNull);
   });
 
+  test('getConversationMembers: paging, search, end of list, failure',
+      () async {
+    api.on(
+      'GET',
+      '/conversation/members',
+      FakeResponse.json({
+        'membersCount': 1,
+        'conversationMembers': [
+          {
+            'userId': 'u',
+            'userName': 'U',
+            'userIdentifier': 'u@t',
+            'userProfileImageUrl': '',
+            'isAdmin': true,
+          }
+        ]
+      }),
+    );
+    final page = await repo.getConversationMembers(conversationId: conv);
+    expect(page!.single.isAdmin, isTrue);
+    expect(api.requests.last.url.queryParameters, {
+      'conversationId': conv,
+      'skip': '0',
+      'limit': '20',
+    });
+    await repo.getConversationMembers(
+      conversationId: conv,
+      skip: 20,
+      searchTag: ' Ann (QA) ',
+    );
+    expect(
+      api.requests.last.url.queryParameters,
+      allOf(containsPair('skip', '20'), containsPair('searchTag', r'Ann \(QA\)')),
+    );
+
+    api.on(
+      'GET',
+      '/conversation/members',
+      const FakeResponse('{}', status: 404),
+    );
+    Future<List<UserDetails>?> get({int skip = 0, String? search}) =>
+        repo.getConversationMembers(
+          conversationId: conv,
+          skip: skip,
+          searchTag: search,
+        );
+    expect(await get(skip: 20), isEmpty);
+    expect(await get(search: 'x'), isEmpty);
+    expect(await get(), isNull);
+    api.throwOn('GET', '/conversation/members', Exception('x'));
+    expect(await get(skip: 20), isNull);
+  });
+
   test('getConverstaionDetails success, error, exception', () async {
     api.on(
       'GET',

@@ -998,6 +998,8 @@ class IsmChatDBWrapper {
             metaData: conversationModel.metaData,
             customType: conversationModel.customType,
             members: conversationModel.members,
+            leftMembers: conversationModel.leftMembers,
+            usersOwnDetails: conversationModel.usersOwnDetails,
             isPinned: syncPinState ? conversationModel.isPinned : null,
             pinnedAt: syncPinState ? conversationModel.pinnedAt : null,
           );
