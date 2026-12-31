@@ -29,6 +29,12 @@
 
 ### Added
 
+- **Local notification for reactions.** When someone reacts to the signed-in
+  user's message, `showNotification` is called with "👍 Bob reacted" and the
+  message text. The data is the MQTT payload (`action: reactionAdd`). Skipped
+  when the chat is open or muted. Host apps that show their own reaction alert
+  from `addEventListener` should remove it.
+
 - **Reactions send the emoji character.** `POST /chat/reaction` now includes
   `emoji` (for example `👍`) next to `reactionType`; `IsmChatEmoji.emoji`
   returns it.

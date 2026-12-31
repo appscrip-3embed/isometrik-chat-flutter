@@ -127,6 +127,8 @@ const Map<String, String> kIsmChatLocaleEn = {
   'tapInfo': 'Tap to more info',
   'removeReaction': 'Tap to remove reaction',
   'alreadyAddedReaction': "You've already reacted with this",
+  'reactedNotification': '{name} reacted',
+  'someone': 'Someone',
   'remove': 'Remove',
   'youAreOnlyAdmin': 'Pick a new admin before you leave, or a member will be chosen automatically.',
   'contactInfo': 'Contact Info',

@@ -361,20 +361,7 @@ mixin IsmChatMqttEventMessageHandlersMixin {
 
     // Skip local alerts when this conversation has push notifications muted.
     final conversationId = message.conversationId ?? '';
-    if (conversationId.isNotEmpty) {
-      IsmChatConversationModel? conversation;
-      if (IsmChatUtility.conversationControllerRegistered) {
-        conversation = IsmChatUtility.conversationController
-            .getConversation(conversationId);
-      }
-      conversation ??= await IsmChatConfig.dbWrapper?.getConversation(
-        conversationId,
-        scope: IsmChatMessageScope.none,
-      );
-      if (conversation?.isPushNotificationEnabled == false) {
-        return;
-      }
-    }
+    if (await isConversationMuted(conversationId)) return;
 
     final notificationTitle = resolveMessageNotificationTitle(message);
     final notificationBody = resolveMessageNotificationBody(message);
