@@ -416,4 +416,9 @@ const Map<String, String> kIsmChatLocaleFr = {
   'makePublicBody': 'Tous les membres de votre organisation pourront trouver et rejoindre ce groupe, et lire ses anciens messages.',
   'groupTypeChanged': 'Type de groupe modifié.',
   'groupTypeFailed': 'Impossible de modifier le type de groupe. Veuillez réessayer.',
+  'rejoinGroupTitle': 'Vous avez quitté ce groupe',
+  'rejoinGroupBody': 'Ce groupe est public, vous pouvez le rejoindre à tout moment.',
+  'joinGroup': 'Rejoindre le groupe',
+  'joiningGroup': 'Connexion au groupe…',
+  'joinGroupFailed': 'Impossible de rejoindre le groupe. Veuillez réessayer.',
 };

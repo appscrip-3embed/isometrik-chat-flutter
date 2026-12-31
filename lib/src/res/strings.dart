@@ -588,4 +588,9 @@ class IsmChatStrings {
   static String get makePublicBody => IsmChatL10n.get('makePublicBody');
   static String get groupTypeChanged => IsmChatL10n.get('groupTypeChanged');
   static String get groupTypeFailed => IsmChatL10n.get('groupTypeFailed');
+  static String get rejoinGroupTitle => IsmChatL10n.get('rejoinGroupTitle');
+  static String get rejoinGroupBody => IsmChatL10n.get('rejoinGroupBody');
+  static String get joinGroup => IsmChatL10n.get('joinGroup');
+  static String get joiningGroup => IsmChatL10n.get('joiningGroup');
+  static String get joinGroupFailed => IsmChatL10n.get('joinGroupFailed');
 }

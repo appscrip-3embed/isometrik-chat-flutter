@@ -123,6 +123,45 @@ mixin IsmChatGroupAdminMixin on GetxController {
     );
   }
 
+  /// Joins the open public group [conversationId] again after leaving it: the
+  /// composer comes back, then members and missed messages load. Returns
+  /// whether it was joined.
+  Future<bool> rejoinGroup(String conversationId) async {
+    if (conversationId.isEmpty) return false;
+    final list = _controller.conversationController;
+    final response = await list.viewModel.joinConversation(
+      conversationId: conversationId,
+    );
+    if (response?.hasError ?? true) {
+      IsmChatUtility.showToast(IsmChatStrings.joinGroupFailed, timeOutInSec: 2);
+      return false;
+    }
+    final open = _controller.conversation;
+    if (open?.conversationId == conversationId) {
+      final last = open!.lastMessageDetails;
+      _controller
+        ..isActionAllowed = false
+        ..conversation = open
+            .withoutLeftMembers([
+              IsmChatConfig.communicationConfig.userConfig.userId,
+            ])
+            // "You left" as the last message also reads as being out.
+            .copyWith(
+              lastMessageDetails: open.isLastMessageCurrentUserRemovedFromGroup
+                  ? last?.copyWith(
+                      customType: IsmChatCustomMessageType.memberJoin,
+                    )
+                  : null,
+            );
+      await _controller.getConverstaionDetails(isLoading: false);
+      if (_controller.conversation?.conversationId == conversationId) {
+        await _controller.getMessagesFromAPI();
+      }
+    }
+    unawaited(list.getChatConversations());
+    return true;
+  }
+
   /// change group profile
   Future<void> changeGroupProfile({
     required String conversationImageUrl,

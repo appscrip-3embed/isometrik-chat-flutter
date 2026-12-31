@@ -6,6 +6,7 @@ import 'package:isometrik_chat_flutter/isometrik_chat_flutter.dart';
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/attachments/inline_gallery/inline_gallery_controller.dart'
     show IsmChatInlineGallery;
 import 'package:isometrik_chat_flutter/src/views/chat_page/widget/message_not_allowed_banner.dart';
+import 'package:isometrik_chat_flutter/src/views/chat_page/widget/rejoin_group_banner.dart';
 
 /// Main chat page view widget that displays the conversation interface.
 ///
@@ -672,11 +673,24 @@ class _IsmChatPageView extends StatelessWidget {
                                     isActionAllowed:
                                         controller.isActionAllowed,
                                   )) ...[
-                                    IsmChatMessageNotAllowedBanner(
-                                      showMessage: IsmChatMessageNotAllowedBanner
-                                          .outOfGroupMessage(
-                                              controller.conversation),
-                                    )
+                                    if (IsmChatRejoinGroupBanner.isShownFor(
+                                      controller.conversation,
+                                    ))
+                                      IsmChatRejoinGroupBanner(
+                                        key: ValueKey(
+                                          'ism-rejoin-${controller.conversation?.conversationId}',
+                                        ),
+                                        conversationId: controller
+                                                .conversation?.conversationId ??
+                                            '',
+                                      )
+                                    else
+                                      IsmChatMessageNotAllowedBanner(
+                                        showMessage:
+                                            IsmChatMessageNotAllowedBanner
+                                                .outOfGroupMessage(
+                                                    controller.conversation),
+                                      )
                                   ] else if (IsmChatProperties
                                               .chatPageProperties
                                               .messageAllowedConfig

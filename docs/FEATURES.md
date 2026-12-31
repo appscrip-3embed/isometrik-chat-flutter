@@ -518,6 +518,8 @@ enum IsmChatFeature {
 
 Group info shows whether the group is Public or Private. Group admins can switch it after confirming (`PATCH /chat/conversation/type`).
 
+Someone who left a public group but kept the chat gets **Join group** in place of the composer (`PUT /chat/conversation/join`). Not shown to someone an admin removed.
+
 ### Edit message ✅ (opt-in)
 
 **Status:** ✅ Supported  

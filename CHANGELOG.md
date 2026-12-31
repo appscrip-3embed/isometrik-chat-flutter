@@ -52,6 +52,9 @@
   exhaustive `switch` on `IsmChatFeature`, `IsmChatConfirmationType` or
   `IsmChatConfirmationActionId` need a case for `publicGroups` /
   `changeGroupType`.
+- **Join a public group again, opt-in** (`IsmChatFeature.publicGroups`):
+  someone who left a public group but kept the chat gets a Join group button in
+  place of the composer. Not shown to someone an admin removed.
 - **Group type notice**: `conversationTypeUpdated` shows "... changed the type
   of the group" instead of an empty message. Host apps with an exhaustive
   `switch` on `IsmChatCustomMessageType` or `IsmChatActionEvents` need a case.
@@ -316,6 +319,11 @@
 
 ### Fixed
 
+- **Leaving a group on another device reaches the open chat.** When no live
+  event arrives, the next conversation details refresh now also loads the
+  "You left the group" row; it only locked the composer before. Details are
+  refreshed on app resume and reconnect too, and a reply requested before a
+  leave or rejoin no longer undoes it.
 - **"You left this group" comes from `leftMembers`.** The API returns only the
   first page of `members`, so members of large groups could lose the composer.
   The SDK now checks the new `IsmChatConversationModel.leftMembers` (user ids

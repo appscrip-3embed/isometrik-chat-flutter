@@ -406,4 +406,9 @@ const Map<String, String> kIsmChatLocaleEn = {
   'makePublicBody': 'Anyone in your organization will be able to find and join this group, and read its earlier messages.',
   'groupTypeChanged': 'Group type changed.',
   'groupTypeFailed': "Couldn't change the group type. Please try again.",
+  'rejoinGroupTitle': 'You have left this group',
+  'rejoinGroupBody': 'This is a public group, so you can join again anytime.',
+  'joinGroup': 'Join group',
+  'joiningGroup': 'Joining…',
+  'joinGroupFailed': "Couldn't join the group. Please try again.",
 };
