@@ -47,6 +47,16 @@ void main() {
     expect(IsmChatCallMeetingLiveness.isEnded('meet-2'), isFalse);
   });
 
+  test('markOngoing clears mistaken end so join stays after memberLeave', () {
+    IsmChatCallMeetingLiveness.markLive('meet-g');
+    IsmChatCallMeetingLiveness.markConnected('meet-g');
+    IsmChatCallMeetingLiveness.markEnded('meet-g');
+    expect(IsmChatCallMeetingLiveness.isLive('meet-g'), isFalse);
+    IsmChatCallMeetingLiveness.markOngoing('meet-g');
+    expect(IsmChatCallMeetingLiveness.isLive('meet-g'), isTrue);
+    expect(IsmChatCallMeetingLiveness.isEnded('meet-g'), isFalse);
+  });
+
   test('revision notifies listeners on live / connected / ended', () {
     var ticks = 0;
     void listener() => ticks++;

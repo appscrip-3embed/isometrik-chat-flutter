@@ -474,15 +474,30 @@ void _trackCallMeetingLiveness(IsmChatMessageModel message) {
   if (!message.isSdkCallBubbleMessage) return;
   final action = (message.action ?? '').trim();
   if (action.startsWith('meetingEnded')) {
-    IsmChatCallMeetingLiveness.markEnded(message.meetingId);
+    final custom = message.metaData?.customMetaData ?? const <String, dynamic>{};
+    var membersCount = int.tryParse(custom['membersCount']?.toString() ?? '');
+    final fromMessage = message.membersCount;
+    if (membersCount == null && fromMessage != null && fromMessage > 0) {
+      membersCount = fromMessage;
+    }
+    final spuriousGroupEnd =
+        (action == 'meetingEndedDueToNoUserPublishing' ||
+                action == 'meetingEndedDueToRejectionByAll') &&
+            membersCount != null &&
+            membersCount > 0;
+    if (!spuriousGroupEnd) {
+      IsmChatCallMeetingLiveness.markEnded(message.meetingId);
+    }
     return;
   }
   if (action == IsmChatActionEvents.memberJoin.name) {
     IsmChatCallMeetingLiveness.markConnected(message.meetingId);
     return;
   }
-  if (action == IsmChatActionEvents.meetingCreated.name ||
-      action == IsmChatActionEvents.memberLeave.name) {
+  if (action == IsmChatActionEvents.meetingCreated.name) {
     IsmChatCallMeetingLiveness.markLive(message.meetingId);
+  }
+  if (action == IsmChatActionEvents.memberLeave.name) {
+    IsmChatCallMeetingLiveness.markOngoing(message.meetingId);
   }
 }

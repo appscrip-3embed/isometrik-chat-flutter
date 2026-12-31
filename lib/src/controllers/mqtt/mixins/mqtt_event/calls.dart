@@ -41,7 +41,16 @@ mixin IsmChatMqttEventCallsMixin {
           payload: payload,
         );
         await _persistEndedCallMessage(endedMessage);
-        IsmChatCallMeetingLiveness.markEnded(meetingId);
+        final membersCount =
+            int.tryParse(payload?['membersCount']?.toString() ?? '');
+        final spuriousGroupEnd =
+            (actionName == 'meetingEndedDueToNoUserPublishing' ||
+                    actionName == 'meetingEndedDueToRejectionByAll') &&
+                membersCount != null &&
+                membersCount > 0;
+        if (!spuriousGroupEnd) {
+          IsmChatCallMeetingLiveness.markEnded(meetingId);
+        }
         _refreshLiveCallTiles(meetingId);
         return;
       }
@@ -100,8 +109,8 @@ mixin IsmChatMqttEventCallsMixin {
     if (actionName == IsmChatActionEvents.memberJoin.name) {
       IsmChatCallMeetingLiveness.markConnected(meetingId);
     } else if (actionName == IsmChatActionEvents.memberLeave.name) {
-      // Remaining members can still be in the room.
-      IsmChatCallMeetingLiveness.markLive(meetingId);
+      // Remaining members can still be in the room; you can leave and re-Join.
+      IsmChatCallMeetingLiveness.markOngoing(meetingId);
     }
     _refreshLiveCallTiles(meetingId);
   }
